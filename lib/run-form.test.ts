@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { fieldsFromRun, formToInput, localIsoDate, type RunFormFields } from "./run-form";
+import type { Run } from "./types";
+
+const blank: RunFormFields = {
+  date: "2026-12-04",
+  time: "48:10",
+  distance: "5.2",
+  incline: "",
+  calories: "",
+  avgHr: "",
+  notes: "  ",
+  color: null,
+};
+const stops = ["whiterun", "riverwood"];
+
+describe("localIsoDate", () => {
+  it("formats the local calendar day", () => {
+    expect(localIsoDate(new Date(2026, 0, 3, 23, 30))).toBe("2026-01-03");
+  });
+});
+
+describe("fieldsFromRun", () => {
+  it("starts a new run on today's date with everything else empty", () => {
+    expect(fieldsFromRun(undefined, new Date(2026, 11, 5, 21, 0))).toEqual({
+      date: "2026-12-05",
+      time: "",
+      distance: "",
+      incline: "",
+      calories: "",
+      avgHr: "",
+      notes: "",
+      color: null,
+    });
+  });
+
+  it("fills the fields from an existing run", () => {
+    const run: Run = {
+      id: "a",
+      date: "2026-11-30",
+      stops,
+      durationSec: 2890,
+      distanceMi: 5.2,
+      inclinePct: 1.5,
+      calories: 410,
+      avgHr: 152,
+      notes: "Windy",
+      color: "#1f4e9c",
+      createdAt: "2026-11-30T12:00:00.000Z",
+    };
+    expect(fieldsFromRun(run, new Date(2026, 11, 5))).toEqual({
+      date: "2026-11-30",
+      time: "48:10",
+      distance: "5.2",
+      incline: "1.5",
+      calories: "410",
+      avgHr: "152",
+      notes: "Windy",
+      color: "#1f4e9c",
+    });
+  });
+});
+
+describe("formToInput", () => {
+  it("turns filled fields into a run, leaving blank optional fields out", () => {
+    expect(formToInput(blank, stops)).toEqual({
+      ok: true,
+      value: { date: "2026-12-04", stops, durationSec: 2890, distanceMi: 5.2 },
+    });
+  });
+
+  it("includes optional numbers, notes and color when given", () => {
+    const r = formToInput({ ...blank, incline: "2.5", calories: "410", avgHr: "150", notes: " Windy ", color: "#9b1c1c" }, stops);
+    expect(r).toEqual({
+      ok: true,
+      value: {
+        date: "2026-12-04",
+        stops,
+        durationSec: 2890,
+        distanceMi: 5.2,
+        inclinePct: 2.5,
+        calories: 410,
+        avgHr: 150,
+        notes: "Windy",
+        color: "#9b1c1c",
+      },
+    });
+  });
+
+  it("explains the time format when the time can't be read", () => {
+    for (const time of ["abc", "", "5:75"]) {
+      const r = formToInput({ ...blank, time }, stops);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.errors.durationSec).toBe("Use mm:ss or h:mm:ss");
+    }
+  });
+
+  it("reports the same field errors the server would", () => {
+    const r = formToInput({ ...blank, distance: "", calories: "lots" }, ["whiterun"]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.distanceMi).toBe("Enter a distance between 0 and 100 miles");
+      expect(r.errors.calories).toBe("Calories must be a whole number up to 10,000");
+      expect(r.errors.stops).toBe("Pick at least two stops");
+    }
+  });
+});

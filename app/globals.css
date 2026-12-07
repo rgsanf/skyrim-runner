@@ -9,6 +9,17 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-cinzel: var(--font-cinzel);
+  --font-fell: var(--font-fell);
+  /* Skyrim theme colors */
+  --color-sky-bg: #0d0b08;
+  --color-sky-surface: #1a1712;
+  --color-sky-border: #3d3020;
+  --color-sky-gold: #c9a84c;
+  --color-sky-gold-bright: #e8c96a;
+  --color-sky-parchment: #e8d8b0;
+  --color-sky-muted: #8a7a5a;
+  --color-sky-red: #8b2020;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -123,4 +134,107 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* ── Skyrim dark theme overrides ── */
+.dark {
+  --background: #0d0b08;
+  --foreground: #e8d8b0;
+  --card: #1a1712;
+  --card-foreground: #e8d8b0;
+  --popover: #1a1712;
+  --popover-foreground: #e8d8b0;
+  --primary: #c9a84c;
+  --primary-foreground: #0d0b08;
+  --secondary: #251f14;
+  --secondary-foreground: #e8d8b0;
+  --muted: #251f14;
+  --muted-foreground: #8a7a5a;
+  --accent: #251f14;
+  --accent-foreground: #c9a84c;
+  --destructive: #8b2020;
+  --border: #3d3020;
+  --input: #251f14;
+  --ring: #c9a84c;
+}
+
+/* ── Skyrim-style scrollbar ── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c9a84c #1a1712;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #1a1712;
+}
+::-webkit-scrollbar-thumb {
+  background: #c9a84c;
+  border-radius: 0;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #e8c96a;
+}
+
+/* ── Skyrim gold divider ── */
+.sky-divider {
+  border: none;
+  height: 1px;
+  background: linear-gradient(to right, transparent, #c9a84c 30%, #c9a84c 70%, transparent);
+  margin: 0;
+}
+
+/* ── Leaflet CSS ── */
+.leaflet-container {
+  background: #0d0b08 !important;
+  font-family: var(--font-cinzel), serif;
+  z-index: 10;
+}
+.leaflet-div-icon {
+  background: transparent !important;
+  border: none !important;
+}
+.leaflet-tooltip {
+  background: #1a1712 !important;
+  border: 1px solid #3d3020 !important;
+  color: #e8d8b0 !important;
+  border-radius: 0 !important;
+  font-family: var(--font-cinzel), serif;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 3px 6px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.6) !important;
+}
+.leaflet-tooltip::before {
+  border-top-color: #3d3020 !important;
+}
+.leaflet-control-zoom {
+  border: 1px solid #3d3020 !important;
+  border-radius: 0 !important;
+}
+.leaflet-control-zoom a {
+  background: #1a1712 !important;
+  color: #c9a84c !important;
+  border-bottom: 1px solid #3d3020 !important;
+  border-radius: 0 !important;
+  font-weight: 700;
+}
+.leaflet-control-zoom a:hover {
+  background: #251f14 !important;
+  color: #e8c96a !important;
+}
+/* ── Map: the printed icons are the markers ── */
+.place-icon {
+  transition: filter 150ms ease;
+}
+.place-icon:hover {
+  filter: brightness(1.15) drop-shadow(0 0 3px rgba(255, 248, 225, 0.95));
+}
+.place-icon.is-lit {
+  filter: drop-shadow(0 0 3px #e8c96a) drop-shadow(0 0 8px rgba(232, 201, 106, 0.75));
+}
+.place-icon.is-lit:hover {
+  filter: brightness(1.15) drop-shadow(0 0 3px #e8c96a) drop-shadow(0 0 10px rgba(232, 201, 106, 0.95));
 }

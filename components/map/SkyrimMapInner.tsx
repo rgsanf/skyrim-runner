@@ -1,0 +1,80 @@
+"use client";
+
+import "leaflet/dist/leaflet.css";
+import L from "leaflet";
+import { useEffect } from "react";
+import { ImageOverlay, MapContainer, useMap } from "react-leaflet";
+import { containZoom, IMAGE_BOUNDS, pixelToLatLng, ZOOM_SNAP } from "@/lib/coords";
+import type { Route } from "@/lib/routing";
+import { PlaceIcons } from "./PlaceIcons";
+import { RunRoute } from "./RunRoute";
+import type { SkyrimMapProps } from "./types";
+
+const DRAW_ORDER = { dim: 0, normal: 1, newest: 2, selected: 3 } as const;
+
+export default function SkyrimMapInner({ runs, previewRoute, highlightPlaceIds, onPlaceClick, focusRoute }: SkyrimMapProps) {
+  const ordered = [...runs].sort((a, b) => DRAW_ORDER[a.emphasis] - DRAW_ORDER[b.emphasis]);
+  return (
+    <MapContainer
+      crs={L.CRS.Simple}
+      bounds={IMAGE_BOUNDS}
+      maxBounds={IMAGE_BOUNDS}
+      maxBoundsViscosity={1}
+      minZoom={-4} // provisional floor so the first fit isn't clamped at 0; FitToContainer sets the real one
+      zoomSnap={ZOOM_SNAP}
+      zoomDelta={0.5}
+      attributionControl={false}
+      className="h-full w-full"
+    >
+      <ImageOverlay url="/skyrim-world-map.jpg" bounds={IMAGE_BOUNDS} />
+      {ordered.map((r) => (
+        <RunRoute key={r.id} route={r.route} color={r.color} emphasis={r.emphasis} />
+      ))}
+      {previewRoute && <RunRoute route={previewRoute} color="#7a5410" emphasis="selected" dashed />}
+      <PlaceIcons highlightPlaceIds={highlightPlaceIds} onPlaceClick={onPlaceClick} />
+      <FitToContainer />
+      <FocusOn route={focusRoute ?? null} />
+    </MapContainer>
+  );
+}
+
+/**
+ * The whole province fits the container (letterboxed on the dark background, never cropped);
+ * zoom in up to 2 levels past that. On a resize the zoom limits follow the new size, and the
+ * view re-fits only if it is still the fitted one, so a view the person zoomed or that flew to a
+ * run is left alone.
+ */
+function FitToContainer() {
+  const map = useMap();
+  useEffect(() => {
+    let fittedZoom: number | null = null;
+    const fit = () => {
+      map.invalidateSize();
+      const { x, y } = map.getSize();
+      const z = containZoom(x, y);
+      if (z === null) return; // not laid out yet; the observer fires again once it is
+      const untouched = fittedZoom === null || map.getZoom() === fittedZoom;
+      map.setMinZoom(z);
+      map.setMaxZoom(z + 2);
+      if (untouched) {
+        map.fitBounds(IMAGE_BOUNDS);
+        fittedZoom = map.getZoom();
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(map.getContainer());
+    return () => ro.disconnect();
+  }, [map]);
+  return null;
+}
+
+function FocusOn({ route }: { route: Route | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!route || route.points.length < 2) return;
+    const bounds = L.latLngBounds(route.points.map(([x, y]) => pixelToLatLng(x, y)));
+    map.flyToBounds(bounds, { padding: [60, 60], duration: 0.6 });
+  }, [map, route]);
+  return null;
+}

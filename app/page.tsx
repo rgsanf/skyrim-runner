@@ -1,65 +1,155 @@
-import Image from "next/image";
+"use client";
+
+import { useMemo, useState } from "react";
+import { RunForm } from "@/components/forms/RunForm";
+import { AppHeader } from "@/components/layout/AppHeader";
+import { SkyrimMap } from "@/components/map/SkyrimMap";
+import { OwnerSignIn } from "@/components/sidebar/OwnerSignIn";
+import { RunList, stopNames } from "@/components/sidebar/RunList";
+import { StatsPanel } from "@/components/sidebar/StatsPanel";
+import { WeeklyChart } from "@/components/sidebar/WeeklyChart";
+import { useOwner } from "@/hooks/useOwner";
+import { useRuns } from "@/hooks/useRuns";
+import { appendStop, highlightFor, mapRunsFor } from "@/lib/page-view";
+import { ROAD_NETWORK } from "@/lib/road-network";
+import { routeForStops } from "@/lib/routing";
+import { summarize, weeklyMiles } from "@/lib/stats";
+import type { RunInput } from "@/lib/types";
+
+type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; runId: string };
 
 export default function Home() {
+  const { runs, loading, error, createRun, updateRun, deleteRun } = useRuns();
+  const { isOwner, login, logout } = useOwner();
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [form, setForm] = useState<FormState>({ mode: "closed" });
+  const [formStops, setFormStops] = useState<string[]>([]);
+
+  const formOpen = form.mode !== "closed";
+  const editingRun = form.mode === "edit" ? runs.find((r) => r.id === form.runId) : undefined;
+  const editingRunId = editingRun?.id ?? null;
+
+  const routeById = useMemo(() => new Map(runs.map((r) => [r.id, routeForStops(ROAD_NETWORK, r.stops)])), [runs]);
+  const summary = useMemo(() => summarize(runs), [runs]);
+  // Weeks are counted back from today in the viewer's timezone; only built once runs have
+  // loaded (always in the browser), so the server-rendered page never disagrees about "today".
+  const weeks = useMemo(() => (loading ? null : weeklyMiles(runs, new Date())), [runs, loading]);
+  const mapRuns = useMemo(
+    () => mapRunsFor(runs, { hiddenIds, selectedRunId, formOpen, editingRunId }),
+    [runs, hiddenIds, selectedRunId, formOpen, editingRunId],
+  );
+  const previewRoute = useMemo(
+    () => (formOpen && formStops.length >= 2 ? routeForStops(ROAD_NETWORK, formStops) : null),
+    [formOpen, formStops],
+  );
+  const highlightPlaceIds = useMemo(
+    () => highlightFor(runs, hiddenIds, formOpen ? formStops : null),
+    [runs, hiddenIds, formOpen, formStops],
+  );
+  const focusRoute = selectedRunId ? (routeById.get(selectedRunId) ?? null) : null;
+
+  const openCreate = () => {
+    setForm({ mode: "create" });
+    setFormStops([]);
+    setSelectedRunId(null);
+  };
+  const openEdit = (id: string) => {
+    const run = runs.find((r) => r.id === id);
+    if (!run) return;
+    setForm({ mode: "edit", runId: id });
+    setFormStops(run.stops);
+    setSelectedRunId(null);
+  };
+  const closeForm = () => {
+    setForm({ mode: "closed" });
+    setFormStops([]);
+  };
+  const submit = async (input: RunInput) => {
+    const result = form.mode === "edit" ? await updateRun(form.runId, input) : await createRun(input);
+    if (!result.errors) closeForm();
+    return result;
+  };
+
+  const toggleHidden = (id: string) => {
+    setHiddenIds((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+    if (selectedRunId === id) setSelectedRunId(null);
+  };
+  const select = (id: string) => {
+    setSelectedRunId((cur) => (cur === id ? null : id));
+    setHiddenIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  };
+  const remove = async (id: string) => {
+    const run = runs.find((r) => r.id === id);
+    if (!run || !window.confirm(`Delete the run ${stopNames(run.stops)}?`)) return;
+    try {
+      await deleteRun(id);
+      if (selectedRunId === id) setSelectedRunId(null);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Couldn't delete the run");
+    }
+  };
+  const signOut = async () => {
+    closeForm();
+    await logout();
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+    <div className="flex min-h-dvh flex-col bg-sky-bg text-sky-parchment md:h-dvh">
+      <AppHeader summary={summary} showLogRun={isOwner && !formOpen} onLogRun={openCreate} />
+      <div className="flex flex-1 flex-col md:min-h-0 md:flex-row">
+        <main className="relative aspect-[4/3] w-full shrink-0 md:aspect-auto md:w-auto md:flex-1">
+          <div className="absolute inset-0">
+            <SkyrimMap
+              runs={mapRuns}
+              previewRoute={previewRoute}
+              highlightPlaceIds={highlightPlaceIds}
+              onPlaceClick={formOpen ? (id) => setFormStops((s) => appendStop(s, id)) : undefined}
+              focusRoute={focusRoute}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+          </div>
+        </main>
+        <aside className="flex flex-col border-t border-sky-border bg-sky-surface md:w-80 md:shrink-0 md:overflow-y-auto md:border-l md:border-t-0">
+          {formOpen && isOwner ? (
+            <RunForm
+              key={form.mode === "edit" ? form.runId : "new"}
+              initial={editingRun}
+              stops={formStops}
+              onStopsChange={setFormStops}
+              onSubmit={submit}
+              onCancel={closeForm}
+            />
+          ) : (
+            <>
+              <StatsPanel summary={summary} />
+              {weeks && <WeeklyChart weeks={weeks} />}
+              <RunList
+                runs={runs}
+                routeById={routeById}
+                hiddenIds={hiddenIds}
+                selectedRunId={selectedRunId}
+                isOwner={isOwner}
+                loading={loading}
+                error={error}
+                onToggleHidden={toggleHidden}
+                onSelect={select}
+                onEdit={openEdit}
+                onDelete={remove}
+              />
+            </>
+          )}
+          <OwnerSignIn isOwner={isOwner} login={login} logout={signOut} />
+        </aside>
+      </div>
     </div>
   );
 }

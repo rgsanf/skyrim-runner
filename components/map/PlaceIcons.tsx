@@ -1,0 +1,56 @@
+"use client";
+
+import type { ImageOverlay as LeafletImageOverlay } from "leaflet";
+import { useEffect, useRef } from "react";
+import { ImageOverlay, Pane, Tooltip } from "react-leaflet";
+import { boxBounds } from "@/lib/coords";
+import { PLACES } from "@/lib/places";
+import type { Place } from "@/lib/types";
+
+interface Props {
+  highlightPlaceIds: string[];
+  onPlaceClick?: (placeId: string) => void;
+}
+
+/**
+ * Each place's printed icon, cut out of the map (public/icons) and laid exactly over the
+ * original in a pane above the route lines, so routes pass under the icons.
+ */
+export function PlaceIcons({ highlightPlaceIds, onPlaceClick }: Props) {
+  const lit = new Set(highlightPlaceIds);
+  return (
+    <Pane name="icons" style={{ zIndex: 450 }}>
+      {PLACES.map((p) => (
+        <PlaceIcon key={p.id} place={p} lit={lit.has(p.id)} onClick={onPlaceClick} />
+      ))}
+    </Pane>
+  );
+}
+
+function PlaceIcon({ place, lit, onClick }: { place: Place; lit: boolean; onClick?: (id: string) => void }) {
+  const ref = useRef<LeafletImageOverlay>(null);
+  const clickRef = useRef(onClick);
+  useEffect(() => {
+    clickRef.current = onClick;
+  }, [onClick]);
+
+  // react-leaflet doesn't update className after creation, so toggle it on the element.
+  useEffect(() => {
+    ref.current?.getElement()?.classList.toggle("is-lit", lit);
+  }, [lit]);
+
+  return (
+    <ImageOverlay
+      ref={ref}
+      url={`/icons/${place.id}.png`}
+      bounds={boxBounds(place.box)}
+      interactive
+      className={`place-icon${lit ? " is-lit" : ""}`}
+      eventHandlers={{ click: () => clickRef.current?.(place.id) }}
+    >
+      <Tooltip direction="top" offset={[0, -8]}>
+        {place.name}
+      </Tooltip>
+    </ImageOverlay>
+  );
+}

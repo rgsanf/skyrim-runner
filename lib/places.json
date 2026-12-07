@@ -1,0 +1,17 @@
+[
+  { "id": "whiterun", "name": "Whiterun", "kind": "capital", "x": 1112, "y": 796, "box": [1078, 746, 1146, 845] },
+  { "id": "solitude", "name": "Solitude", "kind": "capital", "x": 694, "y": 304, "box": [664, 261, 724, 346] },
+  { "id": "windhelm", "name": "Windhelm", "kind": "capital", "x": 1605, "y": 619, "box": [1568, 574, 1642, 664] },
+  { "id": "markarth", "name": "Markarth", "kind": "capital", "x": 221, "y": 758, "box": [172, 720, 270, 797] },
+  { "id": "riften", "name": "Riften", "kind": "capital", "x": 1813, "y": 1220, "box": [1771, 1173, 1854, 1267] },
+  { "id": "falkreath", "name": "Falkreath", "kind": "capital", "x": 865, "y": 1180, "box": [843, 1148, 887, 1212] },
+  { "id": "morthal", "name": "Morthal", "kind": "capital", "x": 836, "y": 505, "box": [808, 473, 864, 537] },
+  { "id": "dawnstar", "name": "Dawnstar", "kind": "capital", "x": 1152, "y": 318, "box": [1129, 289, 1174, 348] },
+  { "id": "winterhold", "name": "Winterhold", "kind": "capital", "x": 1498, "y": 336, "box": [1472, 299, 1523, 372] },
+  { "id": "riverwood", "name": "Riverwood", "kind": "town", "x": 1090, "y": 993, "box": [1075, 972, 1105, 1014] },
+  { "id": "helgen", "name": "Helgen", "kind": "town", "x": 1070, "y": 1141, "box": [1055, 1122, 1084, 1160] },
+  { "id": "rorikstead", "name": "Rorikstead", "kind": "town", "x": 614, "y": 757, "box": [598, 738, 629, 776] },
+  { "id": "dragon-bridge", "name": "Dragon Bridge", "kind": "town", "x": 520, "y": 418, "box": [506, 398, 534, 438] },
+  { "id": "karthwasten", "name": "Karthwasten", "kind": "town", "x": 395, "y": 615, "box": [379, 596, 410, 633] },
+  { "id": "shors-stone", "name": "Shor's Stone", "kind": "town", "x": 1729, "y": 1065, "box": [1714, 1044, 1744, 1086] }
+]
