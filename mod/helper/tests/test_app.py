@@ -1027,3 +1027,15 @@ def test_a_failing_checkpoint_recovery_does_not_stop_the_helper(tmp_path, monkey
         s.run(until=200)
     assert "tracker bug" in caplog.text
     assert len(s.send_calls) == 1                   # the helper ran on: the new run uploads
+
+
+def test_a_run_survives_the_pc_shutting_down_inside_the_five_minutes(tmp_path):
+    first = Scenario(tmp_path, one_run())            # the belt stops at ~29.5 s
+    assert first.run(until=60) is None               # shut down at 60 s: the helper is gone
+    assert first.send_calls == []
+    assert (tmp_path / "open-run.json").exists()
+    again = Scenario(tmp_path, [], game=False)       # the next launch
+    again.run(until=300)
+    assert len(again.send_calls) == 1
+    assert again.send_calls[0][4]["distanceMi"] == 0.04   # 8 km/h for ~29 s
+    assert not (tmp_path / "open-run.json").exists()
