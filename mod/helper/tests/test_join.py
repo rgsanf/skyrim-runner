@@ -108,6 +108,17 @@ def test_fight_starting_outside_window_is_dropped_but_ending_past_is_clamped():
     assert f["endSec"] == 100 + 60
 
 
+def test_fight_starting_up_to_60s_after_the_run_is_kept_and_clamped():
+    c = lambda dt: smp(dt, f=COMBAT)
+    run = make_run(duration=100.0)                              # span 100: the site allows 160
+    at_limit = [c(160 + i) for i in range(10)]                  # starts at ended_at + 60
+    up = build(run, game(at_limit, kills=[T0 + 161, T0 + 168]))
+    assert up["fights"] == [{"startSec": 160, "endSec": 160, "x": 0, "y": 0, "z": 0,
+                             "onMap": True, "kills": 2, "hits": 0}]
+    up = build(run, game([c(161 + i) for i in range(10)]))      # one second later: dropped
+    assert up["fights"] == []
+
+
 def test_fight_on_unmapped_position_is_off_map():
     samples = [smp(i, ws=999, f=COMBAT) for i in range(10, 16)]
     f = build(g=game(samples))["fights"][0]

@@ -20,7 +20,7 @@ _MAX_FIGHTS = 500
 _COUNT_MAX = 10_000
 _FIGHT_SLACK_S = 2.0
 _MIN_FIGHT_S = 5.0
-_END_SLACK_S = 60
+END_SLACK_S = 60        # the site accepts fight times up to the run's span + 60 s
 
 
 def _clamp(v, lo, hi):
@@ -129,13 +129,17 @@ def _fights(game: GameSession, run: FinishedRun, rel, span_s):
         nh = count(hits, used_h, start, end)
         if end - start < _MIN_FIGHT_S and nk == 0 and nh == 0:
             continue
-        if not run.started_at <= start <= run.ended_at:
+        # A fight that starts just after the last step (the belt stopped for an enemy) is
+        # part of the run: keep fights starting up to the site's 60 s slack.
+        start_sec = rel(start)
+        if not run.started_at <= start <= run.ended_at + END_SLACK_S:
+            continue
+        if start_sec > span_s + END_SLACK_S:
             continue
         first = g[0]
-        start_sec = rel(start)
         out.append({
             "startSec": start_sec,
-            "endSec": max(start_sec, min(rel(end), span_s + _END_SLACK_S)),
+            "endSec": max(start_sec, min(rel(end), span_s + END_SLACK_S)),
             "x": int(_clamp(first.x, -_XY_MAX, _XY_MAX)),
             "y": int(_clamp(first.y, -_XY_MAX, _XY_MAX)),
             "z": int(_clamp(first.z, -_Z_MAX, _Z_MAX)),

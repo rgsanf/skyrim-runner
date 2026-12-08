@@ -134,8 +134,9 @@ class FakeStatus:
 
 
 class FakeFollower:
-    def __init__(self, clock, on_foot=None, poll_error=None):
+    def __init__(self, clock, on_foot=None, poll_error=None, combat=None):
         self.clock, self.on_foot, self.poll_error = clock, on_foot, poll_error
+        self.combat = combat                      # function of seconds since start, or None
 
     def poll(self):
         if self.poll_error:
@@ -143,7 +144,7 @@ class FakeFollower:
         return GameSession()
 
     def in_combat(self, t):
-        return False
+        return bool(self.combat and self.combat(t - T0))
 
     def on_foot_moving_s(self, since):
         return self.on_foot(since) if self.on_foot else 0.0
@@ -151,7 +152,8 @@ class FakeFollower:
 
 class Scenario:
     def __init__(self, tmp_path, events=(), *, key="secret-key", send_result="ok",
-                 game=True, pause_end_s=300, on_foot=None, poll_error=None, find_error=None):
+                 game=True, pause_end_s=300, on_foot=None, poll_error=None, find_error=None,
+                 combat=None):
         self.clock = VClock()
         self.dir = tmp_path
         self.link = FakeLink(self.clock, list(events), find_error)
@@ -184,7 +186,7 @@ class Scenario:
 
         self.deps = Deps(
             tracker_dir=tmp_path, now=self.clock.now, sleep=self.clock.sleep,
-            link=self.link, follower=FakeFollower(self.clock, on_foot, poll_error),
+            link=self.link, follower=FakeFollower(self.clock, on_foot, poll_error, combat),
             outbox=self.outbox, send=send, status=self.status,
             game_running=game_running,
             load_config=lambda: Config("https://site.test", self.key, "HZ_"),
@@ -796,3 +798,48 @@ def test_the_game_log_is_read_off_the_event_loop(tmp_path):
     s.run(until=200)
     assert len(s.send_calls) == 1
     assert "read_window" in offloaded
+
+
+# ---------------------------------------------------------------- final review: I5
+
+def probe_run():
+    """final_fight_probe.py's shape: 10 min at 6.4 km/h, one reading a second, whole seconds."""
+    return [(0, "connected", None)] + [
+        (i, "reading", lambda t, i=i: TreadmillReading(t, 6.4, 0.0, i * 2, i, None, None))
+        for i in range(600)]
+
+
+def write_session(tmp_path, fight_from, fight_to, kills):
+    d = tmp_path / "sessions"
+    d.mkdir()
+    lines = []
+    for i in range(900):                          # a sample a second for 15 min, from T0
+        f = 32 if fight_from <= i <= fight_to else 0
+        lines.append(json.dumps({"k": "s", "t": int((T0 + i) * 1000), "ws": 60,
+                                 "x": 1000 + min(i, 600) * 3, "y": 0, "z": 0, "f": f}))
+    lines += [json.dumps({"k": "kill", "t": int((T0 + k) * 1000)}) for k in kills]
+    (d / "19700112T134640Z.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")  # T0, UTC
+
+
+def test_the_fight_that_kept_the_run_open_is_uploaded(tmp_path):
+    # Belt stops at 599 s; enemies 3 s later; a 2-minute fight (603-723 s) with 3 kills.
+    write_session(tmp_path, 603, 723, kills=(610, 630, 655))
+    s = Scenario(tmp_path, probe_run(), combat=lambda t: 603 <= t <= 723)
+    s.run(until=1100)                             # the run ends 300 s after the fight
+    assert len(s.send_calls) == 1
+    up = s.send_calls[0][4]
+    span = 599                                    # endedAt - startedAt
+    assert up["track"][-1][-1][0] <= span         # the track still stops at the last step
+    assert len(up["fights"]) == 1
+    f = up["fights"][0]
+    assert f["startSec"] == 603 and f["startSec"] <= span + 60
+    assert f["endSec"] == span + 60               # clamped: the site allows the run + 60 s
+    assert f["kills"] == 3
+
+
+def test_a_fight_starting_90s_after_the_last_step_is_still_dropped(tmp_path):
+    write_session(tmp_path, 689, 809, kills=(700,))
+    s = Scenario(tmp_path, probe_run(), combat=lambda t: 689 <= t <= 809)
+    s.run(until=1200)
+    assert len(s.send_calls) == 1
+    assert s.send_calls[0][4]["fights"] == []

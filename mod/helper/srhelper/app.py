@@ -21,7 +21,7 @@ from .belt import BeltTracker, Paused, Resumed, RunEnded, RunStarted
 from .config import Config, load_config
 from .ftms import TreadmillLink
 from .gamelog import GameSession, SessionFollower, read_window
-from .join import build_upload
+from .join import END_SLACK_S, build_upload
 from .outbox import Outbox
 from .status import (
     CONNECTED, DISCONNECTED, NO_KEY, NOT_CONNECTED, REJECTED, RUN_STARTED, SAVED_PENDING,
@@ -258,8 +258,9 @@ class App:
         try:
             run_id = self.d.new_id()
             try:
+                # Past the last step too: a fight that starts right after it is uploaded.
                 game = await self.d.run_blocking(read_window, self.d.sessions_dir,
-                                                 run.started_at, run.ended_at)
+                                                 run.started_at, run.ended_at + END_SLACK_S)
             except Exception as e:
                 self._log_error("reading the game log for a run", e)
                 game = GameSession()
