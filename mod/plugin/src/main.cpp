@@ -1,8 +1,12 @@
 #include "PCH.h"
 
+#include "Events.h"
 #include "LogFile.h"
+#include "Sampler.h"
+#include "SessionWriter.h"
 
 #include <ShlObj.h>
+#include <corecrt_startup.h>
 
 using namespace std::literals;
 
@@ -17,6 +21,14 @@ SKSEPluginInfo(
 
 namespace
 {
+    constexpr auto kPluginVersion = "0.1.0"sv;
+
+    // Set once at kDataLoaded and never freed: nothing of ours is destroyed at
+    // exit, so no destructor can join a thread or wait on a lock then.
+    std::atomic<sr::SessionWriter*> g_writer{ nullptr };
+    // The log sink, kept alive for good, for the exit paths' try-lock writes.
+    logfile::PathFileSink* g_logSink = nullptr;
+
     // <Documents>\My Games\Skyrim VR\SKSE\SkyrimRunner\ (TRACKER_DIR)
     std::filesystem::path TrackerDir()
     {
@@ -41,17 +53,174 @@ namespace
                 return;
             }
             if (auto logger = logfile::Open(dir / L"SkyrimRunner.log")) {
+                if (!logger->sinks().empty()) {
+                    if (auto sink = std::dynamic_pointer_cast<logfile::PathFileSink>(logger->sinks().front())) {
+                        g_logSink = sink.get();
+                        static auto* const keep = new std::shared_ptr<logfile::PathFileSink>(std::move(sink));
+                        (void)keep;
+                    }
+                }
                 spdlog::set_default_logger(std::move(logger));
             }
         } catch (...) {
         }
     }
 
+    // ---- The end line on a clean quit -------------------------------------------
+    //
+    // Route 1, _crt_atexit: SkyrimVR.exe uses the UCRT DLL (it imports exit and
+    // _crt_atexit from api-ms-win-crt-runtime), so exit() runs the process-wide
+    // atexit table. A function registered there runs on the game's main thread
+    // inside exit(), when WinMain returns after Quit, before ExitProcess: every
+    // thread is still alive and the loader lock isn't held. It runs ahead of the
+    // game destructors registered before it (see RegisterAtExit).
+    // Route 2, DLL_PROCESS_DETACH with lpReserved != null (ExitProcess): the
+    // fallback if exit() was skipped (_exit) or route 1 found the writer mid-write
+    // and the writer died before finishing. Other threads are already gone,
+    // possibly holding locks, and the loader lock is held.
+    //
+    // Neither route can run while the game is still running. Both only use
+    // atomics, a stack buffer, one WriteFile and try-locks: no join, no wait, no
+    // heap. The first to claim the file writes the end line; the other does
+    // nothing. Neither runs on a crash or a TerminateProcess; the helper's 5-minute
+    // rule covers those.
+    enum class ExitRoute { AtExit, ProcessDetach };
+
+    std::string_view ExitLogLine(ExitRoute route, sr::EndResult result) noexcept
+    {
+        const bool atExit = route == ExitRoute::AtExit;
+        switch (result) {
+        case sr::EndResult::Written:
+            return atExit ? "[exit] end line written in exit() (route: _crt_atexit)\n"sv
+                          : "[exit] end line written at DLL_PROCESS_DETACH (route: process detach)\n"sv;
+        case sr::EndResult::WriteFailed:
+            return atExit ? "[exit] end line write failed in exit()\n"sv
+                          : "[exit] end line write failed at DLL_PROCESS_DETACH\n"sv;
+        case sr::EndResult::Pending:
+            return atExit ? "[exit] end line left to the writer thread (busy or file not open) in exit()\n"sv
+                          : "[exit] end line not written: session file busy or not open at DLL_PROCESS_DETACH\n"sv;
+        case sr::EndResult::AlreadyEnded:
+            return atExit ? "[exit] end line already written (seen in exit())\n"sv
+                          : "[exit] end line already written (seen at DLL_PROCESS_DETACH)\n"sv;
+        }
+        return {};
+    }
+
+    void EndAtExit(ExitRoute route) noexcept
+    {
+        auto* const writer = g_writer.load();
+        if (!writer) {
+            return;  // tracking never started (no kDataLoaded)
+        }
+        const auto result = writer->WriteEndNow(sr::UnixNowMs());
+        if (g_logSink) {
+            g_logSink->TryWriteRaw(ExitLogLine(route, result));
+        }
+    }
+
+    void __cdecl OnCrtExit()
+    {
+        // Registered more than once (see RegisterAtExit): only the first call acts.
+        static std::atomic<bool> ran{ false };
+        if (ran.exchange(true)) {
+            return;
+        }
+        EndAtExit(ExitRoute::AtExit);
+    }
+
+    // exit() runs the table last-in, first-out, so the latest registration runs
+    // ahead of every game destructor registered before it (function-local statics
+    // the game first uses while loading). Registering again after each load keeps
+    // us ahead of those. Game thread only; capped so the table can't grow unbounded.
+    bool RegisterAtExit() noexcept
+    {
+        static int registrations = 0;
+        if (registrations >= 64) {
+            return true;
+        }
+        if (_crt_atexit(OnCrtExit) != 0) {
+            return false;
+        }
+        ++registrations;
+        return true;
+    }
+
+    void RegisterExitRoutes()
+    {
+        if (RegisterAtExit()) {
+            spdlog::info("exit route for the end line: _crt_atexit (inside exit(), game main thread, "
+                         "re-registered after each load), with DLL_PROCESS_DETACH as the fallback");
+        } else {
+            spdlog::warn("exit route for the end line: _crt_atexit registration failed; DLL_PROCESS_DETACH only");
+        }
+    }
+
+    // ---- Tracking ----------------------------------------------------------------
+
+    void WriterLog(sr::LogLevel level, std::string_view message)
+    {
+        if (level == sr::LogLevel::Warn) {
+            spdlog::warn("{}", message);
+        } else {
+            spdlog::info("{}", message);
+        }
+    }
+
+    // Game thread, at kDataLoaded. Creates the writer (its thread does all file
+    // I/O), then the event sinks and the sampler. Everything is leaked on purpose.
+    void StartTracking()
+    {
+        static bool started = false;
+        if (started) {
+            return;
+        }
+        started = true;
+
+        const auto dir = TrackerDir();
+        if (dir.empty()) {
+            spdlog::error("no Documents folder: not tracking");
+            return;
+        }
+        auto* const writer = new sr::SessionWriter(dir / L"sessions", sr::UnixNowMs(), std::string(kPluginVersion), WriterLog);
+        g_writer.store(writer);
+        if (!writer->StartThread()) {
+            spdlog::error("session writer thread did not start: not tracking");
+            return;
+        }
+        sr::RegisterEventSinks(*writer);
+        auto* const sampler = new sr::Sampler(*writer);
+        if (sampler->Start()) {
+            spdlog::info("sampler started (1 s period)");
+        } else {
+            spdlog::error("sampler did not start: no position samples this session");
+        }
+    }
+
     void OnMessage(SKSE::MessagingInterface::Message* message)
     {
         try {
-            if (message && message->type == SKSE::MessagingInterface::kDataLoaded) {
+            if (!message) {
+                return;
+            }
+            switch (message->type) {
+            case SKSE::MessagingInterface::kDataLoaded:
                 spdlog::info("data loaded");
+                StartTracking();
+                break;
+            case SKSE::MessagingInterface::kPreLoadGame:
+                sr::Sampler::SetGameLoaded(false);
+                break;
+            case SKSE::MessagingInterface::kPostLoadGame:
+                // data is the load's success flag, cast to a pointer.
+                sr::Sampler::SetGameLoaded(message->data != nullptr);
+                RegisterAtExit();
+                break;
+            case SKSE::MessagingInterface::kNewGame:
+                sr::Sampler::SetGameLoaded(true);
+                RegisterAtExit();
+                break;
+            default:
+                break;
             }
         } catch (...) {
         }
@@ -63,11 +232,21 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     try {
         SKSE::Init(skse, { .log = false });
         InitLog();
-        spdlog::info("SkyrimRunner 0.1.0 loaded");
+        spdlog::info("SkyrimRunner {} loaded", kPluginVersion);
+        RegisterExitRoutes();
         if (const auto* messaging = SKSE::GetMessagingInterface()) {
             messaging->RegisterListener(OnMessage);
         }
     } catch (...) {
     }
     return true;
+}
+
+// lpReserved != null means the process is exiting (ExitProcess), not a FreeLibrary.
+extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID reserved)
+{
+    if (reason == DLL_PROCESS_DETACH && reserved != nullptr) {
+        EndAtExit(ExitRoute::ProcessDetach);
+    }
+    return TRUE;
 }

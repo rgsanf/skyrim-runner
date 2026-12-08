@@ -10,6 +10,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <string_view>
 
 namespace logfile
 {
@@ -24,6 +25,24 @@ namespace logfile
             _out(file, std::ios::out | std::ios::trunc | std::ios::binary) {}
 
         [[nodiscard]] bool is_open() const { return _out.is_open(); }
+
+        // Exit paths only: writes text as-is (no timestamp, the caller adds the
+        // newline) if no other thread holds the sink right now. Never waits, so a
+        // thread that died holding the lock at process exit can't hang the game.
+        bool TryWriteRaw(std::string_view text) noexcept
+        {
+            try {
+                std::unique_lock lock(mutex_, std::try_to_lock);
+                if (!lock.owns_lock() || !_out.is_open()) {
+                    return false;
+                }
+                _out.write(text.data(), static_cast<std::streamsize>(text.size()));
+                _out.flush();
+                return !_out.fail();
+            } catch (...) {
+                return false;
+            }
+        }
 
     protected:
         void sink_it_(const spdlog::details::log_msg& msg) override

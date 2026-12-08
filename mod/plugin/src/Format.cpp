@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 
 namespace fmt_ {
@@ -24,6 +26,13 @@ void AppendInt(std::string& out, std::int64_t v)
 	char buf[24];
 	const auto r = std::to_chars(buf, buf + sizeof buf, v);
 	out.append(buf, r.ptr);
+}
+
+// Two digits, zero-padded (v < 100).
+void Append2(std::string& out, unsigned v)
+{
+	out.push_back(static_cast<char>('0' + v / 10 % 10));
+	out.push_back(static_cast<char>('0' + v % 10));
 }
 
 void AppendUInt(std::string& out, std::uint64_t v)
@@ -236,6 +245,50 @@ std::string StartLine(std::int64_t tMs, std::string_view version)
 	AppendQuoted(out, version);
 	out.push_back('}');
 	return out;
+}
+
+std::string SessionFileName(std::int64_t utcMs)
+{
+	using namespace std::chrono;
+	// Years 1000..9999 keep the name at exactly 4 year digits, as the helper expects,
+	// and keep the day count far from overflow whatever the clock says.
+	constexpr std::int64_t kMinMs = -30610224000000;   // 1000-01-01T00:00:00Z
+	constexpr std::int64_t kMaxMs = 253402300799999;   // 9999-12-31T23:59:59.999Z
+	const sys_time<milliseconds> tp{ milliseconds{ std::clamp(utcMs, kMinMs, kMaxMs) } };
+	const auto day = floor<days>(tp);
+	const year_month_day ymd{ day };
+	const hh_mm_ss hms{ floor<seconds>(tp - day) };
+
+	std::string out;
+	out.reserve(22);
+	AppendInt(out, static_cast<int>(ymd.year()));
+	Append2(out, static_cast<unsigned>(ymd.month()));
+	Append2(out, static_cast<unsigned>(ymd.day()));
+	out.push_back('T');
+	Append2(out, static_cast<unsigned>(hms.hours().count()));
+	Append2(out, static_cast<unsigned>(hms.minutes().count()));
+	Append2(out, static_cast<unsigned>(hms.seconds().count()));
+	out += "Z.jsonl";
+	return out;
+}
+
+std::size_t EndLineInto(std::span<char> out, std::int64_t tMs) noexcept
+{
+	constexpr std::string_view head = R"({"k":"end","t":)";
+	char num[24];
+	const auto r = std::to_chars(num, num + sizeof num, tMs);
+	const auto digits = static_cast<std::size_t>(r.ptr - num);
+	const std::size_t total = head.size() + digits + 2;  // the closing brace and the newline
+	if (out.size() < total)
+		return 0;
+	char* p = out.data();
+	std::memcpy(p, head.data(), head.size());
+	p += head.size();
+	std::memcpy(p, num, digits);
+	p += digits;
+	*p++ = '}';
+	*p = '\n';
+	return total;
 }
 
 std::optional<std::pair<std::int64_t, std::string>> ParseStatus(std::string_view json)

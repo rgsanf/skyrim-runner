@@ -1,8 +1,12 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
+#include <span>
+#include <string>
 
 #include "Format.h"
 
@@ -201,4 +205,48 @@ TEST_CASE("HelperPath from the plugin dll path")
 	CHECK(HelperPath(LR"(X:\Program Files (x86)\Steam\steamapps\common\SkyrimVR\Data\SKSE\Plugins\SkyrimRunner.dll)") ==
 		LR"(X:\Program Files (x86)\Steam\steamapps\common\SkyrimVR\Data\SKSE\Plugins\SkyrimRunner\SkyrimRunnerHelper.exe)");
 	CHECK(HelperPath(LR"(D:\Gämes\測試\SkyrimRunner.dll)") == LR"(D:\Gämes\測試\SkyrimRunner\SkyrimRunnerHelper.exe)");
+}
+
+TEST_CASE("SessionFileName is the UTC start second, YYYYMMDDTHHMMSSZ.jsonl")
+{
+	CHECK(SessionFileName(1765130531000) == "20251207T180211Z.jsonl");
+	CHECK(SessionFileName(1765130531999) == "20251207T180211Z.jsonl");  // ms are dropped, not rounded
+	CHECK(SessionFileName(0) == "19700101T000000Z.jsonl");
+	CHECK(SessionFileName(1709251199000) == "20240229T235959Z.jsonl");  // leap day
+	CHECK(SessionFileName(951868800000) == "20000301T000000Z.jsonl");
+	CHECK(SessionFileName(4102444799000) == "20991231T235959Z.jsonl");
+	CHECK(SessionFileName(-1) == "19691231T235959Z.jsonl");  // floors, never a bogus name
+}
+
+TEST_CASE("SessionFileName matches the helper's pattern")
+{
+	const auto name = SessionFileName(1765130531000);
+	REQUIRE(name.size() == 22);
+	for (std::size_t i : { 0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14 })
+		CHECK((name[i] >= '0' && name[i] <= '9'));
+	CHECK(name[8] == 'T');
+	CHECK(name.substr(15) == "Z.jsonl");
+}
+
+TEST_CASE("EndLineInto writes the end line and a newline without allocating")
+{
+	char buf[64];
+	for (const std::int64_t t : { std::int64_t{ 1765130601000 }, std::int64_t{ 0 }, std::int64_t{ -5 },
+			 std::numeric_limits<std::int64_t>::max(), std::numeric_limits<std::int64_t>::min() }) {
+		const std::size_t n = EndLineInto(buf, t);
+		CHECK(std::string(buf, n) == EventLine("end", t) + "\n");
+	}
+}
+
+TEST_CASE("EndLineInto returns 0 and stays inside a buffer that is too small")
+{
+	char buf[40];
+	std::fill(std::begin(buf), std::end(buf), '#');
+	const std::string want = EventLine("end", 1765130601000) + "\n";  // 31 bytes
+	CHECK(EndLineInto(std::span<char>(buf, want.size() - 1), 1765130601000) == 0);
+	CHECK(buf[want.size() - 1] == '#');
+	CHECK(EndLineInto(std::span<char>(buf, want.size()), 1765130601000) == want.size());
+	CHECK(std::string(buf, want.size()) == want);
+	CHECK(buf[want.size()] == '#');
+	CHECK(EndLineInto(std::span<char>(), 1) == 0);
 }
