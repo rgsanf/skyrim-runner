@@ -115,6 +115,11 @@ can't write a log file cleanly.
   flushed often enough that a game crash loses at most a few seconds. File I/O happens off the game
   thread. The plugin does no Bluetooth and no network.
 - On start, launches the helper if it isn't already running.
+- **God mode** (added 2026-12-07 at Ryan's request: "There is nothing worse than dying mid run to
+  bandits and having to start from the start… playing the game for the running, not health
+  management"): whenever a save is loaded or a new game starts, the plugin makes sure god mode is
+  on, the same state as the console's `tgm`. On by default; `god_mode = off` under `[game]` in
+  `config.ini` turns it off. Fights are still tracked (hits and kills still happen).
 - **Calibration dump**: once (and on request), writes the world positions of the map markers for
   every place in `lib/places.json` (and any other named markers useful as control points) so the
   site can map game coordinates onto the paper map.

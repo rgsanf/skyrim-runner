@@ -6,6 +6,7 @@
 - records the player's position and state once a second, plus kills, hits and loading screens, to a session file;
 - launches the helper when the game starts;
 - shows the helper's status messages in the headset;
+- keeps god mode on (like the console's `tgm`) so a run never ends in a death;
 - ships with the helper as one mod installable with Vortex.
 
 **Architecture:**
@@ -28,7 +29,7 @@
 - **Game thread:** never block it. No file, Bluetooth or network I/O on it. The per-second task copies at most ~10 values.
 - **Errors:** any exception in plugin threads is caught and logged to `TRACKER_DIR\SkyrimRunner.log`. The plugin never terminates the game.
 - **Code location:** `mod/plugin/`. Build output and vcpkg are git-ignored. Work on `main`. No commits or pushes unless Ryan asks.
-- **VR sessions are scarce.** Only Task 1 and Task 6 need Ryan in the headset. Everything else is verified by building and by unit tests.
+- **VR sessions are scarce.** Only Task 1 and Task 7 need Ryan in the headset. Everything else is verified by building and by unit tests.
 
 ## Review Focus
 
@@ -37,6 +38,7 @@
 3. **The helper exe is missing, or is already running.** The game starts normally and the plugin logs one line; there's no second helper (Task 4 test of `HelperPath`, plus the mutex check).
 4. **The status file is missing, half-written or malformed.** It is ignored, with no notification spam (Task 4 test of `ParseStatus`).
 5. **A disk-full or locked file in the sessions folder.** Writing failures are logged once and sampling continues (Task 3, by design and code review).
+6. **God mode across loads.** Loading a second save in the same session, or Ryan typing `tgm` himself, never leaves god mode silently off after the next load. A missing or odd `config.ini` means on (Task 5 tests of `GodModeWanted`).
 
 ---
 
@@ -120,7 +122,36 @@
   - the same or a lower seq gives nullopt.
 - [ ] **Step 2: Implement.** Build. Expected: clean, tests green.
 
-### Task 5: Mod package
+### Task 5: God mode on every load
+
+Ryan, 2026-12-07: "There is nothing worse than dying mid run to bandits and having to start from the start… playing the game for the running, not health management."
+
+**Files:**
+- Create: `mod/plugin/src/GodMode.cpp/.h`
+- Modify: `src/Format.h/.cpp` (the pure config check), `tests/FormatTests.cpp`, `src/main.cpp`
+
+**Interfaces:**
+- Produces:
+  - `bool GodModeWanted(std::string_view configIni)`, a pure function. It reads `god_mode` under `[game]`, case-insensitively, and returns false only for `off`, `false`, `0` or `no`. A missing file, section or key, or any other value, means true.
+  - `EnsureGodMode()`, which runs on the game thread. If god mode is wanted and currently off, it turns it on and logs `god mode on` once per load.
+- **Trigger:** the SKSE messaging listener for `kPostLoadGame` and `kNewGame`. Both arrive on the main thread. Read `TRACKER_DIR\config.ini` there; it's a tiny file read once per load, which is acceptable.
+- **Mechanism:** use CommonLib's god-mode state (`RE::PlayerCharacter::IsGodMode()` and its backing flag) if CommonLibVR resolves it for VR 1.4.15. Otherwise, compile and run the console command `tgm` through `RE::Script` (the standard SKSE console-command route).
+  - `tgm` toggles, so never run it without knowing the current state. If the state can't be read, run `tgm` only at the first load of the process, when god mode always starts off.
+  - Record the route taken as a `Ruling:`.
+- The helper doesn't need to change. configparser ignores the extra `[game]` section.
+
+- [ ] **Step 1: Write failing doctest cases** for `GodModeWanted`:
+  - an empty string is true;
+  - `[game]\ngod_mode = off` is false;
+  - `GOD_MODE=No` is false;
+  - `god_mode = on` is true;
+  - `god_mode = off` under `[site]` (the wrong section) is true;
+  - garbage is true.
+- [ ] **Step 2: Run.** Expected: FAIL.
+- [ ] **Step 3: Implement** `GodModeWanted` and `EnsureGodMode`, and wire the listener.
+- [ ] **Step 4: Build and run the tests.** Expected: clean build, tests green.
+
+### Task 6: Mod package
 
 **Files:**
 - Create: `mod/build-mod.ps1`, `mod/README.md`
@@ -134,10 +165,10 @@
 - [ ] **Step 2: Write `mod/README.md`.** Install with Vortex (Mods → Install From File). One-time setup:
   - put the site URL and upload key in `config.ini` (its path, and that the helper creates it on first launch);
   - set `UPLOAD_TOKEN` in Vercel.
-  It also covers what the headset messages mean, and where the logs are.
+  It also covers what the headset messages mean, where the logs are, and that god mode is on by default (`[game]` / `god_mode = off` in `config.ini` turns it off).
 - [ ] **Step 3: Run** the script. Expected: the zip exists with exactly those two files. `dist/` is git-ignored.
 
-### Task 6: End-to-end in VR (needs Ryan, about 15 minutes)
+### Task 7: End-to-end in VR (needs Ryan, about 15 minutes)
 
 - [ ] **Step 1: Install the zip.** Ryan removes the Task 1 test mod and installs the zip via Vortex.
   - Set `config.ini` to the live site, or to `http://localhost:3000` with the dev server's `UPLOAD_TOKEN` if Vercel isn't set up yet. Ask Ryan which.
@@ -145,12 +176,12 @@
   1. Launch Skyrim VR and load a save outdoors.
   2. Check that "Skyrim Runner: treadmill connected" appears once the console is awake.
   3. Start the belt and run 5 min along a road.
-  4. Get into one fight (pause the belt, swing the weight).
+  4. Get into one fight (pause the belt, swing the weight). Let the enemy land a few hits: health shouldn't drop (god mode).
   5. Run 2 more min, go through one door and back out.
   6. Stop the belt and wait for "run saved" (or use a lowered pause-end setting for the test; see helper Task 10).
 - [ ] **Step 3: Verify the artifacts:**
   - the session file has samples, the fight's `hit`/`kill` lines and `load` lines;
-  - `helper.log` is clean;
+  - `helper.log` is clean, and `SkyrimRunner.log` has `god mode on` after the load;
   - the run is on the site with its path on the road near where he ran, a swords marker, and correct treadmill distance.
   Look at screenshots of the map and compare the line with the printed road. The spec's acceptance is within about 6 px. If it's worse, add control points or adjust the snap tolerance (site plan Task 3) and record a `Ruling:`.
 - [ ] **Step 4: Report** to Ryan what was verified, and any follow-ups.
