@@ -6,6 +6,7 @@ import logging
 import math
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 
 PAUSED = 1
@@ -92,10 +93,32 @@ def _session_files(directory) -> list[Path]:
         return []
 
 
+def _started_at(p: Path) -> float | None:
+    """The UTC launch time in the file name, or None if it isn't a real date."""
+    try:
+        return datetime.strptime(p.stem, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _cannot_overlap(p: Path, start: float, end: float) -> bool:
+    """True if the file launched after the window ended or was last written before it began."""
+    launched = _started_at(p)
+    if launched is not None and launched > end:
+        return True
+    try:
+        return p.stat().st_mtime < start
+    except OSError:
+        return False                    # let read_session report it
+
+
 def read_window(directory, start: float, end: float) -> GameSession:
-    """Merge all session files, keeping events with start <= t <= end."""
+    """Merge the session files that can overlap the window (a crash and its relaunch give
+    two), keeping events with start <= t <= end. Files that can't overlap aren't parsed."""
     out = GameSession()
     for p in _session_files(directory):
+        if _cannot_overlap(p, start, end):
+            continue
         try:
             g = read_session(p)
         except OSError as e:

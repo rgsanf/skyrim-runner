@@ -779,3 +779,20 @@ def test_asyncio_error_reports_go_to_the_helper_log(tmp_path, caplog):
             and isinstance(r.exc_info[1], ZeroDivisionError)]
     assert len(mine) == 1
     assert not [r for r in caplog.records if r.name == "asyncio"]
+
+
+# ---------------------------------------------------------------- final review: M7
+
+def test_the_game_log_is_read_off_the_event_loop(tmp_path):
+    s = Scenario(tmp_path, one_run(), pause_end_s=60)
+    offloaded = []
+    inline = s.deps.run_blocking
+
+    async def spy(fn, *a):
+        offloaded.append(getattr(fn, "__name__", fn))
+        return await inline(fn, *a)
+
+    s.deps.run_blocking = spy
+    s.run(until=200)
+    assert len(s.send_calls) == 1
+    assert "read_window" in offloaded

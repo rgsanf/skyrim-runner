@@ -258,7 +258,8 @@ class App:
         try:
             run_id = self.d.new_id()
             try:
-                game = read_window(self.d.sessions_dir, run.started_at, run.ended_at)
+                game = await self.d.run_blocking(read_window, self.d.sessions_dir,
+                                                 run.started_at, run.ended_at)
             except Exception as e:
                 self._log_error("reading the game log for a run", e)
                 game = GameSession()

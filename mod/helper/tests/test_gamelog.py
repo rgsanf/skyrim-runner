@@ -101,10 +101,10 @@ def test_on_foot_moving_ignores_paused_and_mounted(tmp_path):
 
 
 def test_read_window_merges_files(tmp_path):
-    (tmp_path / "20261207T000000Z.jsonl").write_text(
+    (tmp_path / "19700101T000000Z.jsonl").write_text(
         s(1000) + s(2000) + line("kill", 2500) + s(3000)
     )
-    (tmp_path / "20261207T010000Z.jsonl").write_text(
+    (tmp_path / "19700101T000004Z.jsonl").write_text(
         s(4000) + line("hit", 4500) + line("load", 4600) + s(5000) + line("end", 6000)
     )
     (tmp_path / "x.txt").write_text("")
@@ -149,19 +149,19 @@ def test_bad_lines_skipped_poll(tmp_path):
 
 
 def test_bad_lines_skipped_read_window(tmp_path):
-    _bad_file(tmp_path / "20261207T000000Z.jsonl")
+    _bad_file(tmp_path / "19700101T000000Z.jsonl")
     assert [x.t for x in read_window(tmp_path, 0, 10).samples] == [1.0, 2.0]
 
 
 def test_read_window_skips_unreadable_file(tmp_path, monkeypatch):
     import srhelper.gamelog as gl
 
-    (tmp_path / "20261207T000000Z.jsonl").write_text(s(1000))
-    (tmp_path / "20261207T010000Z.jsonl").write_text(s(2000))
+    (tmp_path / "19700101T000000Z.jsonl").write_text(s(1000))
+    (tmp_path / "19700101T000001Z.jsonl").write_text(s(2000))
     real = gl.read_session
 
     def flaky(p):
-        if p.name.startswith("20261207T00"):
+        if p.name == "19700101T000000Z.jsonl":
             raise PermissionError("locked")
         return real(p)
 
@@ -173,3 +173,36 @@ def test_missing_dir(tmp_path):
     d = tmp_path / "nope"
     assert SessionFollower(d).poll() == GameSession()
     assert read_window(d, 0, 10) == GameSession()
+
+
+def test_read_window_does_not_parse_files_outside_the_window(tmp_path, monkeypatch):
+    import os
+    from datetime import datetime, timezone
+
+    import srhelper.gamelog as gl
+
+    def at(h, m=0):
+        return datetime(2026, 12, 7, h, m, tzinfo=timezone.utc).timestamp()
+
+    start, end = at(10), at(11)                                   # the run: 10:00 to 11:00 UTC
+    files = {
+        "20261207T080000Z.jsonl": (at(8, 1), at(9)),              # closed at 9:00, before start
+        "20261207T093000Z.jsonl": (at(10, 30), at(10, 31)),       # crashed mid-run: overlaps
+        "20261207T104000Z.jsonl": (at(10, 41), at(12)),           # relaunch: overlaps
+        "20261207T113000Z.jsonl": (at(11, 31), at(12)),           # launched after the end
+    }
+    for name, (t, mtime) in files.items():
+        p = tmp_path / name
+        p.write_text(s(int(t * 1000)), encoding="utf-8")
+        os.utime(p, (mtime, mtime))
+    parsed = []
+    real = gl.read_session
+
+    def spy(p):
+        parsed.append(p.name)
+        return real(p)
+
+    monkeypatch.setattr(gl, "read_session", spy)
+    g = read_window(tmp_path, start, end)
+    assert parsed == ["20261207T093000Z.jsonl", "20261207T104000Z.jsonl"]
+    assert [x.t for x in g.samples] == [at(10, 30), at(10, 41)]
