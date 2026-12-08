@@ -1,7 +1,7 @@
 """Tripwire: the helper must never write to the treadmill.
 
-Scans every .py file under srhelper/ and tools/ for GATT write calls and the
-FTMS control point (0x2AD9). Comments are ignored; strings and docstrings count.
+Scans every .py/.pyw file under mod/helper/ (except .venv, build, dist, tests)
+for GATT write calls and the FTMS control point (0x2AD9). Comments are ignored; strings and docstrings count.
 """
 import io
 import tokenize
@@ -9,7 +9,12 @@ from pathlib import Path
 
 FORBIDDEN = ("write_gatt_char", "write_gatt_descriptor", "2ad9", "control_point")
 ROOT = Path(__file__).resolve().parent.parent
-SCAN_DIRS = ("srhelper", "tools")
+SKIP_DIRS = {".venv", "build", "dist", "tests"}
+
+
+def scanned_files():
+    return sorted(f for pat in ("*.py", "*.pyw") for f in ROOT.rglob(pat)
+                  if not SKIP_DIRS & set(f.relative_to(ROOT).parts[:-1]))
 
 
 def find_forbidden(path):
@@ -31,10 +36,11 @@ def find_forbidden(path):
 
 def test_package_never_writes_to_the_treadmill():
     problems = []
-    for d in SCAN_DIRS:
-        for f in sorted((ROOT / d).rglob("*.py")):
-            for line, word in find_forbidden(f):
-                problems.append(f"{f.relative_to(ROOT).as_posix()}:{line}: {word}")
+    files = scanned_files()
+    assert ROOT / "srhelper" / "__init__.py" in files
+    for f in files:
+        for line, word in find_forbidden(f):
+            problems.append(f"{f.relative_to(ROOT).as_posix()}:{line}: {word}")
     assert not problems, "Forbidden treadmill write/control-point reference:\n" + "\n".join(problems)
 
 
