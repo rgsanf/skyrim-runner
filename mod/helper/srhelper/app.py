@@ -358,28 +358,49 @@ class App:
 
     # ----- exit -----
 
+    async def _check_game(self) -> None:
+        try:
+            running = bool(await self.d.run_blocking(self.d.game_running))
+        except Exception as e:
+            self._log_error("game check", e)
+            running = True
+        if running:
+            self._retry_failed = False
+        elif self._game_running:
+            self._retry_now = True              # game just closed: try the outbox right away
+        self._game_running = running
+
+    def _outbox_empty(self) -> bool:
+        return not (self._unsaved or self.d.outbox.pending())
+
+    def _exit_ready(self) -> bool:
+        return (not self._game_running and self.open_runs == 0 and not self._ended
+                and (self._retry_failed or self._outbox_empty()))
+
     async def _exit_step(self) -> bool:
         now = self.d.now()
-        if now >= self._next_game_check:
+        fresh = now >= self._next_game_check
+        if fresh:
             self._next_game_check = now + GAME_CHECK_S
-            try:
-                running = bool(await self.d.run_blocking(self.d.game_running))
-            except Exception as e:
-                self._log_error("game check", e)
-                running = True
-            if running:
-                self._retry_failed = False
-            elif self._game_running:
-                self._retry_now = True          # game just closed: try the outbox right away
-            self._game_running = running
-        ready = (not self._game_running and self.open_runs == 0 and not self._ended
-                 and (self._retry_failed or not (self._unsaved or self.d.outbox.pending())))
-        if not ready:
+            await self._check_game()
+        if not self._exit_ready():
             self._exit_since = None
             return False
         if self._exit_since is None:
             self._exit_since = now
-        return now - self._exit_since >= EXIT_AFTER_S
+        if now - self._exit_since < EXIT_AFTER_S:
+            return False
+        if not fresh:
+            # The last periodic check can be ~30 s old: a game relaunched since then would
+            # find this helper's mutex and launch nothing. Look again right before leaving.
+            await self._check_game()
+            self._next_game_check = self.d.now() + GAME_CHECK_S
+            if not self._exit_ready():
+                self._exit_since = None
+                return False
+        log.info("exiting: game closed, no open run, outbox %s",
+                 "empty" if self._outbox_empty() else "retry failed")
+        return True
 
 
 async def run_app(deps: Deps) -> int:

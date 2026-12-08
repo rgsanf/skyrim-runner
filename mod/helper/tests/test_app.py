@@ -616,3 +616,45 @@ def test_a_failed_upload_at_run_end_lets_the_helper_exit_soon_after_the_game_clo
     assert len(s.send_calls) == 1                               # at run end, ~90 s
     assert exit_t is not None and 90 + 60 <= exit_t <= 90 + 65  # not after the next 5-min pass
     assert len(s.outbox.pending()) == 1
+
+
+# ---------------------------------------------------------------- final review: I1
+
+def drifting(s, drift, tasklist_s=0.2):
+    """Real-world timing: each sleep overshoots by `drift`, and tasklist takes a moment."""
+    real_sleep = s.clock.sleep
+
+    async def sleep(x):
+        await real_sleep(x + drift)
+
+    async def blocking(fn, *a):
+        if fn is s.deps.game_running:
+            await real_sleep(tasklist_s)
+        return fn(*a)
+
+    s.deps.sleep = sleep
+    s.deps.run_blocking = blocking
+
+
+@pytest.mark.parametrize("relaunch", [31, 40, 50, 59])
+def test_no_exit_when_the_game_relaunched_after_the_last_periodic_check(tmp_path, relaunch):
+    # Closed at 0, relaunched at `relaunch`. With drift the periodic checks land at ~0.2 and
+    # ~30.9, and the 60 s countdown ends at ~60.3 before the third check: exiting then would
+    # leave the relaunched game's plugin finding the dying helper's mutex.
+    s = Scenario(tmp_path, [], game=lambda t: t >= relaunch)
+    drifting(s, 0.05)
+    assert s.run(until=400) is None
+
+
+def test_exit_is_logged_with_the_outbox_state(tmp_path, caplog):
+    s = Scenario(tmp_path, [], game=False)
+    with caplog.at_level(logging.INFO, logger="srhelper"):
+        assert s.run(until=300) is not None
+    assert "exiting: game closed, no open run, outbox empty" in caplog.text
+
+    Outbox(tmp_path / "b").add("e" * 8 + "-0000-4000-8000-" + "0" * 12, {"v": 1, "distanceMi": 1.0})
+    s2 = Scenario(tmp_path / "b", [], game=False, send_result="retry")
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="srhelper"):
+        assert s2.run(until=300) is not None
+    assert "exiting: game closed, no open run, outbox retry failed" in caplog.text
