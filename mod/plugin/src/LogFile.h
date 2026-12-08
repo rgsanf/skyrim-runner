@@ -59,12 +59,37 @@ namespace logfile
         std::ofstream _out;
     };
 
-    // Creates the directory and opens the log. Returns nullptr on any failure; never throws.
+    // Keeps the last launch's log, so a crashed session's log survives one relaunch:
+    // renames <stem><ext> to <stem>.1<ext> (SkyrimRunner.log to SkyrimRunner.1.log),
+    // replacing an older one. False if there's no log yet or the rename failed (a
+    // folder in the way, the file held open without delete sharing); then Open just
+    // empties the log as before. Never throws.
+    inline bool KeepPrevious(const std::filesystem::path& file) noexcept
+    {
+        try {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(file, ec)) {
+                return false;
+            }
+            auto name = file.stem();
+            name += ".1";
+            name += file.extension();
+            const auto previous = file.parent_path() / name;
+            std::filesystem::rename(file, previous, ec);  // MSVC: MoveFileExW with MOVEFILE_REPLACE_EXISTING
+            return !ec;
+        } catch (...) {
+            return false;
+        }
+    }
+
+    // Creates the directory, keeps the last launch's log (KeepPrevious) and opens the
+    // log empty. Returns nullptr on any failure; never throws.
     inline std::shared_ptr<spdlog::logger> Open(const std::filesystem::path& file, const char* name = "SkyrimRunner") noexcept
     {
         try {
             std::error_code ec;
             std::filesystem::create_directories(file.parent_path(), ec);
+            KeepPrevious(file);  // a failure leaves the old log to be emptied, as before
             auto sink = std::make_shared<PathFileSink>(file);
             if (!sink->is_open()) {
                 return nullptr;

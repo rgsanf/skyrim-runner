@@ -15,6 +15,7 @@
 
 #include "BoundedQueue.h"
 #include "Format.h"
+#include "LogFile.h"
 #include "SessionWriter.h"
 #include "Throttle.h"
 
@@ -224,6 +225,70 @@ TEST_CASE("FormatBatch always empties the batch, so a throw can't get an entry f
 	FormatBatch(batch, out, format);
 	CHECK(out == "1\n4\n5\n");
 	CHECK(batch.empty());
+}
+
+// ---- The plugin's log (LogFile.h) ------------------------------------------------------
+
+namespace {
+
+void WriteText(const std::filesystem::path& p, std::string_view text)
+{
+	std::ofstream out(p, std::ios::binary | std::ios::trunc);
+	out << text;
+}
+
+// Opens the log, writes one line, and closes it again.
+bool LogOneLine(const std::filesystem::path& file, std::string_view line)
+{
+	auto logger = logfile::Open(file, "LogFileTest");
+	if (!logger)
+		return false;
+	logger->info("{}", line);
+	return true;
+}
+
+}  // namespace
+
+TEST_CASE("LogFile: the last launch's log is kept as SkyrimRunner.1.log, replacing an older one")
+{
+	TempDir tmp;
+	const auto log = tmp.path / "SkyrimRunner.log";
+	const auto previous = tmp.path / "SkyrimRunner.1.log";
+	WriteText(previous, "two launches ago\n");
+	WriteText(log, "the last launch\n");
+	REQUIRE(LogOneLine(log, "this launch"));
+	CHECK(ReadAll(previous) == "the last launch\n");
+	const auto now = ReadAll(log);
+	CHECK(now.find("this launch") != std::string::npos);
+	CHECK(now.find("the last launch") == std::string::npos);
+
+	REQUIRE(LogOneLine(log, "the launch after"));  // and again at the next launch
+	CHECK(ReadAll(previous).find("this launch") != std::string::npos);
+	CHECK(ReadAll(log).find("the launch after") != std::string::npos);
+	CHECK(ReadAll(log).find("this launch") == std::string::npos);
+}
+
+TEST_CASE("LogFile: with no log yet there's nothing to keep, and the log is created")
+{
+	TempDir tmp;
+	const auto log = tmp.path / "SkyrimRunner.log";
+	REQUIRE(LogOneLine(log, "first launch"));
+	CHECK_FALSE(std::filesystem::exists(tmp.path / "SkyrimRunner.1.log"));
+	CHECK(ReadAll(log).find("first launch") != std::string::npos);
+}
+
+TEST_CASE("LogFile: if the old log can't be renamed, it's emptied and reused as before")
+{
+	TempDir tmp;
+	const auto log = tmp.path / "SkyrimRunner.log";
+	const auto previous = tmp.path / "SkyrimRunner.1.log";
+	std::filesystem::create_directories(previous);  // a folder in the way: the rename fails
+	WriteText(log, "the last launch\n");
+	REQUIRE(LogOneLine(log, "this launch"));
+	CHECK(std::filesystem::is_directory(previous));
+	const auto now = ReadAll(log);
+	CHECK(now.find("this launch") != std::string::npos);
+	CHECK(now.find("the last launch") == std::string::npos);
 }
 
 TEST_CASE("SessionWriter: nothing touches the disk before the first tick; then folder, file and start line")
