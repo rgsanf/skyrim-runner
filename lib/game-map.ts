@@ -1,0 +1,99 @@
+import markersJson from "./game-markers.json";
+import { PLACES } from "./places";
+
+type Pair = { game: [number, number]; px: [number, number] };
+
+/** Solve A·x = b (square) by Gaussian elimination with partial pivoting. A and b are modified. */
+function solve(A: number[][], b: number[]): number[] {
+  const n = b.length;
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    [A[c], A[piv]] = [A[piv], A[c]];
+    [b[c], b[piv]] = [b[piv], b[c]];
+    for (let r = c + 1; r < n; r++) {
+      const f = A[r][c] / A[c][c];
+      if (f === 0) continue;
+      for (let k = c; k < n; k++) A[r][k] -= f * A[c][k];
+      b[r] -= f * b[c];
+    }
+  }
+  const x = new Array<number>(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) {
+    let s = b[r];
+    for (let k = r + 1; k < n; k++) s -= A[r][k] * x[k];
+    x[r] = s / A[r][r];
+  }
+  return x;
+}
+
+const kernel = (r2: number) => (r2 === 0 ? 0 : 0.5 * r2 * Math.log(r2)); // r² log r
+
+/**
+ * Game units -> map pixels: affine least squares plus a thin-plate spline on the
+ * residuals, so the result passes exactly through every control point.
+ */
+export function fitGameToMap(pairs: Pair[]): (x: number, y: number) => [number, number] {
+  const n = pairs.length;
+  // Work in normalised game coordinates for conditioning.
+  const cx = pairs.reduce((s, p) => s + p.game[0], 0) / n;
+  const cy = pairs.reduce((s, p) => s + p.game[1], 0) / n;
+  const scale = 100000;
+  const g = pairs.map((p) => [(p.game[0] - cx) / scale, (p.game[1] - cy) / scale]);
+
+  // Affine part: normal equations (3x3) for each output axis.
+  const N = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  const rhs = [
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  pairs.forEach((p, i) => {
+    const row = [1, g[i][0], g[i][1]];
+    for (let a = 0; a < 3; a++) {
+      for (let b = 0; b < 3; b++) N[a][b] += row[a] * row[b];
+      rhs[0][a] += row[a] * p.px[0];
+      rhs[1][a] += row[a] * p.px[1];
+    }
+  });
+  const affine = [0, 1].map((k) => solve(N.map((r) => r.slice()), rhs[k].slice()));
+  const affAt = (k: number, u: number, v: number) => affine[k][0] + affine[k][1] * u + affine[k][2] * v;
+
+  // TPS on residuals: (n+3)x(n+3) system.
+  const m = n + 3;
+  const weights = [0, 1].map((k) => {
+    const A = Array.from({ length: m }, () => new Array<number>(m).fill(0));
+    const b = new Array<number>(m).fill(0);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) A[i][j] = kernel((g[i][0] - g[j][0]) ** 2 + (g[i][1] - g[j][1]) ** 2);
+      A[i][n] = A[n][i] = 1;
+      A[i][n + 1] = A[n + 1][i] = g[i][0];
+      A[i][n + 2] = A[n + 2][i] = g[i][1];
+      b[i] = pairs[i].px[k] - affAt(k, g[i][0], g[i][1]);
+    }
+    return solve(A, b);
+  });
+
+  return (x, y) => {
+    const u = (x - cx) / scale;
+    const v = (y - cy) / scale;
+    const out: [number, number] = [0, 0];
+    for (const k of [0, 1]) {
+      const w = weights[k];
+      let s = affAt(k, u, v) + w[n] + w[n + 1] * u + w[n + 2] * v;
+      for (let i = 0; i < n; i++) s += w[i] * kernel((u - g[i][0]) ** 2 + (v - g[i][1]) ** 2);
+      out[k] = s;
+    }
+    return out;
+  };
+}
+
+const markers = (markersJson as unknown as { markers: Record<string, [number, number, number]> }).markers;
+
+/** Game world position -> map pixel, fitted once from each place's marker and icon center. */
+export const gameToMap: (x: number, y: number) => [number, number] = fitGameToMap(
+  PLACES.filter((p) => markers[p.id]).map((p) => ({ game: [markers[p.id][0], markers[p.id][1]], px: [p.x, p.y] })),
+);
