@@ -12,6 +12,8 @@ import { GET as sessionGET } from "./session/route";
 import { GET as detailGET } from "./runs/[id]/detail/route";
 import { PUT as uploadPUT } from "./tracked-runs/[id]/route";
 import { UPLOAD_LIMITS } from "@/lib/tracked-types";
+import { deriveTrackedInfo, heightProfile, townsPassed } from "@/lib/track";
+import type { TrackedRunUpload } from "@/lib/tracked-types";
 import sample from "@/fixtures/tracked-run.sample.json";
 
 const PASS = "correct horse battery staple";
@@ -167,6 +169,8 @@ describe("owner sign-in", () => {
   });
 });
 
+const STOPS_LITERAL = ["whiterun"]; // pinned: what the sample fixture truly passes
+
 describe("tracked upload API", () => {
   const ID = "3f2b8c1e-5a4d-4e6f-8a9b-0c1d2e3f4a5b";
   const url = (id = ID) => `http://localhost/api/tracked-runs/${id}`;
@@ -226,8 +230,10 @@ describe("tracked upload API", () => {
     const list = (await (await GET()).json()) as Run[];
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: ID, kind: "tracked", date: sample.date, distanceMi: sample.distanceMi });
-    expect(list[0].tracked).toBeTruthy();
-    expect(list[0].stops.length).toBeGreaterThanOrEqual(0);
+    const info = deriveTrackedInfo(sample as unknown as TrackedRunUpload);
+    expect(list[0].tracked).toEqual(info);
+    expect(list[0].stops).toEqual(townsPassed(info.pathPx));
+    expect(list[0].stops).toEqual(STOPS_LITERAL);
     expect(list[0]).not.toHaveProperty("track");
     expect(list[0]).not.toHaveProperty("series");
     expect(list[0].tracked).not.toHaveProperty("track");
@@ -257,7 +263,12 @@ describe("tracked upload API", () => {
     expect(res.status).toBe(200);
     const d = await res.json();
     expect(d).toMatchObject({ track: sample.track, series: sample.series, fights: sample.fights });
-    expect(Array.isArray(d.heightProfile)).toBe(true);
+    expect(d).toEqual({
+      track: sample.track,
+      series: sample.series,
+      fights: sample.fights,
+      heightProfile: heightProfile(sample.track as TrackedRunUpload["track"]),
+    });
     expect((await detail("3f2b8c1e-5a4d-4e6f-8a9b-000000000000")).status).toBe(404);
   });
 
