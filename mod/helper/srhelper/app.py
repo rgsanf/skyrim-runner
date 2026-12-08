@@ -380,11 +380,16 @@ def parse_args(argv=None):
     p.add_argument("--test-pause-end", type=float, default=300, metavar="SECONDS",
                    help="override the 300 s run-end rule (live tests only)")
     p.add_argument("--dir", default=None, metavar="PATH", help="override the tracker folder")
+    p.add_argument("--selftest", action="store_true",
+                   help="packaging check: no mutex, files or Bluetooth; exit code 0 is ok")
     return p.parse_args(argv)
 
 
 def main(argv=None, *, acquire_mutex: Callable[[], Any] = paths.acquire_single_instance) -> int:
     args = parse_args(argv)
+    if args.selftest:
+        from . import selftest
+        return selftest.main()
     mutex = acquire_mutex()                     # held until this function returns
     if mutex is None:
         return 0                                # another helper is already running
