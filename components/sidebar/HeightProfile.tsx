@@ -8,14 +8,14 @@ interface Props {
 
 const W = 280;
 const H = 90;
-const PAD = { l: 34, r: 8, t: 8, b: 16 };
+const PAD = { l: 50, r: 8, t: 8, b: 16 };
 const GOLD = "var(--color-sky-gold)";
 const MUTED = "var(--color-sky-muted)";
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
 const feet = (ft: number) => `${Math.round(ft).toLocaleString("en-US")} ft`;
 
-/** Skyrim feet climbed over the run: a small area chart with a hover/touch readout. */
+/** Skyrim feet above sea level over the run: a small area chart with a hover/touch readout. */
 export function HeightProfile({ points }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   if (points.length < 2) return null;
@@ -71,10 +71,10 @@ export function HeightProfile({ points }: Props) {
         <line x1={PAD.l} x2={W - PAD.r} y1={base} y2={base} stroke={MUTED} strokeOpacity={0.4} strokeWidth={1} />
         <g fill={MUTED} fontSize={9} fontFamily="var(--font-cinzel), serif">
           <text x={PAD.l - 4} y={y(hi) + 3} textAnchor="end">
-            {Math.round(hi).toLocaleString("en-US")}
+            {feet(hi)}
           </text>
           <text x={PAD.l - 4} y={y(lo) + 3} textAnchor="end">
-            {Math.round(lo).toLocaleString("en-US")}
+            {feet(lo)}
           </text>
           <text x={PAD.l} y={H - 4} textAnchor="start">
             0 min

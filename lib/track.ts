@@ -2,13 +2,21 @@ import { gameToMap } from "./game-map";
 import { PLACES } from "./places";
 import { ROAD_NETWORK } from "./road-network";
 import { milesPerPixel } from "./skyrim-miles";
-import type { TrackedInfo, TrackedRunUpload, TrackPoint } from "./tracked-types";
+import type { TrackedInfo, TrackedRunUpload, TrackPoint, UploadFight } from "./tracked-types";
 import type { RoadNetwork } from "./types";
 
 type Pt = [number, number];
 
 const UNITS_PER_MILE = 112640;
 const UNITS_PER_FOOT = 21.333;
+
+/**
+ * Tamriel's default water height in game units: the second float32 of the DNAM subrecord of the
+ * Tamriel WRLD record (form id 0x3C) in Skyrim.esm (DNAM = default land height -27000, default
+ * water height -14000; Update.esm and SkyrimVR.esm carry the same values). Read directly from
+ * "SkyrimVR/Data/Skyrim.esm". The height chart plots feet above this.
+ */
+export const SEA_LEVEL_Z = -14000;
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -306,12 +314,44 @@ export function skyrimClimbFt(track: TrackPoint[][]): number {
   return up / UNITS_PER_FOOT;
 }
 
+/** Height above sea level in feet, thinned to at most `maxPoints` samples. */
 export function heightProfile(track: TrackPoint[][], maxPoints = 300): { tSec: number; ft: number }[] {
   const all = track.flat();
   const stride = Math.max(1, Math.ceil(all.length / maxPoints));
   const out: { tSec: number; ft: number }[] = [];
-  for (let i = 0; i < all.length; i += stride) out.push({ tSec: all[i][0], ft: all[i][3] / UNITS_PER_FOOT });
+  for (let i = 0; i < all.length; i += stride) out.push({ tSec: all[i][0], ft: (all[i][3] - SEA_LEVEL_Z) / UNITS_PER_FOOT });
   return out;
+}
+
+const FIGHT_MATCH_SEC = 5;
+
+/**
+ * A fight's marker goes on the road-snapped pixel of the track point nearest its start in time
+ * (within 5 s), so it sits on the drawn path; with no such point it uses the raw game position.
+ * snapToRoads returns one point per input point, so `snapped` lines up with `track` by index.
+ */
+function fightPx(f: UploadFight, track: TrackPoint[][], snapped: Pt[][], pathPx: Pt[][]): Pt {
+  let best: Pt | null = null;
+  let bestDt = FIGHT_MATCH_SEC + 1;
+  track.forEach((piece, a) =>
+    piece.forEach((p, b) => {
+      const dt = Math.abs(p[0] - f.startSec);
+      if (dt < bestDt) {
+        bestDt = dt;
+        best = snapped[a][b];
+      }
+    }),
+  );
+  if (!best) return gameToMap(f.x, f.y);
+  // The drawn path is simplified (up to 1 px off the snapped points), so land on the drawn line.
+  let on: { pt: Pt; d: number } | null = null;
+  for (const piece of pathPx) {
+    for (let k = 0; k + 1 < piece.length; k++) {
+      const r = projectOnSegment(best, piece[k], piece[k + 1]);
+      if (!on || r.d < on.d) on = r;
+    }
+  }
+  return on && on.d <= 3 ? [round1(on.pt[0]), round1(on.pt[1])] : best;
 }
 
 export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
@@ -330,7 +370,7 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
     fights: u.fights.map((f) => ({
       startSec: f.startSec,
       endSec: f.endSec,
-      px: f.onMap ? gameToMap(f.x, f.y) : null,
+      px: f.onMap ? fightPx(f, u.track, snapped, pathPx) : null,
       kills: f.kills,
       hits: f.hits,
     })),

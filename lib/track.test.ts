@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/tracked-run.sample.json";
+import { gameToMap } from "./game-map";
 import { PLACE_BY_ID } from "./places";
 import {
   deriveTrackedInfo,
   heightProfile,
+  SEA_LEVEL_Z,
   inGameMiles,
   simplify,
   skyrimClimbFt,
@@ -124,11 +126,19 @@ describe("game-unit metrics", () => {
     expect(Math.abs(skyrimClimbFt([pts]) - 100)).toBeLessThan(2);
   });
 
-  it("heightProfile is capped and in feet", () => {
-    const pts: TrackPoint[] = Array.from({ length: 1000 }, (_, i) => [i, i, 0, 2133.3]);
+  it("heightProfile is capped and in feet above sea level", () => {
+    const pts: TrackPoint[] = Array.from({ length: 1000 }, (_, i) => [i, i, 0, SEA_LEVEL_Z + 2133.3]);
     const hp = heightProfile([pts], 300);
     expect(hp.length).toBeLessThanOrEqual(300);
     expect(hp[0].ft).toBeCloseTo(100, 0);
+  });
+
+  it("heightProfile is zero at Tamriel's water height (-14000) and not negative above it", () => {
+    expect(SEA_LEVEL_Z).toBe(-14000);
+    const hp = heightProfile([[[0, 0, 0, -14000], [1, 0, 0, -14000 + 21.333 * 50]]]);
+    expect(hp[0].ft).toBeCloseTo(0, 5);
+    expect(hp[1].ft).toBeCloseTo(50, 3);
+    expect(Math.min(...heightProfile((fixture as TrackedRunUpload).track).map((p) => p.ft))).toBeGreaterThan(0);
   });
 });
 
@@ -150,6 +160,27 @@ describe("deriveTrackedInfo", () => {
     expect(info.fightSec).toBe(25);
     expect(info.kills).toBe(3);
     expect(info.hits).toBe(6);
+  });
+
+  it("puts a fight marker on the drawn path", () => {
+    const info = deriveTrackedInfo(fixture as TrackedRunUpload);
+    const px = info.fights[0].px!;
+    let best = Infinity;
+    for (const piece of info.pathPx) {
+      for (let k = 0; k + 1 < piece.length; k++) {
+        const [a, b] = [piece[k], piece[k + 1]];
+        const len2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+        const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px[0] - a[0]) * (b[0] - a[0]) + (px[1] - a[1]) * (b[1] - a[1])) / len2));
+        best = Math.min(best, Math.hypot(px[0] - (a[0] + t * (b[0] - a[0])), px[1] - (a[1] + t * (b[1] - a[1]))));
+      }
+    }
+    expect(best).toBeLessThan(0.5);
+  });
+
+  it("falls back to the raw position when no track point is within 5 s of the fight", () => {
+    const f = { startSec: 400, endSec: 410, x: 20329, y: -17991, z: 0, onMap: true, kills: 0, hits: 0 };
+    const info = deriveTrackedInfo(upload({ track: [[[0, 19855, -7422, 0], [2, 19874, -7516, 0]]], fights: [f] }));
+    expect(info.fights[0].px).toEqual(gameToMap(20329, -17991));
   });
 
   it("derives a path from the sample upload", () => {
