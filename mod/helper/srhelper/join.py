@@ -17,6 +17,7 @@ _Z_MAX = 100_000
 _MAX_TRACK_POINTS = 30_000
 _MAX_SERIES = 30_000
 _MAX_FIGHTS = 500
+_COUNT_MAX = 10_000
 _FIGHT_SLACK_S = 2.0
 _MIN_FIGHT_S = 5.0
 _END_SLACK_S = 60
@@ -72,16 +73,28 @@ def _track(kept, loads, rel):
         pieces.append(cur)
     pieces = [p for p in pieces if len(p) >= 2]
 
-    total = sum(len(p) for p in pieces)
-    if total > _MAX_TRACK_POINTS:
-        k = math.ceil(total / _MAX_TRACK_POINTS)
-        thinned = []
+    def thin(k):
+        out = []
         for p in pieces:
             q = p[::k]
             if q[-1] is not p[-1]:
                 q.append(p[-1])
-            thinned.append(q)
-        pieces = thinned
+            out.append(q)
+        return out
+
+    total = sum(len(p) for p in pieces)
+    if total > _MAX_TRACK_POINTS:
+        k = math.ceil(total / _MAX_TRACK_POINTS)
+        thinned = thin(k)
+        while sum(len(p) for p in thinned) > _MAX_TRACK_POINTS and k < max(len(p) for p in pieces):
+            k += 1
+            thinned = thin(k)
+        pieces, kept_total = [], 0
+        for p in thinned:  # still too many (all pieces at their 2-point floor): drop from the end
+            if kept_total + len(p) > _MAX_TRACK_POINTS:
+                break
+            pieces.append(p)
+            kept_total += len(p)
     return pieces
 
 
@@ -127,8 +140,8 @@ def _fights(game: GameSession, run: FinishedRun, rel, span_s):
             "y": int(_clamp(first.y, -_XY_MAX, _XY_MAX)),
             "z": int(_clamp(first.z, -_Z_MAX, _Z_MAX)),
             "onMap": _drawable(first),
-            "kills": nk,
-            "hits": nh,
+            "kills": min(nk, _COUNT_MAX),
+            "hits": min(nh, _COUNT_MAX),
         })
     return out[:_MAX_FIGHTS]
 

@@ -123,6 +123,7 @@ def test_fight_with_out_of_world_position_is_clamped_valid():
     # position outside +-400000 would be refused by the site; fight keeps going without the point
     samples = [smp(i, x=500_000, f=COMBAT) for i in range(10, 16)]
     up = build(g=game(samples))
+    assert len(up["fights"]) == 1
     for f in up["fights"]:
         assert abs(f["x"]) <= 400_000
 
@@ -198,7 +199,7 @@ def test_thinning_over_30000_points():
     run = make_run(duration=n * 0.5)
     up = build(run, game(samples))
     pts = [p for pc in up["track"] for p in pc]
-    assert 0 < len(pts) <= 30000 + len(up["track"])
+    assert 0 < len(pts) <= 30000
     # every piece still ends on its last point
     last_t = max(p[0] for p in pts)
     assert last_t >= int(n * 0.5) - 1
@@ -272,3 +273,24 @@ def test_calories_and_avg_hr_absent_when_none():
 def test_empty_game_session_gives_track_and_fights_empty():
     up = build()
     assert up["track"] == [] and up["fights"] == []
+
+
+def test_many_small_pieces_still_fit_the_point_cap():
+    n = 20000  # 2-point pieces, 10 s apart: 40000 points before the cap
+    samples = []
+    for k in range(n):
+        base = k * 12
+        samples += [Sample(t=T0 + base, ws=WS, x=0, y=0, z=0, f=0),
+                    Sample(t=T0 + base + 1, ws=WS, x=1, y=0, z=0, f=0)]
+    up = build(make_run(duration=n * 12.0), game(samples))
+    pieces = up["track"]
+    assert 0 < sum(len(p) for p in pieces) <= 30000
+    assert all(len(p) >= 2 for p in pieces)
+    assert pieces[0][0][0] == 0  # whole pieces dropped from the end
+
+
+def test_fight_kills_and_hits_are_capped_at_10000():
+    samples = [smp(i, f=COMBAT) for i in range(10, 16)]
+    up = build(g=game(samples, hits=[T0 + 12.0] * 10001, kills=[T0 + 12.0] * 10002))
+    f = up["fights"][0]
+    assert f["hits"] == 10000 and f["kills"] == 10000
