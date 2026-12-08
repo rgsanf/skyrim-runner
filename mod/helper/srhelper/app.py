@@ -135,8 +135,11 @@ class App:
 
     async def run(self) -> int:
         asyncio.get_running_loop().set_exception_handler(self._loop_exception)
-        self._recover_checkpoint()
-        belt = asyncio.create_task(self._forever("belt loop", self._belt_step))
+        try:
+            self._recover_checkpoint()
+        except Exception as e:                  # never let a leftover file stop every launch
+            self._log_error("finishing the last launch's open run", e)
+        belt =asyncio.create_task(self._forever("belt loop", self._belt_step))
         retry = asyncio.create_task(self._forever("outbox retry", self.uploads.retry_step))
         treadmill = asyncio.create_task(self._treadmill_loop())
         exit_task = asyncio.create_task(self._forever("exit check", self._exit_step))

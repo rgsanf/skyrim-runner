@@ -1008,3 +1008,22 @@ def test_a_fresh_checkpoint_seeds_the_counters_so_nothing_is_counted_twice(tmp_p
     assert len(s.send_calls) == 2                    # the leftover run, then the new one
     new = s.send_calls[1][4]
     assert (new["distanceMi"], new["durationSec"]) == (miles, seconds)
+
+
+def test_a_failing_checkpoint_recovery_does_not_stop_the_helper(tmp_path, monkeypatch, caplog):
+    leftover(tmp_path, saved_at=T0 - 60)            # fresh: recovery builds a seeded tracker
+    real = app_mod.BeltTracker
+    calls = {"n": 0}
+
+    def second_call_raises(*a, **k):                # App() builds the first, recovery the second
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("tracker bug")
+        return real(*a, **k)
+
+    monkeypatch.setattr(app_mod, "BeltTracker", second_call_raises)
+    s = Scenario(tmp_path, one_run(), pause_end_s=60)
+    with caplog.at_level(logging.ERROR, logger="srhelper"):
+        s.run(until=200)
+    assert "tracker bug" in caplog.text
+    assert len(s.send_calls) == 1                   # the helper ran on: the new run uploads
