@@ -49,3 +49,21 @@ def test_unicode_roundtrip(tmp_path):
     ob = Outbox(tmp_path)
     ob.add("a", {"s": "é"})
     assert ob.pending() == [("a", {"s": "é"})]
+
+
+def test_a_file_that_cannot_be_moved_aside_does_not_abort_the_listing(tmp_path, caplog):
+    import logging
+
+    ob = Outbox(tmp_path)
+    (tmp_path / "outbox").mkdir()
+    (tmp_path / "outbox" / "bad.json").write_text("{oops", encoding="utf-8")
+    ob.add("a", {"n": 1})
+    ob.add("b", {"n": 2})
+    os.utime(tmp_path / "outbox" / "bad.json", (1000, 1000))     # oldest: listed first
+    os.utime(tmp_path / "outbox" / "a.json", (2000, 2000))
+    os.utime(tmp_path / "outbox" / "b.json", (3000, 3000))
+    (tmp_path / "outbox" / "rejected").write_text("a file where the folder should be", encoding="utf-8")
+    with caplog.at_level(logging.WARNING, logger="srhelper"):
+        assert ob.pending() == [("a", {"n": 1}), ("b", {"n": 2})]
+    assert "bad.json" in caplog.text
+    assert (tmp_path / "outbox" / "bad.json").exists()          # left in place, not lost

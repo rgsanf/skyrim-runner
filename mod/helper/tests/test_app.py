@@ -6,6 +6,7 @@ import asyncio
 import heapq
 import json
 import logging
+import os
 import re
 from pathlib import Path
 
@@ -591,4 +592,27 @@ def test_a_skipped_send_for_a_refused_key_counts_as_a_failed_retry(tmp_path):
     exit_t = s.run(until=600)
     assert len(s.send_calls) == 1                  # the startup pass; later passes are skipped
     assert exit_t is not None and 120 + 60 <= exit_t <= 120 + 65
+    assert len(s.outbox.pending()) == 1
+
+
+# ---------------------------------------------------------------- final review: M2, M10
+
+def test_a_retry_result_does_not_stop_the_pass(tmp_path):
+    a = "a" * 8 + "-0000-4000-8000-" + "0" * 12
+    b = "b" * 8 + "-0000-4000-8000-" + "0" * 12
+    ob = Outbox(tmp_path)
+    ob.add(a, {"v": 1, "distanceMi": 1.0})
+    ob.add(b, {"v": 1, "distanceMi": 2.0})
+    os.utime(tmp_path / "outbox" / f"{a}.json", (1000, 1000))   # a is older: tried first
+    s = Scenario(tmp_path, [], send_result={a: "retry", b: "ok"})
+    s.run(until=100)                                            # just the startup pass
+    assert [c[3] for c in s.send_calls] == [a, b]
+    assert [i for i, _ in s.outbox.pending()] == [a]
+
+
+def test_a_failed_upload_at_run_end_lets_the_helper_exit_soon_after_the_game_closed(tmp_path):
+    s = Scenario(tmp_path, one_run(), game=False, send_result="retry", pause_end_s=60)
+    exit_t = s.run(until=1000)
+    assert len(s.send_calls) == 1                               # at run end, ~90 s
+    assert exit_t is not None and 90 + 60 <= exit_t <= 90 + 65  # not after the next 5-min pass
     assert len(s.outbox.pending()) == 1

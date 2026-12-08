@@ -38,7 +38,10 @@ class Outbox:
                 payload = json.loads(p.read_text(encoding="utf-8"))
             except (OSError, ValueError) as e:
                 log.warning("outbox file %s unreadable: %s", p.name, e)
-                self.rejected(p.stem, "unreadable")
+                try:
+                    self.rejected(p.stem, "unreadable")
+                except OSError as e2:
+                    log.warning("could not move %s to outbox/rejected, skipping it: %s", p.name, e2)
                 continue
             out.append((p.stem, payload))
         return out

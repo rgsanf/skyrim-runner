@@ -274,6 +274,8 @@ class App:
                     added = False
                     self._log_error("saving a run to the outbox", e)
                 result = await self._upload(run_id, payload, at_run_end=True)
+                if result not in ("ok", "rejected"):
+                    self._retry_failed = True       # counts for the exit rule, like a retry pass
                 if not added:
                     if result == "rejected":
                         self._preserve(f"{run_id}.json", payload)
@@ -324,30 +326,35 @@ class App:
         self._retry_now = False
         self._next_retry = now + RETRY_EVERY_S
         async with self._lock:
-            todo = []                               # (id, payload, only_in_memory)
-            for item in list(self._unsaved):
-                try:
-                    self.d.outbox.add(*item)
-                    self._unsaved.remove(item)
-                except Exception as e:
-                    self._retry_failed = True
-                    self._log_error("saving a run to the outbox", e)
-                    todo.append((*item, True))
-            todo += [(i, p, False) for i, p in self.d.outbox.pending()]
-            for run_id, payload, memory_only in todo:
+            todo = self._retry_list()
+        for run_id, payload, memory_only in todo:   # every item, every pass
+            async with self._lock:                  # a run ending meanwhile waits one send at most
                 try:
                     result = await self._upload(run_id, payload, at_run_end=False)
                 except Exception as e:
                     self._retry_failed = True
                     self._log_error("sending a pending run", e)
                     continue
-                if memory_only and result in ("ok", "rejected"):
-                    if result == "rejected":
-                        self._preserve(f"{run_id}.json", payload)
-                    self._unsaved = [x for x in self._unsaved if x[0] != run_id]
-                if result in ("retry", "nokey", "unauthorized"):
-                    self._retry_failed = True
-                    break
+            if memory_only and result in ("ok", "rejected"):
+                if result == "rejected":
+                    self._preserve(f"{run_id}.json", payload)
+                self._unsaved = [x for x in self._unsaved if x[0] != run_id]
+            if result not in ("ok", "rejected"):
+                self._retry_failed = True
+
+    def _retry_list(self) -> list:
+        """(id, payload, only_in_memory) for this pass: runs the outbox couldn't store are
+        stored first if possible, then everything in the outbox, oldest first."""
+        todo = []
+        for item in list(self._unsaved):
+            try:
+                self.d.outbox.add(*item)
+                self._unsaved.remove(item)
+            except Exception as e:
+                self._retry_failed = True
+                self._log_error("saving a run to the outbox", e)
+                todo.append((*item, True))
+        return todo + [(i, p, False) for i, p in self.d.outbox.pending()]
 
     # ----- exit -----
 
