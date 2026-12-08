@@ -102,9 +102,8 @@ map markers" under "Re-tracing roads or icons" below to regenerate them.
 | API: `GET/POST /api/runs`, `PUT/DELETE /api/runs/:id`, `GET /api/runs/:id/detail`, `PUT /api/tracked-runs/:id`, `POST /api/tracked-runs/rederive`, `POST /api/login`, `POST /api/logout`, `GET /api/session` | `app/api/` |
 | Storage: Postgres (Neon) tables `runs` and `run_details`, or a JSON file locally | `lib/server/run-store*.ts` |
 
-Stops are the 9 hold capitals and 6 towns that have a printed icon and a printed road. Ivarstead
-has an icon but no road reaches it on this map, so it isn't offered as a stop (adding it would
-mean drawing a route line off the printed roads).
+Stops are the 9 hold capitals and 7 towns that have a printed icon.
+No road reaches Ivarstead on this map, so its roads (south to the Helgen-Riften road, north to the Darkwater road) follow the in-game roads instead; see "Roads the map doesn't print".
 
 Run dates are stored as calendar days (`YYYY-MM-DD`) and shown as written, never shifted by
 time zone.
@@ -139,6 +138,15 @@ npm test                                                     # checks every plac
 Open the preview and check that every line sits on its road. If a line takes a shortcut
 or a side road, add or move a hint point on that edge and run it again.
 
+**Roads the map doesn't print.** An edge marked `"printed": false` (Ivarstead's roads) isn't traced: its line runs straight through its hint points.
+Ivarstead's north road and its two branches come from roads traced in red on a screenshot of an in-game map.
+The screenshot was registered to game coordinates by its town pins (Riverwood, Helgen, Ivarstead, all within a pixel of one north-up scale), and each red line was carried onto this map by the game-to-map fit (`lib/game-map.ts`).
+A smooth warp then moved each line's ends onto the printed roads it meets, by at most about 15 map units.
+The lines were then smoothed along their length (Gaussian, sigma 10 map units, ends pinned), since the in-game switchbacks are too small for this map's scale and would only zigzag.
+The south road, from Ivarstead to the Helgen-Riften road, was drawn by hand on this map so it passes clear of the town's label.
+Where a traced road is one the map prints, the printed road is kept.
+A junction that only unprinted roads meet (`j-ivar-n`) isn't snapped onto the map's ink.
+
 **Icons.** Each place's `box` in `lib/places.json` is the icon's bounding box, in map units.
 The icons are cut from the canvas `build_map.py` writes, so run that first. After changing a box:
 
@@ -149,15 +157,15 @@ python scripts/extract_icons.py --check icons-sheet.png      # writes public/ico
 The sheet shows every cut-out on magenta, so you can spot clipped edges or leftover
 parchment.
 
-**Re-extracting map markers.** `lib/game-markers.json` holds each place's in-game map-marker
-position, read offline from the game's `.esm` files (Python 3, standard library only). The
-capitals' markers come from their city worldspaces; places are matched by exact name.
+**Re-extracting map markers.** `lib/game-markers.json` holds the in-game position of every named map marker, read offline from the game's `.esm` files (Python 3, standard library only).
+The capitals' markers come from their city worldspaces.
+The app matches each place to its marker by exact name (`lib/game-map.ts`), so adding a place whose marker is listed needs no re-extraction.
 
 ```bash
 python -I scripts/extract_map_markers.py --data "X:/Program Files (x86)/Steam/steamapps/common/SkyrimVR/Data"
 ```
 
-It should print `15/15 places matched`. Nothing in the game folder is modified.
+It should print `16/16 places matched`. Nothing in the game folder is modified.
 
 ## Credits
 

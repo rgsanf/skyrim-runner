@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import markersJson from "./game-markers.json";
+import { PLACE_MARKERS } from "./game-map";
 import { PLACES } from "./places";
 import { pxPolylineGameMiles, storyVsGame } from "./miles-ratio";
 
@@ -21,8 +21,7 @@ describe("storyVsGame", () => {
 
 describe("pxPolylineGameMiles numerics", () => {
   it("matches the straight-line game distance between Whiterun and Riverwood within 10%", () => {
-    const markers = (markersJson as unknown as { markers: Record<string, [number, number, number]> }).markers;
-    const w = markers.whiterun, rv = markers.riverwood;
+    const w = PLACE_MARKERS.whiterun, rv = PLACE_MARKERS.riverwood;
     const expected = Math.hypot(w[0] - rv[0], w[1] - rv[1]) / 112_640;
     const px = (id: string): [number, number] => {
       const p = PLACES.find((q) => q.id === id)!;

@@ -19,7 +19,10 @@ export interface RoadNode {
   y: number;
 }
 
-/** A road segment between two nodes; points trace the printed road and include both ends. */
+/**
+ * A road segment between two nodes; points trace the printed road and include both ends. Roads the
+ * map doesn't print (Ivarstead's) follow the in-game road instead (README, "Roads the map doesn't print").
+ */
 export interface RoadEdge {
   a: string;
   b: string;

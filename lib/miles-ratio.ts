@@ -1,13 +1,11 @@
-import markersJson from "./game-markers.json";
-import { gameToMap } from "./game-map";
+import { gameToMap, PLACE_MARKERS } from "./game-map";
 import { PLACES } from "./places";
 import { ROAD_NETWORK } from "./road-network";
 import { shortestPath } from "./routing";
 import { CAPITAL_ROAD_MILES } from "./skyrim-miles";
 
 const UNITS_PER_MILE = 112_640;
-const markers = (markersJson as unknown as { markers: Record<string, [number, number, number]> }).markers;
-const anchors = PLACES.filter((p) => markers[p.id]).map((p) => ({ px: [p.x, p.y], game: markers[p.id] }));
+const anchors = PLACES.filter((p) => PLACE_MARKERS[p.id]).map((p) => ({ px: [p.x, p.y], game: PLACE_MARKERS[p.id] }));
 
 export interface MilesRatio {
   pairs: { a: string; b: string; storyMi: number; gameMi: number; ratio: number }[];

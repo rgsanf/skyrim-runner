@@ -15,6 +15,11 @@ How a road is traced:
   5. Each edge's path is simplified with Douglas-Peucker (TOL px); its ends are the
      node coordinates exactly.
 
+An edge marked "printed": false is a road the map doesn't print (Ivarstead's roads). It isn't
+traced: its line is [node a, *hints, node b] exactly, from roads traced on an in-game map or
+drawn on this one (see README, "Roads the map doesn't print"). Junctions snap onto the road
+mask like hints, except a junction that only unprinted edges meet, which stays where it is.
+
 usage: python scripts/trace_roads.py [--preview OUT.png]
   --preview  also writes the map with every traced edge drawn on it.
 """
@@ -145,8 +150,9 @@ def main() -> None:
     cost = cost_map(rgb, mask)
 
     nodes = [{"id": p["id"], "x": p["x"], "y": p["y"]} for p in places]
-    for j in hints["junctions"]:  # junctions sit on the road: snap them like hints
-        x, y = snap((j["x"], j["y"]), mask)
+    on_printed = {n for e in hints["edges"] if e.get("printed", True) for n in (e["a"], e["b"])}
+    for j in hints["junctions"]:  # junctions on a printed road sit on it: snap them like hints
+        x, y = snap((j["x"], j["y"]), mask) if j["id"] in on_printed else (j["x"], j["y"])
         nodes.append({"id": j["id"], "x": x, "y": y})
     by_id = {n["id"]: n for n in nodes}
     if len(by_id) != len(nodes):
@@ -155,6 +161,11 @@ def main() -> None:
     edges = []
     for e in hints["edges"]:
         a, b = by_id[e["a"]], by_id[e["b"]]
+        if not e.get("printed", True):
+            pts = [[a["x"], a["y"]], *e["hints"], [b["x"], b["y"]]]
+            edges.append({"a": e["a"], "b": e["b"], "points": pts})
+            print(f"{e['a']:>16} -> {e['b']:<16}  (not printed) {len(pts):4d} pts")
+            continue
         seq = [(a["x"], a["y"])] + [snap(tuple(h), mask) for h in e.get("hints", [])] + [(b["x"], b["y"])]
         full = []
         for p, q in zip(seq, seq[1:]):

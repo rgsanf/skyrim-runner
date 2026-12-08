@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { fitGameToMap, gameToMap } from "./game-map";
+import { fitGameToMap, gameToMap, PLACE_MARKERS } from "./game-map";
 import markersJson from "./game-markers.json";
 import { PLACES } from "./places";
 
-const data = markersJson as unknown as {
-  markers: Record<string, [number, number, number]>;
-  allNamed: { name: string; x: number; y: number }[];
-};
+const data = markersJson as { allNamed: { name: string; x: number; y: number }[] };
 
 describe("fitGameToMap", () => {
   it("recovers an exact affine map", () => {
@@ -31,7 +28,7 @@ describe("fitGameToMap", () => {
 describe("gameToMap", () => {
   it("is exact at the control points", () => {
     for (const p of PLACES) {
-      const [x, y, ] = data.markers[p.id];
+      const [x, y] = PLACE_MARKERS[p.id];
       const [mx, my] = gameToMap(x, y);
       expect(Math.hypot(mx - p.x, my - p.y)).toBeLessThan(0.5);
     }

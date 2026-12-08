@@ -24,9 +24,8 @@ function reachableFrom(start: string): Set<string> {
 }
 
 describe("places", () => {
-  // 16 places have printed icons; Ivarstead has no printed road, so it's left out.
-  it("has the 15 road-connected places with printed icons, 9 of them capitals", () => {
-    expect(PLACES).toHaveLength(15);
+  it("has the 16 places with printed icons, 9 of them capitals", () => {
+    expect(PLACES).toHaveLength(16);
     expect(CAPITAL_IDS).toHaveLength(9);
   });
 

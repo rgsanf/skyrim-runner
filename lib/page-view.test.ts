@@ -17,7 +17,7 @@ const run = (id: string, stops: string[]): Run => ({
 // Newest first, as the API returns them. r3's stop no longer exists, so it has no route.
 const r1 = run("r1", ["whiterun", "riverwood"]);
 const r2 = run("r2", ["whiterun", "windhelm"]);
-const r3 = run("r3", ["whiterun", "ivarstead"]);
+const r3 = run("r3", ["whiterun", "high-hrothgar"]);
 const runs = [r1, r2, r3];
 const none = new Set<string>();
 

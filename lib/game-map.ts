@@ -91,9 +91,20 @@ export function fitGameToMap(pairs: Pair[]): (x: number, y: number) => [number, 
   };
 }
 
-const markers = (markersJson as unknown as { markers: Record<string, [number, number, number]> }).markers;
+const named = (markersJson as { allNamed: { name: string; x: number; y: number }[] }).allNamed;
+
+/**
+ * Each place's in-game map-marker position (game x, y), matched by exact name. A place whose
+ * name isn't exactly one marker's has no entry.
+ */
+export const PLACE_MARKERS: Record<string, [number, number]> = Object.fromEntries(
+  PLACES.flatMap((p) => {
+    const hits = named.filter((m) => m.name === p.name);
+    return hits.length === 1 ? [[p.id, [hits[0].x, hits[0].y]]] : [];
+  }),
+);
 
 /** Game world position -> map pixel, fitted once from each place's marker and icon center. */
 export const gameToMap: (x: number, y: number) => [number, number] = fitGameToMap(
-  PLACES.filter((p) => markers[p.id]).map((p) => ({ game: [markers[p.id][0], markers[p.id][1]], px: [p.x, p.y] })),
+  PLACES.filter((p) => PLACE_MARKERS[p.id]).map((p) => ({ game: PLACE_MARKERS[p.id], px: [p.x, p.y] })),
 );

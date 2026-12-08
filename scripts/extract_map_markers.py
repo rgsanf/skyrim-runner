@@ -1,8 +1,9 @@
 """Read the in-game world position of every named Tamriel map marker from the game's master files.
 
-The calibration data for drawing in-game paths on the paper map: for each place in
-lib/places.json, the game-world position of its map marker. Later steps fit a transform from
-these (game x, y) points to the places' map pixels. Nothing in the game folder is modified.
+The calibration data for drawing in-game paths on the paper map: every named marker's game-world
+position. The app (lib/game-map.ts) matches each place in lib/places.json to its marker by exact
+name and fits a transform from those (game x, y) points to the places' map pixels, so adding a
+place whose marker is listed needs no re-extraction. Nothing in the game folder is modified.
 
 How it works:
   1. Reads Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm, Dragonborn.esm and
@@ -13,7 +14,8 @@ How it works:
      subrecord; each gives a position (DATA) and a name (FULL).
   4. The files are localized, so FULL is a string ID looked up in
      Strings/<plugin>_ENGLISH.STRINGS.
-  5. Places are matched to markers by exact name.
+  5. Writes every named marker, and reports any place in lib/places.json that doesn't match
+     exactly one marker by name.
 
 usage: python -I scripts/extract_map_markers.py --data "<SkyrimVR>/Data" [--out lib/game-markers.json]
 """
@@ -172,21 +174,19 @@ def main():
             named.setdefault(name, []).append(pos)
 
     places = json.loads((ROOT / "lib" / "places.json").read_text(encoding="utf-8"))
-    markers, missing = {}, []
-    for place in places:
-        hits = named.get(place["name"], [])
-        if len(hits) == 1:
-            markers[place["id"]] = [round(v, 2) for v in hits[0]]
-        else:
-            missing.append(f'{place["name"]} ({len(hits)} matches)')
+    missing = [
+        f'{place["name"]} ({len(named.get(place["name"], []))} matches)'
+        for place in places
+        if len(named.get(place["name"], [])) != 1
+    ]
 
     all_named = sorted(
         ({"name": n, "x": round(p[0]), "y": round(p[1])} for n, ps in named.items() for p in ps),
         key=lambda m: (m["name"], m["x"], m["y"]),
     )
-    out = {"markers": markers, "source": ", ".join(PLUGINS), "allNamed": all_named}
+    out = {"source": ", ".join(PLUGINS), "allNamed": all_named}
     Path(args.out).write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
-    print(f"{len(markers)}/{len(places)} places matched; {len(all_named)} named Tamriel markers")
+    print(f"{len(places) - len(missing)}/{len(places)} places matched; {len(all_named)} named Tamriel markers")
     if missing:
         print("unmatched: " + "; ".join(missing))
 
