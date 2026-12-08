@@ -101,12 +101,16 @@ void HelperLauncher::LaunchHelperIfNeeded() noexcept
 {
 	try {
 		const bool first = !std::exchange(_checked, true);
-		if (HelperRunning()) {
-			if (first)
-				spdlog::info("helper: already running");
-			return;
-		}
-		Launch();
+		const bool running = HelperRunning();
+		if (running && first)
+			spdlog::info("helper: already running");
+		const auto now = SteadyNowMs();
+		const auto decision = _relaunch.Check(running, now);
+		if (decision.backoffStarted)
+			spdlog::warn("helper: not staying up after {} launches; retrying every {} min", RelaunchPolicy::kLaunchesBeforeBackoff,
+				RelaunchPolicy::kBackoffMs / 60000);
+		if (decision.launch && Launch())
+			_relaunch.Launched(now);
 	} catch (const std::exception& e) {
 		ReportError(e.what());
 	} catch (...) {
@@ -114,14 +118,14 @@ void HelperLauncher::LaunchHelperIfNeeded() noexcept
 	}
 }
 
-void HelperLauncher::Launch()
+bool HelperLauncher::Launch()
 {
 	if (_exe.empty()) {  // never changes, so this logs once
 		if (_loggedFailure != ERROR_INVALID_NAME) {
 			_loggedFailure = ERROR_INVALID_NAME;
 			spdlog::error("helper: this plugin's dll path is unknown, so the helper can't be found; not launching it");
 		}
-		return;
+		return false;
 	}
 	// The helper's working folder: CreateProcessW fails if it's missing.
 	std::error_code folderError;
@@ -143,10 +147,10 @@ void HelperLauncher::Launch()
 			spdlog::warn("helper: launched {} (pid {}) without CREATE_BREAKAWAY_FROM_JOB (with it: error {}), "
 						 "so it may close when the game does",
 				Utf8(commandLine), pid, breakawayError);
-		return;
+		return true;
 	}
 	if (error == _loggedFailure)
-		return;  // already logged; the check runs again in a minute
+		return false;  // already logged; the check runs again in a minute
 	_loggedFailure = error;
 	if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
 		spdlog::error("helper: {} not found; not launching it (logged once)", Utf8(_exe));
@@ -155,6 +159,7 @@ void HelperLauncher::Launch()
 			folderError.value());
 	else
 		spdlog::error("helper: launching {} failed: error {} (logged once per error)", Utf8(commandLine), error);
+	return false;
 }
 
 void HelperLauncher::ReportError(const char* what) noexcept

@@ -15,9 +15,11 @@
 #include <string_view>
 
 #include "Format.h"
+#include "Helper.h"
 #include "Status.h"
 
 using fmt_::HelperCommandLine;
+using sr::RelaunchPolicy;
 using sr::StatusHold;
 using sr::StatusTracker;
 
@@ -85,6 +87,125 @@ TEST_CASE("HelperCommandLine gives back the exact folder through CommandLineToAr
 		}
 		LocalFree(argv);
 	}
+}
+
+// ---- RelaunchPolicy (when the helper is started again) -----------------------------------
+
+namespace {
+constexpr std::int64_t kMinute = 60000;
+
+// One check as HelperLauncher does it: launch if told to, and report a launch that
+// started (CreateProcessW succeeded). Returns the decision.
+RelaunchPolicy::Decision CheckAndLaunch(RelaunchPolicy& p, bool running, std::int64_t now, bool started = true)
+{
+	const auto d = p.Check(running, now);
+	if (d.launch && started)
+		p.Launched(now);
+	return d;
+}
+}  // namespace
+
+TEST_CASE("RelaunchPolicy: while the helper runs, nothing is launched")
+{
+	RelaunchPolicy p;
+	for (int i = 0; i < 30; ++i) {
+		const auto d = CheckAndLaunch(p, true, i * kMinute);
+		CHECK_FALSE(d.launch);
+		CHECK_FALSE(d.backoffStarted);
+	}
+}
+
+TEST_CASE("RelaunchPolicy: a helper that comes up and later exits is started again at the next check")
+{
+	RelaunchPolicy p;
+	CHECK(CheckAndLaunch(p, false, 0).launch);
+	CHECK_FALSE(CheckAndLaunch(p, true, 1 * kMinute).launch);  // its mutex appeared
+	CHECK_FALSE(CheckAndLaunch(p, true, 2 * kMinute).launch);
+	for (int i = 3; i < 20; ++i) {  // it keeps exiting after a while, but it came up each time
+		CHECK(CheckAndLaunch(p, false, i * kMinute).launch);
+		++i;
+		const auto d = CheckAndLaunch(p, true, i * kMinute);
+		CHECK_FALSE(d.launch);
+		CHECK_FALSE(d.backoffStarted);
+	}
+}
+
+TEST_CASE("RelaunchPolicy: after 3 launches the mutex never confirms, it backs off to every 10 min, logged once")
+{
+	RelaunchPolicy p;
+	CHECK(RelaunchPolicy::kLaunchesBeforeBackoff == 3);
+	CHECK(RelaunchPolicy::kBackoffMs == 10 * kMinute);
+	CHECK(CheckAndLaunch(p, false, 0).launch);              // launch 1
+	CHECK(CheckAndLaunch(p, false, 1 * kMinute).launch);    // 1 failed: launch 2
+	auto d = CheckAndLaunch(p, false, 2 * kMinute);         // 2 failed: launch 3
+	CHECK(d.launch);
+	CHECK_FALSE(d.backoffStarted);
+	d = CheckAndLaunch(p, false, 3 * kMinute);              // 3 failed: back off
+	CHECK_FALSE(d.launch);
+	CHECK(d.backoffStarted);
+	CHECK(p.BackingOff());
+	for (int m = 4; m < 12; ++m) {                          // quiet until 10 min after launch 3
+		d = CheckAndLaunch(p, false, m * kMinute);
+		CHECK_FALSE(d.launch);
+		CHECK_FALSE(d.backoffStarted);
+	}
+	d = CheckAndLaunch(p, false, 12 * kMinute);
+	CHECK(d.launch);
+	CHECK_FALSE(d.backoffStarted);                          // logged once only
+	for (int m = 13; m < 22; ++m)
+		CHECK_FALSE(CheckAndLaunch(p, false, m * kMinute).launch);
+	d = CheckAndLaunch(p, false, 22 * kMinute);
+	CHECK(d.launch);
+	CHECK_FALSE(d.backoffStarted);
+}
+
+TEST_CASE("RelaunchPolicy: seeing the mutex resets the count and ends the back-off")
+{
+	RelaunchPolicy p;
+	for (int m = 0; m < 3; ++m)
+		CHECK(CheckAndLaunch(p, false, m * kMinute).launch);
+	CHECK(CheckAndLaunch(p, false, 3 * kMinute).backoffStarted);
+	CHECK_FALSE(CheckAndLaunch(p, true, 4 * kMinute).launch);  // someone started it, or it came up late
+	CHECK_FALSE(p.BackingOff());
+	CHECK(CheckAndLaunch(p, false, 5 * kMinute).launch);       // every minute again
+	CHECK(CheckAndLaunch(p, false, 6 * kMinute).launch);
+	auto d = CheckAndLaunch(p, false, 7 * kMinute);
+	CHECK(d.launch);
+	CHECK_FALSE(d.backoffStarted);
+	d = CheckAndLaunch(p, false, 8 * kMinute);                  // 3 more in a row: a new back-off, logged again
+	CHECK_FALSE(d.launch);
+	CHECK(d.backoffStarted);
+}
+
+TEST_CASE("RelaunchPolicy: a launch confirmed by the next check doesn't count, even in the back-off")
+{
+	RelaunchPolicy p;
+	for (int m = 0; m < 3; ++m)
+		(void)CheckAndLaunch(p, false, m * kMinute);
+	CHECK(CheckAndLaunch(p, false, 3 * kMinute).backoffStarted);
+	CHECK(CheckAndLaunch(p, false, 12 * kMinute).launch);       // the back-off's launch...
+	CHECK_FALSE(CheckAndLaunch(p, true, 13 * kMinute).launch);  // ...came up
+	CHECK_FALSE(p.BackingOff());
+}
+
+TEST_CASE("RelaunchPolicy: a launch that didn't start (CreateProcessW failed) isn't counted")
+{
+	RelaunchPolicy p;
+	for (int m = 0; m < 10; ++m) {
+		const auto d = CheckAndLaunch(p, false, m * kMinute, false);
+		CHECK(d.launch);
+		CHECK_FALSE(d.backoffStarted);
+	}
+	CHECK_FALSE(p.BackingOff());
+}
+
+TEST_CASE("RelaunchPolicy: a clock that went backwards doesn't hold off a launch for good")
+{
+	RelaunchPolicy p;
+	for (int m = 0; m < 3; ++m)
+		(void)CheckAndLaunch(p, false, 100 * kMinute + m * kMinute);
+	CHECK(CheckAndLaunch(p, false, 103 * kMinute).backoffStarted);
+	CHECK(CheckAndLaunch(p, false, 5 * kMinute).launch);
 }
 
 // ---- StatusTracker::Next (a poll that parsed) ---------------------------------------
