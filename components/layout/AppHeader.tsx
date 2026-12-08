@@ -11,7 +11,7 @@ interface Props {
 
 export function AppHeader({ summary, showLogRun, onLogRun }: Props) {
   const runs = `${summary.runs} ${summary.runs === 1 ? "run" : "runs"}`;
-  const headline = `${runs} · ${summary.distanceMi.toFixed(1)} mi · ${summary.skyrimMi.toFixed(1)} Skyrim miles`;
+  const headline = `${runs} · ${summary.distanceMi.toFixed(1)} mi · ${summary.skyrimMi.toFixed(1)} story miles`;
   return (
     <header className="flex items-center justify-between gap-4 border-b border-sky-border bg-sky-surface px-4 py-2.5">
       <div className="min-w-0">
