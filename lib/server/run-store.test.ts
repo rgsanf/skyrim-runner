@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TrackedDetail } from "@/lib/tracked-types";
 import type { Run } from "@/lib/types";
 import { FileRunStore } from "./run-store-file";
 import { StoreNotConfiguredError, getRunStore } from "./run-store";
@@ -41,6 +42,40 @@ describe("FileRunStore", () => {
     expect(await store.remove(run1.id)).toBe(false);
     expect(await store.list()).toEqual([]);
     expect(await store.get("missing")).toBeNull();
+  });
+});
+
+describe("FileRunStore details", () => {
+  const detail: TrackedDetail = {
+    track: [[[0, 1, 2, 3], [5, 4, 5, 6]]],
+    series: { stepSec: 5, speedMph: [5, 6], inclinePct: [1, 2] },
+    fights: [{ startSec: 1, endSec: 2, x: 1, y: 2, z: 3, onMap: true, kills: 1, hits: 2 }],
+    heightProfile: [{ tSec: 0, ft: 100 }],
+  };
+
+  it("putDetail then getDetail round-trips", async () => {
+    const store = new FileRunStore(path.join(dir, "runs.json"));
+    await store.putDetail("abc-123", detail);
+    expect(await store.getDetail("abc-123")).toEqual(detail);
+  });
+
+  it("getDetail of unknown id is null", async () => {
+    const store = new FileRunStore(path.join(dir, "runs.json"));
+    expect(await store.getDetail("nope")).toBeNull();
+  });
+
+  it("remove deletes the detail too", async () => {
+    const store = new FileRunStore(path.join(dir, "runs.json"));
+    await store.put(run1);
+    await store.putDetail(run1.id, detail);
+    expect(await store.remove(run1.id)).toBe(true);
+    expect(await store.getDetail(run1.id)).toBeNull();
+  });
+
+  it("rejects ids that could escape the details directory", async () => {
+    const store = new FileRunStore(path.join(dir, "runs.json"));
+    await expect(store.putDetail("../evil", detail)).rejects.toThrow();
+    expect(await store.getDetail("../evil")).toBeNull();
   });
 });
 

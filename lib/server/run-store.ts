@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { TrackedDetail } from "@/lib/tracked-types";
 import type { Run } from "@/lib/types";
 import { FileRunStore } from "./run-store-file";
 import { RedisRunStore } from "./run-store-redis";
@@ -7,7 +8,10 @@ export interface RunStore {
   list(): Promise<Run[]>;
   get(id: string): Promise<Run | null>;
   put(run: Run): Promise<void>;
+  /** Also deletes the run's detail. */
   remove(id: string): Promise<boolean>;
+  getDetail(id: string): Promise<TrackedDetail | null>;
+  putDetail(id: string, d: TrackedDetail): Promise<void>;
 }
 
 export class StoreNotConfiguredError extends Error {

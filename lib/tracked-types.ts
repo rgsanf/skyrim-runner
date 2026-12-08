@@ -29,6 +29,14 @@ export interface TrackedRunUpload {
   fights: UploadFight[];
 }
 
+/** Heavy per-run data, stored apart from the light Run and loaded for one selected run. */
+export interface TrackedDetail {
+  track: TrackPoint[][];
+  series: TrackedRunUpload["series"];
+  fights: UploadFight[];
+  heightProfile: { tSec: number; ft: number }[];
+}
+
 /** Derived from an upload for display; stored on a tracked Run. */
 export interface TrackedInfo {
   startedAt: string;

@@ -1,8 +1,10 @@
 import { Redis } from "@upstash/redis";
+import type { TrackedDetail } from "@/lib/tracked-types";
 import type { Run } from "@/lib/types";
 import type { RunStore } from "./run-store";
 
 const KEY = "runs"; // one hash: field = run id, value = run JSON
+const DETAIL_KEY = "run-details"; // one hash: field = run id, value = TrackedDetail JSON
 
 export class RedisRunStore implements RunStore {
   private readonly redis: Redis;
@@ -25,6 +27,16 @@ export class RedisRunStore implements RunStore {
   }
 
   async remove(id: string): Promise<boolean> {
-    return (await this.redis.hdel(KEY, id)) > 0;
+    const removed = (await this.redis.hdel(KEY, id)) > 0;
+    await this.redis.hdel(DETAIL_KEY, id);
+    return removed;
+  }
+
+  async getDetail(id: string): Promise<TrackedDetail | null> {
+    return (await this.redis.hget<TrackedDetail>(DETAIL_KEY, id)) ?? null;
+  }
+
+  async putDetail(id: string, d: TrackedDetail): Promise<void> {
+    await this.redis.hset(DETAIL_KEY, { [id]: d });
   }
 }
