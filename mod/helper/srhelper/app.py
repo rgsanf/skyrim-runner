@@ -1,14 +1,11 @@
 """The helper's main loop: wires the treadmill, belt, game log, outbox and status together.
 
-Everything with a side effect comes in through Deps so tests can fake it. The upload key is
-never logged here.
+Everything with a side effect comes in through Deps so tests can fake it. Uploads live in
+uploads.py and the open-run checkpoint in checkpoint.py. The upload key is never logged.
 """
 
 import argparse
 import asyncio
-import dataclasses
-import hashlib
-import json
 import logging
 import time
 import uuid
@@ -20,20 +17,16 @@ from . import checkpoint, paths
 from .belt import BeltTracker, Paused, RunEnded, RunStarted
 from .config import Config, load_config
 from .ftms import TreadmillLink
-from .gamelog import GameSession, SessionFollower, read_window
-from .join import END_SLACK_S, build_upload
+from .gamelog import SessionFollower
 from .outbox import Outbox
-from .status import (
-    CONNECTED, DISCONNECTED, NO_KEY, NOT_CONNECTED, REJECTED, RUN_STARTED, SAVED_PENDING,
-    StatusWriter, run_saved,
-)
+from .status import CONNECTED, DISCONNECTED, NOT_CONNECTED, RUN_STARTED, StatusWriter
 from .upload import send
+from .uploads import Uploads
 
 log = logging.getLogger("srhelper")
 
 FIND_TIMEOUT_S = 10
 RECONNECT_S = 10
-RETRY_EVERY_S = 300
 GAME_CHECK_S = 30
 EXIT_AFTER_S = 60
 NOT_CONNECTED_AFTER_S = 120
@@ -42,17 +35,10 @@ DISCONNECT_GRACE_S = 10
 FRESH_READING_S = 3
 CONSOLE_OFF_END_S = 60          # link down this long after the belt stopped: the run is over
 SAME_ERROR_EVERY_S = 600
-REJECT_REASON = "site rejected the run (HTTP 400 or 413), see helper.log"
-KEY_REFUSED = ("upload key refused (HTTP 401); runs stay in the outbox until the key in "
-               "config.ini changes")
 
 
 async def _to_thread(fn, *args):
     return await asyncio.to_thread(fn, *args)
-
-
-def _key_hash(key: str) -> str:
-    return hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 @dataclass
@@ -80,6 +66,7 @@ class Deps:
 class App:
     def __init__(self, deps: Deps):
         self.d = deps
+        self._errors: dict = {}
         self.tracker = BeltTracker(deps.pause_end_s)
         self.launch = deps.now()
         self.connected = False
@@ -87,8 +74,7 @@ class App:
         self._open_id: Optional[str] = None     # upload id of the open run, picked at its start
         self._ended: list = []                  # (id, FinishedRun) waiting for upload
         self._ckpt = checkpoint.Keeper(deps.tracker_dir, self._log_error)
-        self._lock = asyncio.Lock()             # one outbox add/send at a time
-        self._errors: dict = {}
+        self.uploads = Uploads(deps, self._ckpt, self._log_error)
         # belt / link
         self._last_reading_at: Optional[float] = None
         self._last_moving = False
@@ -96,13 +82,6 @@ class App:
         self._off_at: Optional[float] = None    # link dropped with the belt already stopped
         self._last_disconnect = self.launch
         self._last_not_connected = float("-inf")
-        # uploads
-        self._no_key_said = False
-        self._refused_key: Optional[str] = None  # sha256 of the key the site answered 401 to
-        self._next_retry = self.launch
-        self._retry_now = False
-        self._retry_failed = False
-        self._unsaved: list = []                # (id, payload) the outbox could not store
         # exit
         self._game_running = True
         self._next_game_check = self.launch
@@ -158,7 +137,7 @@ class App:
         asyncio.get_running_loop().set_exception_handler(self._loop_exception)
         self._recover_checkpoint()
         belt = asyncio.create_task(self._forever("belt loop", self._belt_step))
-        retry = asyncio.create_task(self._forever("outbox retry", self._retry_step))
+        retry = asyncio.create_task(self._forever("outbox retry", self.uploads.retry_step))
         treadmill = asyncio.create_task(self._treadmill_loop())
         exit_task = asyncio.create_task(self._forever("exit check", self._exit_step))
         try:
@@ -302,144 +281,12 @@ class App:
 
     # ----- uploads -----
 
-    def _rejected_dir(self) -> Path:
-        return Path(self.d.tracker_dir) / "outbox" / "rejected"
-
-    def _preserve(self, name: str, data) -> bool:
-        """Last resort: keep data in outbox/rejected so it can be recovered by hand."""
-        try:
-            d = self._rejected_dir()
-            d.mkdir(parents=True, exist_ok=True)
-            (d / name).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            return True
-        except Exception as e:
-            self._log_error("saving a run for manual recovery", e)
-            return False
-
-    def _settle_unstored(self, run_id: str, payload: dict, result: str) -> bool:
-        """For a run the outbox couldn't store: True once it needs no more tries (sent, or
-        refused and kept in rejected/). Its checkpoint goes only once the run is safe."""
-        if result == "ok":
-            self._ckpt.release(run_id)
-        elif result == "rejected":
-            if self._preserve(f"{run_id}.json", payload):
-                self._ckpt.release(run_id)
-        else:
-            return False
-        return True
-
     async def _finish_run(self, run_id: str, run) -> None:
         try:
-            try:
-                # Past the last step too: a fight that starts right after it is uploaded.
-                game = await self.d.run_blocking(read_window, self.d.sessions_dir,
-                                                 run.started_at, run.ended_at + END_SLACK_S)
-            except Exception as e:
-                self._log_error("reading the game log for a run", e)
-                game = GameSession()
-            try:
-                payload = build_upload(run, game, run_id, self.d.tz)
-            except Exception as e:
-                self._log_error("building the upload", e)
-                try:
-                    payload = build_upload(run, GameSession(), run_id, self.d.tz)
-                except Exception as e2:
-                    self._log_error("building the upload without a track", e2)
-                    if self._preserve(f"{run_id}.finished-run.json", dataclasses.asdict(run)):
-                        self._ckpt.release(run_id)
-                    self.d.status.say(REJECTED)
-                    return
-            if payload is None:
-                log.info("discarding a run with no distance or time (%.1f s)", run.duration_s)
-                self._ckpt.release(run_id)
-                return
-            async with self._lock:
-                added = True
-                try:
-                    self.d.outbox.add(run_id, payload)
-                    self._ckpt.release(run_id)      # safe in the outbox
-                except Exception as e:
-                    added = False
-                    self._log_error("saving a run to the outbox", e)
-                result = await self._upload(run_id, payload, at_run_end=True)
-                if result not in ("ok", "rejected"):
-                    self._retry_failed = True       # counts for the exit rule, like a retry pass
-                if not added and not self._settle_unstored(run_id, payload, result):
-                    self._unsaved.append((run_id, payload))
-        except Exception as e:
-            self._log_error("finishing a run", e)
+            await self.uploads.finish(run_id, run)
         finally:
             self._ckpt.finished(run_id)
             self.open_runs -= 1
-
-    async def _upload(self, run_id: str, payload: dict, *, at_run_end: bool) -> str:
-        """Try one outbox item. Returns "ok", "retry", "rejected", "unauthorized" or "nokey".
-
-        After a 401 the refused key is not sent again: runs wait in the outbox until the key
-        in config.ini changes ("unauthorized" without a send)."""
-        cfg = self.d.load_config()
-        say = self.d.status.say
-        if not cfg.upload_key:
-            if at_run_end:
-                say(SAVED_PENDING if self._no_key_said else NO_KEY)
-                self._no_key_said = True
-            return "nokey"
-        key_hash = _key_hash(cfg.upload_key)
-        if key_hash == self._refused_key:
-            if at_run_end:
-                say(SAVED_PENDING)
-            return "unauthorized"
-        result = await self.d.run_blocking(self.d.send, cfg.url, cfg.upload_key, run_id, payload)
-        if result == "ok":
-            self.d.outbox.sent(run_id)
-            if at_run_end:
-                say(run_saved(payload["distanceMi"]))
-        elif result == "rejected":
-            self.d.outbox.rejected(run_id, REJECT_REASON)
-            say(REJECTED)
-        elif result == "unauthorized":
-            self._refused_key = key_hash
-            log.warning(KEY_REFUSED)
-            say(REJECTED)
-        elif at_run_end:
-            say(SAVED_PENDING)
-        return result
-
-    async def _retry_step(self) -> None:
-        now = self.d.now()
-        if now < self._next_retry and not self._retry_now:
-            return
-        self._retry_now = False
-        self._next_retry = now + RETRY_EVERY_S
-        async with self._lock:
-            todo = self._retry_list()
-        for run_id, payload, memory_only in todo:   # every item, every pass
-            async with self._lock:                  # a run ending meanwhile waits one send at most
-                try:
-                    result = await self._upload(run_id, payload, at_run_end=False)
-                except Exception as e:
-                    self._retry_failed = True
-                    self._log_error("sending a pending run", e)
-                    continue
-            if memory_only and self._settle_unstored(run_id, payload, result):
-                self._unsaved = [x for x in self._unsaved if x[0] != run_id]
-            if result not in ("ok", "rejected"):
-                self._retry_failed = True
-
-    def _retry_list(self) -> list:
-        """(id, payload, only_in_memory) for this pass: runs the outbox couldn't store are
-        stored first if possible, then everything in the outbox, oldest first."""
-        todo = []
-        for item in list(self._unsaved):
-            try:
-                self.d.outbox.add(*item)
-                self._unsaved.remove(item)
-                self._ckpt.release(item[0])
-            except Exception as e:
-                self._retry_failed = True
-                self._log_error("saving a run to the outbox", e)
-                todo.append((*item, True))
-        return todo + [(i, p, False) for i, p in self.d.outbox.pending()]
 
     # ----- exit -----
 
@@ -450,17 +297,14 @@ class App:
             self._log_error("game check", e)
             running = True
         if running:
-            self._retry_failed = False
+            self.uploads.retry_failed = False
         elif self._game_running:
-            self._retry_now = True              # game just closed: try the outbox right away
+            self.uploads.retry_now = True       # game just closed: try the outbox right away
         self._game_running = running
-
-    def _outbox_empty(self) -> bool:
-        return not (self._unsaved or self.d.outbox.pending())
 
     def _exit_ready(self) -> bool:
         return (not self._game_running and self.open_runs == 0 and not self._ended
-                and (self._retry_failed or self._outbox_empty()))
+                and (self.uploads.retry_failed or self.uploads.outbox_empty()))
 
     async def _exit_step(self) -> bool:
         now = self.d.now()
@@ -484,7 +328,7 @@ class App:
                 self._exit_since = None
                 return False
         log.info("exiting: game closed, no open run, outbox %s",
-                 "empty" if self._outbox_empty() else "retry failed")
+                 "empty" if self.uploads.outbox_empty() else "retry failed")
         return True
 
 

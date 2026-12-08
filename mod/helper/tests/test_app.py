@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from srhelper import app as app_mod
+from srhelper import uploads as uploads_mod
 from srhelper.app import Deps, run_app
 from srhelper.config import Config
 from srhelper.ftms import TreadmillReading, parse_treadmill_data
@@ -475,7 +476,7 @@ def test_a_run_is_still_uploaded_when_the_game_log_cannot_be_read(tmp_path, monk
     def boom(*a, **k):
         raise OSError("sessions folder locked")
 
-    monkeypatch.setattr(app_mod, "read_window", boom)
+    monkeypatch.setattr(uploads_mod, "read_window", boom)
     s = Scenario(tmp_path, one_run(), pause_end_s=60)
     s.run(until=200)
     assert len(s.send_calls) == 1
@@ -488,7 +489,7 @@ def test_a_run_whose_upload_cannot_be_built_is_saved_for_manual_recovery(tmp_pat
     def boom(*a, **k):
         raise ValueError("bad sample")
 
-    monkeypatch.setattr(app_mod, "build_upload", boom)
+    monkeypatch.setattr(uploads_mod, "build_upload", boom)
     s = Scenario(tmp_path, one_run(), pause_end_s=60)
     s.run(until=200)
     files = list((tmp_path / "outbox" / "rejected").glob("*.finished-run.json"))
