@@ -241,3 +241,21 @@ def test_samples_backdated_start_uses_first_reading():
     assert run.started_at == 95
     assert run.samples[0][1] == pytest.approx(1.0)
     assert len(run.samples) == 7
+
+
+def test_reconnect_mid_run_continues_from_counters():
+    tracker = BeltTracker()
+    events = []
+    for i in range(60):
+        events += tracker.feed(reading(i, speed=7.2, distance=5 * i, elapsed=i + 1))
+    events += tracker.disconnected(62)
+    # 90 s later the console is still counting: it kept going while the link was down
+    for i in range(30):
+        t = 150 + i
+        events += tracker.feed(reading(t, speed=7.2, distance=5 * (t - 30), elapsed=t - 30 + 1))
+    events += tracker.tick(179 + 300, False)
+    assert kinds(events) == ["RunStarted", "Paused", "Resumed", "Paused", "RunEnded"]
+    run = run_of(events)
+    final_distance, final_elapsed = 5 * (179 - 30), 179 - 30 + 1
+    assert run.distance_mi == pytest.approx(final_distance / 1609.344)
+    assert run.duration_s == final_elapsed
