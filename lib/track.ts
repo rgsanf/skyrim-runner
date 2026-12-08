@@ -40,39 +40,96 @@ function edgeBoxes(net: RoadNetwork) {
   return boxes;
 }
 
+const COS_MAX_TURN = Math.cos((30 * Math.PI) / 180);
+const MIN_SPAN_PX = 8;
+
+interface Candidate {
+  edge: number;
+  pt: Pt;
+  d: number;
+}
+
 /**
- * Project points that follow a road onto it. A point is "near" when within tolPx of a road
- * polyline; only runs of at least minRun consecutive near points that also travel at least tolPx
- * along the road are snapped (so a crossing is left alone).
+ * Direction-aware map matching. A point is a candidate for a road edge when it is within tolPx of
+ * the edge and the path's local direction (previous -> next point) is within 30 degrees of the road
+ * direction there (either way). Runs of at least minRun consecutive candidates that all match one
+ * edge, and whose projections span at least 8 px along it, snap onto that edge; everything else
+ * keeps its position. The wide tolerance absorbs the drift of the game-to-map fit.
  */
-export function snapToRoads(piece: Pt[], net: RoadNetwork, tolPx = 8, minRun = 3): Pt[] {
+export function snapToRoads(piece: Pt[], net: RoadNetwork, tolPx = 30, minRun = 3): Pt[] {
   const boxes = edgeBoxes(net);
-  const nearest = piece.map((p) => {
-    let best: { pt: Pt; d: number } | null = null;
+  const cands: Candidate[][] = piece.map((p, i) => {
+    const prev = piece[Math.max(0, i - 1)];
+    const next = piece[Math.min(piece.length - 1, i + 1)];
+    const dx = next[0] - prev[0];
+    const dy = next[1] - prev[1];
+    const dl = Math.hypot(dx, dy);
+    if (dl === 0) return [];
+    const out: Candidate[] = [];
     net.edges.forEach((e, ei) => {
       const b = boxes[ei];
       if (p[0] < b[0] - tolPx || p[0] > b[2] + tolPx || p[1] < b[1] - tolPx || p[1] > b[3] + tolPx) return;
-      for (let i = 0; i + 1 < e.points.length; i++) {
-        const r = projectOnSegment(p, e.points[i], e.points[i + 1]);
-        if (!best || r.d < best.d) best = r;
+      let best: Candidate | null = null;
+      for (let k = 0; k + 1 < e.points.length; k++) {
+        const a = e.points[k];
+        const c = e.points[k + 1];
+        const sl = Math.hypot(c[0] - a[0], c[1] - a[1]);
+        if (sl === 0) continue;
+        if (Math.abs((dx * (c[0] - a[0]) + dy * (c[1] - a[1])) / (dl * sl)) < COS_MAX_TURN) continue;
+        const r = projectOnSegment(p, a, c);
+        if (r.d <= tolPx && (!best || r.d < best.d)) best = { edge: ei, pt: r.pt, d: r.d };
       }
+      if (best) out.push(best);
     });
-    return best && (best as { d: number }).d <= tolPx ? (best as { pt: Pt; d: number }) : null;
+    return out;
   });
+
   const out = piece.map((p) => [p[0], p[1]] as Pt);
   let i = 0;
   while (i < piece.length) {
-    if (!nearest[i]) {
+    if (!cands[i].length) {
       i++;
       continue;
     }
     let j = i;
-    while (j < piece.length && nearest[j]) j++;
-    // A run that merely crosses a road projects onto (nearly) one spot; require it to travel along the road.
-    const a = nearest[i]!.pt;
-    const b = nearest[j - 1]!.pt;
-    if (j - i >= minRun && Math.hypot(b[0] - a[0], b[1] - a[1]) >= tolPx) {
-      for (let k = i; k < j; k++) out[k] = nearest[k]!.pt;
+    while (j < piece.length && cands[j].length) j++;
+    // Pick the edge most of the run matches; ties go to the smaller mean distance.
+    const stats = new Map<number, { n: number; sum: number }>();
+    for (let k = i; k < j; k++) {
+      for (const c of cands[k]) {
+        const st = stats.get(c.edge) ?? { n: 0, sum: 0 };
+        st.n++;
+        st.sum += c.d;
+        stats.set(c.edge, st);
+      }
+    }
+    let edge = -1;
+    let bestN = 0;
+    let bestMean = Infinity;
+    for (const [e, st] of stats) {
+      const mean = st.sum / st.n;
+      if (st.n > bestN || (st.n === bestN && mean < bestMean)) {
+        edge = e;
+        bestN = st.n;
+        bestMean = mean;
+      }
+    }
+    // Snap each stretch of consecutive points matching the chosen edge that is long enough.
+    let k = i;
+    while (k < j) {
+      const hit = (q: number) => cands[q].find((c) => c.edge === edge);
+      if (!hit(k)) {
+        k++;
+        continue;
+      }
+      let m = k;
+      while (m < j && hit(m)) m++;
+      const a = hit(k)!.pt;
+      const b = hit(m - 1)!.pt;
+      if (m - k >= minRun && Math.hypot(b[0] - a[0], b[1] - a[1]) >= MIN_SPAN_PX) {
+        for (let q = k; q < m; q++) out[q] = hit(q)!.pt;
+      }
+      k = m;
     }
     i = j;
   }

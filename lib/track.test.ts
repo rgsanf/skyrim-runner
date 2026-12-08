@@ -24,21 +24,48 @@ const net: RoadNetwork = {
 const upload = (over: Partial<TrackedRunUpload>): TrackedRunUpload => ({ ...(fixture as TrackedRunUpload), ...over });
 
 describe("snapToRoads", () => {
+  const near = (out: [number, number][], ref: [number, number][]) =>
+    out.forEach((p, i) => expect(Math.hypot(p[0] - ref[i][0], p[1] - ref[i][1])).toBeLessThan(0.01));
+
   it("snaps a stretch that follows a road", () => {
     const piece: [number, number][] = [10, 20, 30, 40, 50].map((x) => [x, 4]);
     const out = snapToRoads(piece, net);
-    out.forEach((p, i) => {
-      expect(Math.abs(p[0] - piece[i][0])).toBeLessThan(0.01);
-      expect(Math.abs(p[1])).toBeLessThan(0.01);
-    });
+    near(out, piece.map((p) => [p[0], 0]));
+  });
+
+  it("snaps a stretch that follows a road 20 px away", () => {
+    const piece: [number, number][] = [10, 20, 30, 40, 50].map((x) => [x, 20]);
+    near(snapToRoads(piece, net), piece.map((p) => [p[0], 0]));
+  });
+
+  it("does not snap a parallel path 40 px away", () => {
+    const piece: [number, number][] = [10, 20, 30, 40, 50].map((x) => [x, 40]);
+    near(snapToRoads(piece, net), piece);
   });
 
   it("does not snap a road crossing", () => {
     const piece: [number, number][] = [-20, -10, -5, 0, 5, 10, 20].map((y) => [50, y]);
-    const out = snapToRoads(piece, net);
-    out.forEach((p, i) => {
-      expect(Math.hypot(p[0] - piece[i][0], p[1] - piece[i][1])).toBeLessThan(0.01);
-    });
+    near(snapToRoads(piece, net), piece);
+  });
+
+  it("does not snap a 45 degree crossing", () => {
+    const piece: [number, number][] = [-20, -10, -5, 0, 5, 10, 20].map((t) => [50 + t, t]);
+    near(snapToRoads(piece, net), piece);
+  });
+
+  it("one run sticks to one road", () => {
+    const two: RoadNetwork = {
+      nodes: [],
+      edges: [
+        { a: "a", b: "b", points: [[0, 0], [100, 0]] },
+        { a: "c", b: "d", points: [[0, 12], [100, 12]] },
+      ],
+    };
+    const piece: [number, number][] = [10, 20, 30, 40, 50, 60].map((x, i) => [x, i % 2 ? 7 : 5]);
+    const out = snapToRoads(piece, two);
+    const ys = new Set(out.map((p) => Math.round(p[1])));
+    expect(ys.size).toBe(1);
+    expect([0, 12]).toContain([...ys][0]);
   });
 });
 
