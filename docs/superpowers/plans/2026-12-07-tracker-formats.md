@@ -120,6 +120,10 @@ Content-Type: application/json
 }
 ```
 
+Also enforced by the site:
+- `series` values: `speedMph` 0..30 and `inclinePct` 0..15.
+- Each fight's `endSec` ≥ `startSec`.
+
 Limits:
 - total track points ≤ 30,000
 - `series` arrays ≤ 30,000
