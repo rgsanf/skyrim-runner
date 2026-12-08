@@ -46,3 +46,5 @@ next-env.d.ts
 
 # local run storage (used when no database is configured)
 /data/
+__pycache__/
+*.pyc

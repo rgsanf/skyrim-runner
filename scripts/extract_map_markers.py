@@ -67,7 +67,8 @@ def subrecords(data):
 
 
 def parse_plugin(path, load_index, load_index_by_name, strings):
-    """Return {(owner load index, local id): (name, (x, y, z))} for the map markers this plugin defines."""
+    """Return (markers, deleted): {(owner load index, local id): (name, (x, y, z))} for the map markers this
+    plugin defines, and the set of keys of REFRs it flags deleted (tombstones for earlier plugins' records)."""
     data = path.read_bytes()
     assert data[:4] == b"TES4", path
     hdr_size, hdr_flags = struct.unpack_from("<II", data, 4)
@@ -84,8 +85,13 @@ def parse_plugin(path, load_index, load_index_by_name, strings):
         return (owner, fid & 0xFFFFFF)
 
     found = {}
+    deleted = set()
 
     def handle_refr(flags, fid, payload):
+        if flags & FLAG_DELETED:
+            # Deleted records usually carry no NAME/XMRK/DATA, so record the key unconditionally.
+            deleted.add(resolve(fid))
+            return
         if flags & FLAG_COMPRESSED:
             payload = zlib.decompress(payload[4:])
         base = pos = name = None
@@ -103,11 +109,7 @@ def parse_plugin(path, load_index, load_index_by_name, strings):
                 else:
                     name = sub.rstrip(b"\0").decode("utf-8", errors="replace")
         if base == MAP_MARKER and is_marker and pos is not None:
-            key = resolve(fid)
-            if flags & FLAG_DELETED:
-                found.pop(key, None)
-            else:
-                found[key] = (name, pos)
+            found[resolve(fid)] = (name, pos)
 
     def walk(start, end, in_tamriel):
         p = start
@@ -133,7 +135,18 @@ def parse_plugin(path, load_index, load_index_by_name, strings):
         if data[p:p + 4] == b"GRUP" and data[p + 8:p + 12] == b"WRLD":
             walk(p + 24, p + size, False)
         p += size
-    return found
+    return found, deleted
+
+
+def merge_plugins(results):
+    """Merge per-plugin (markers, deleted) results in load order: later records override earlier ones
+    and a later plugin's deletion removes an earlier plugin's marker."""
+    merged = {}
+    for found, deleted in results:
+        merged.update(found)
+        for key in deleted:
+            merged.pop(key, None)
+    return merged
 
 
 def main():
@@ -144,13 +157,14 @@ def main():
     data_dir = Path(args.data)
 
     load_index_by_name = {name.lower(): i for i, name in enumerate(PLUGINS)}
-    merged = {}
+    results = []
     for i, name in enumerate(PLUGINS):
         strings_path = data_dir / "Strings" / f"{Path(name).stem}_ENGLISH.STRINGS"
         strings = read_strings(strings_path) if strings_path.exists() else {}
-        found = parse_plugin(data_dir / name, i, load_index_by_name, strings)
-        print(f"{name}: {len(found)} marker records")
-        merged.update(found)
+        found, deleted = parse_plugin(data_dir / name, i, load_index_by_name, strings)
+        print(f"{name}: {len(found)} marker records, {len(deleted)} deleted refs")
+        results.append((found, deleted))
+    merged = merge_plugins(results)
 
     named = {}
     for name, pos in merged.values():
