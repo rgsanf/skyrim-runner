@@ -116,12 +116,13 @@ void StatusPoller::Poll() noexcept
 		auto text = _tracker.Poll(file.state == FileState::Read ? std::optional<std::string_view>(file.bytes) : std::nullopt);
 		if (first)
 			spdlog::info("status: baseline seq {}; messages with a higher seq show in game", _tracker.LastSeq().value_or(0));
-		if (text)
-			_held = std::move(text);  // the newest message wins
-		if (_held && Sampler::GameLoaded()) {
-			auto show = std::exchange(_held, std::nullopt);
-			Show(std::move(*show));
-		}
+		auto step = _hold.Next(std::move(text), Sampler::GameLoaded());  // the newest message wins
+		if (step.replaced)
+			spdlog::info("status: replaced held \"{}\"", *step.replaced);
+		if (step.holding)
+			spdlog::info("status: holding \"{}\" until a game is loaded", *step.holding);
+		if (step.show)
+			Show(std::move(*step.show));
 	} catch (const std::exception& e) {
 		ReportError(e.what());
 	} catch (...) {

@@ -18,6 +18,7 @@
 #include "Status.h"
 
 using fmt_::HelperCommandLine;
+using sr::StatusHold;
 using sr::StatusTracker;
 
 namespace {
@@ -154,6 +155,77 @@ TEST_CASE("StatusTracker: a missing or bad file after the first poll changes not
 	CHECK(t.Next(13, "new") == Text("new"));
 	t.NoStatus();
 	CHECK(t.Next(13, "new") == Text{});
+}
+
+// ---- StatusHold (a new message waits for a loaded game, newest only) -------------------
+
+TEST_CASE("StatusHold: with a game loaded a new message shows at once, nothing held")
+{
+	StatusHold h;
+	const auto step = h.Next(Text("Skyrim Runner: run started"), true);
+	CHECK(step.show == Text("Skyrim Runner: run started"));
+	CHECK(step.holding == Text{});
+	CHECK(step.replaced == Text{});
+	CHECK(h.Held() == Text{});
+}
+
+TEST_CASE("StatusHold: before a game loads a message is held, then shows once when one loads")
+{
+	StatusHold h;
+	auto step = h.Next(Text("Skyrim Runner: treadmill connected"), false);
+	CHECK(step.holding == Text("Skyrim Runner: treadmill connected"));
+	CHECK(step.show == Text{});
+	CHECK(step.replaced == Text{});
+	CHECK(h.Held() == Text("Skyrim Runner: treadmill connected"));
+
+	step = h.Next(std::nullopt, false);  // still loading: nothing new to log
+	CHECK(step.holding == Text{});
+	CHECK(step.show == Text{});
+	CHECK(step.replaced == Text{});
+
+	step = h.Next(std::nullopt, true);
+	CHECK(step.show == Text("Skyrim Runner: treadmill connected"));
+	CHECK(step.holding == Text{});
+	CHECK(h.Held() == Text{});
+	CHECK(h.Next(std::nullopt, true).show == Text{});  // shown once
+}
+
+TEST_CASE("StatusHold: a newer message replaces the held one, which is reported")
+{
+	StatusHold h;
+	(void)h.Next(Text("a"), false);
+	auto step = h.Next(Text("b"), false);
+	CHECK(step.replaced == Text("a"));
+	CHECK(step.holding == Text("b"));
+	CHECK(step.show == Text{});
+	step = h.Next(Text("c"), false);
+	CHECK(step.replaced == Text("b"));
+	CHECK(step.holding == Text("c"));
+	step = h.Next(std::nullopt, true);
+	CHECK(step.show == Text("c"));
+	CHECK(step.replaced == Text{});
+}
+
+TEST_CASE("StatusHold: a message that arrives as the game loads replaces the held one and shows")
+{
+	StatusHold h;
+	(void)h.Next(Text("a"), false);
+	const auto step = h.Next(Text("b"), true);
+	CHECK(step.replaced == Text("a"));
+	CHECK(step.holding == Text{});
+	CHECK(step.show == Text("b"));
+	CHECK(h.Held() == Text{});
+}
+
+TEST_CASE("StatusHold: no message, nothing to do")
+{
+	StatusHold h;
+	for (const bool loaded : { false, true }) {
+		const auto step = h.Next(std::nullopt, loaded);
+		CHECK(step.show == Text{});
+		CHECK(step.holding == Text{});
+		CHECK(step.replaced == Text{});
+	}
 }
 
 // ---- StatusTracker::Poll (the file's bytes, through ParseStatus) ----------------------
