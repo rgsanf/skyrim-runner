@@ -2,7 +2,7 @@ import path from "node:path";
 import type { TrackedDetail } from "@/lib/tracked-types";
 import type { Run } from "@/lib/types";
 import { FileRunStore } from "./run-store-file";
-import { RedisRunStore } from "./run-store-redis";
+import { PostgresRunStore, neonQuery } from "./run-store-postgres";
 
 export interface RunStore {
   list(): Promise<Run[]>;
@@ -22,14 +22,13 @@ export class StoreNotConfiguredError extends Error {
 }
 
 /**
- * Upstash Redis when its env vars are set (Vercel's integration sets KV_REST_API_*; a
- * direct Upstash setup uses UPSTASH_REDIS_REST_*). Otherwise a local JSON file — except on
- * Vercel, whose filesystem doesn't keep writes, so there it's an error instead.
+ * Postgres (Neon) when DATABASE_URL (or POSTGRES_URL) is set; Vercel's Neon integration sets
+ * both. Otherwise a local JSON file — except on Vercel, whose filesystem doesn't keep writes,
+ * so there it's an error instead.
  */
 export function getRunStore(): RunStore {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) return new RedisRunStore(url, token);
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (url) return new PostgresRunStore(neonQuery(url));
   if (process.env.VERCEL) throw new StoreNotConfiguredError();
   return new FileRunStore(process.env.RUNS_FILE || path.join(process.cwd(), "data", "runs.json"));
 }

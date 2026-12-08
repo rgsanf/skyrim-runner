@@ -20,7 +20,7 @@ npm run dev                    # http://localhost:3000
 - `ADMIN_PASSPHRASE`: what you type to sign in, at least 12 characters.
 - `SESSION_SECRET`: a random string that signs the owner cookie. Generate one with
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-- Leave the Redis variables empty and runs are saved to `data/runs.json` (git-ignored).
+- Leave `DATABASE_URL` empty and runs are saved to `data/runs.json` (git-ignored).
   Set `RUNS_FILE` to keep them somewhere else.
 
 Signing in is hidden from visitors:
@@ -43,9 +43,8 @@ npm run build
 ## Deploy to Vercel
 
 1. Import the repository as a Vercel project.
-2. In the project, open **Storage**, add **Upstash Redis** (Marketplace) and connect it
-   to the project. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
-   (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` work too.)
+2. In the project, open **Storage** and connect **Neon** from the Vercel Marketplace. That sets
+   `DATABASE_URL`; the tables are created on first use.
 3. Under **Settings → Environment Variables**, add `ADMIN_PASSPHRASE` and `SESSION_SECRET`.
 4. Deploy, or redeploy if the project already built.
 
@@ -101,7 +100,7 @@ map markers" under "Re-tracing roads or icons" below to regenerate them.
 | Totals, holds visited, miles per week | `lib/stats.ts` |
 | Run validation (shared by the form and the API) | `lib/run-validation.ts` |
 | API: `GET/POST /api/runs`, `PUT/DELETE /api/runs/:id`, `GET /api/runs/:id/detail`, `PUT /api/tracked-runs/:id`, `POST /api/tracked-runs/rederive`, `POST /api/login`, `POST /api/logout`, `GET /api/session` | `app/api/` |
-| Storage: Upstash Redis hash `runs`, or a JSON file locally | `lib/server/run-store*.ts` |
+| Storage: Postgres (Neon) tables `runs` and `run_details`, or a JSON file locally | `lib/server/run-store*.ts` |
 
 Stops are the 9 hold capitals and 6 towns that have a printed icon and a printed road. Ivarstead
 has an icon but no road reaches it on this map, so it isn't offered as a stop (adding it would

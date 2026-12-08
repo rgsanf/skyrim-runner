@@ -40,8 +40,8 @@ beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "api-"));
   vi.stubEnv("RUNS_FILE", path.join(dir, "runs.json"));
   vi.stubEnv("VERCEL", "");
-  vi.stubEnv("KV_REST_API_URL", "");
-  vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+  vi.stubEnv("DATABASE_URL", "");
+  vi.stubEnv("POSTGRES_URL", "");
   vi.stubEnv("ADMIN_PASSPHRASE", PASS);
   vi.stubEnv("SESSION_SECRET", "test-secret");
   vi.stubEnv("UPLOAD_TOKEN", KEY);
