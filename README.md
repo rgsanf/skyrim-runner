@@ -103,6 +103,16 @@ python scripts/extract_icons.py --check icons-sheet.png      # writes public/ico
 The sheet shows every cut-out on magenta, so you can spot clipped edges or leftover
 parchment.
 
+**Re-extracting map markers.** `lib/game-markers.json` holds each place's in-game map-marker
+position, read offline from the game's `.esm` files (Python 3, standard library only). The
+capitals' markers come from their city worldspaces; places are matched by exact name.
+
+```bash
+python -I scripts/extract_map_markers.py --data "X:/Program Files (x86)/Steam/steamapps/common/SkyrimVR/Data"
+```
+
+It should print `15/15 places matched`. Nothing in the game folder is modified.
+
 ## Credits
 
 The map art is the paper map from *The Elder Scrolls V: Skyrim* (Bethesda Softworks).

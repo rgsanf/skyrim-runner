@@ -1,0 +1,1967 @@
+{
+ "markers": {
+  "whiterun": [
+   19855.23,
+   -7422.51,
+   -3582.62
+  ],
+  "solitude": [
+   -64943.0,
+   104648.0,
+   -8426.01
+  ],
+  "windhelm": [
+   135025.78,
+   35596.59,
+   -12469.47
+  ],
+  "markarth": [
+   -174024.3,
+   5255.48,
+   -3322.36
+  ],
+  "riften": [
+   173415.2,
+   -96600.15,
+   11104.01
+  ],
+  "falkreath": [
+   -30296.33,
+   -86283.9,
+   -3106.81
+  ],
+  "morthal": [
+   -38639.74,
+   66734.3,
+   -13244.29
+  ],
+  "dawnstar": [
+   30808.15,
+   106138.28,
+   -13921.29
+  ],
+  "winterhold": [
+   109207.53,
+   102864.04,
+   -9012.63
+  ],
+  "riverwood": [
+   21941.02,
+   -44792.43,
+   -140.02
+  ],
+  "helgen": [
+   18350.4,
+   -79480.97,
+   9204.41
+  ],
+  "rorikstead": [
+   -84302.12,
+   6952.01,
+   -4297.68
+  ],
+  "dragon-bridge": [
+   -102147.77,
+   82900.22,
+   -12210.26
+  ],
+  "karthwasten": [
+   -132747.61,
+   38548.57,
+   -6193.74
+  ],
+  "shors-stone": [
+   162923.75,
+   -60529.57,
+   7162.24
+  ]
+ },
+ "source": "Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm, Dragonborn.esm, SkyrimVR.esm",
+ "allNamed": [
+  {
+   "name": "Abandoned Prison",
+   "x": 95682,
+   "y": -15213
+  },
+  {
+   "name": "Abandoned Shack",
+   "x": -34082,
+   "y": 93830
+  },
+  {
+   "name": "Alchemist's Shack",
+   "x": 71488,
+   "y": -84160
+  },
+  {
+   "name": "Alftand",
+   "x": 78347,
+   "y": 77409
+  },
+  {
+   "name": "Ancestor Glade",
+   "x": -13273,
+   "y": -95941
+  },
+  {
+   "name": "Ancient's Ascent",
+   "x": -1541,
+   "y": -99093
+  },
+  {
+   "name": "Anga's Mill",
+   "x": 111622,
+   "y": 32316
+  },
+  {
+   "name": "Angarvunde",
+   "x": 113491,
+   "y": -97167
+  },
+  {
+   "name": "Angi's Camp",
+   "x": -26614,
+   "y": -104900
+  },
+  {
+   "name": "Anise's Cabin",
+   "x": 668,
+   "y": -52576
+  },
+  {
+   "name": "Ansilvund",
+   "x": 174572,
+   "y": -35183
+  },
+  {
+   "name": "Arcwind Point",
+   "x": 66950,
+   "y": -99471
+  },
+  {
+   "name": "Arkngthamz",
+   "x": -139019,
+   "y": -31985
+  },
+  {
+   "name": "Autumnshade Clearing",
+   "x": 153153,
+   "y": -79512
+  },
+  {
+   "name": "Autumnwatch Tower",
+   "x": 84059,
+   "y": -99526
+  },
+  {
+   "name": "Avanchnzel",
+   "x": 122073,
+   "y": -107290
+  },
+  {
+   "name": "Bannermist Tower",
+   "x": -57305,
+   "y": -62109
+  },
+  {
+   "name": "Bard's Leap Summit",
+   "x": -91689,
+   "y": -35972
+  },
+  {
+   "name": "Battle-Born Farm",
+   "x": 33696,
+   "y": -4928
+  },
+  {
+   "name": "Bilegulch Mine",
+   "x": -78224,
+   "y": -40254
+  },
+  {
+   "name": "Black-Briar Lodge",
+   "x": 197983,
+   "y": -97498
+  },
+  {
+   "name": "Bleak Falls Barrow",
+   "x": 1482,
+   "y": -41162
+  },
+  {
+   "name": "Bleakcoast Cave",
+   "x": 145834,
+   "y": 90932
+  },
+  {
+   "name": "Bleakwind Basin",
+   "x": 1539,
+   "y": 1306
+  },
+  {
+   "name": "Bleakwind Bluff",
+   "x": -105457,
+   "y": 14530
+  },
+  {
+   "name": "Blind Cliff Cave",
+   "x": -141785,
+   "y": 23525
+  },
+  {
+   "name": "Blizzard Rest",
+   "x": 39160,
+   "y": 39375
+  },
+  {
+   "name": "Bloated Man's Grotto",
+   "x": -37647,
+   "y": -36967
+  },
+  {
+   "name": "Bloodlet Throne",
+   "x": 336,
+   "y": -110710
+  },
+  {
+   "name": "Blue Palace",
+   "x": -51766,
+   "y": 100955
+  },
+  {
+   "name": "Bonechill Passage",
+   "x": 2535,
+   "y": -90975
+  },
+  {
+   "name": "Bonestrewn Crest",
+   "x": 132783,
+   "y": -12014
+  },
+  {
+   "name": "Boulderfall Cave",
+   "x": 145919,
+   "y": -68557
+  },
+  {
+   "name": "Brandy-Mug Farm",
+   "x": 140367,
+   "y": 25867
+  },
+  {
+   "name": "Brinewater Grotto",
+   "x": -54049,
+   "y": 131834
+  },
+  {
+   "name": "Broken Fang Cave",
+   "x": -50832,
+   "y": -14939
+  },
+  {
+   "name": "Broken Helm Hollow",
+   "x": 191591,
+   "y": -109395
+  },
+  {
+   "name": "Broken Limb Camp",
+   "x": 111748,
+   "y": -14306
+  },
+  {
+   "name": "Broken Oar Grotto",
+   "x": -66963,
+   "y": 141812
+  },
+  {
+   "name": "Broken Tower Redoubt",
+   "x": -108568,
+   "y": 40085
+  },
+  {
+   "name": "Bronze Water Cave",
+   "x": 83829,
+   "y": 42748
+  },
+  {
+   "name": "Brood Cavern",
+   "x": -55217,
+   "y": 43483
+  },
+  {
+   "name": "Bruca's Leap Redoubt",
+   "x": -124954,
+   "y": 63580
+  },
+  {
+   "name": "Bthardamz",
+   "x": -163984,
+   "y": 45862
+  },
+  {
+   "name": "Castle Volkihar",
+   "x": -177219,
+   "y": 147389
+  },
+  {
+   "name": "Castle Volkihar Balcony",
+   "x": -168932,
+   "y": 149155
+  },
+  {
+   "name": "Chillfurrow Farm",
+   "x": 31524,
+   "y": -10251
+  },
+  {
+   "name": "Chillwind Depths",
+   "x": -101071,
+   "y": 58377
+  },
+  {
+   "name": "Clearpine Pond",
+   "x": -108572,
+   "y": 96025
+  },
+  {
+   "name": "Clearspring Tarn",
+   "x": 133093,
+   "y": -54772
+  },
+  {
+   "name": "Cliffside Retreat",
+   "x": -107785,
+   "y": 56746
+  },
+  {
+   "name": "College of Winterhold",
+   "x": 116259,
+   "y": 111530
+  },
+  {
+   "name": "Crabber's Shanty",
+   "x": -71486,
+   "y": 44119
+  },
+  {
+   "name": "Cracked Tusk Keep",
+   "x": -55070,
+   "y": -87686
+  },
+  {
+   "name": "Cradle Stone Tower",
+   "x": -99713,
+   "y": -33861
+  },
+  {
+   "name": "Cradlecrush Rock",
+   "x": 92382,
+   "y": -5393
+  },
+  {
+   "name": "Cragslane Cavern",
+   "x": 167054,
+   "y": -34010
+  },
+  {
+   "name": "Cragwallow Slope",
+   "x": 155934,
+   "y": -2258
+  },
+  {
+   "name": "Cronvangr Cave",
+   "x": 119818,
+   "y": -5294
+  },
+  {
+   "name": "Crystaldrift Cave",
+   "x": 161077,
+   "y": -119789
+  },
+  {
+   "name": "Dainty Sload",
+   "x": -51840,
+   "y": 122304
+  },
+  {
+   "name": "Dark Brotherhood Sanctuary",
+   "x": -41600,
+   "y": -83776
+  },
+  {
+   "name": "Darkfall Cave",
+   "x": -154519,
+   "y": 72471
+  },
+  {
+   "name": "Darklight Tower",
+   "x": 149285,
+   "y": -115997
+  },
+  {
+   "name": "Darkshade",
+   "x": 81788,
+   "y": -1866
+  },
+  {
+   "name": "Darkwater Crossing",
+   "x": 120428,
+   "y": -33954
+  },
+  {
+   "name": "Darkwater Pass",
+   "x": 113334,
+   "y": -46458
+  },
+  {
+   "name": "Dawnstar",
+   "x": 30808,
+   "y": 106138
+  },
+  {
+   "name": "Dawnstar Docks",
+   "x": 29656,
+   "y": 108332
+  },
+  {
+   "name": "Dawnstar Sanctuary",
+   "x": 31376,
+   "y": 113970
+  },
+  {
+   "name": "Dead Crone Rock",
+   "x": -180420,
+   "y": -19104
+  },
+  {
+   "name": "Dead Men's Respite",
+   "x": -67284,
+   "y": 52918
+  },
+  {
+   "name": "Deep Folk Crossing",
+   "x": -168905,
+   "y": 59403
+  },
+  {
+   "name": "Deepwood Redoubt",
+   "x": -132982,
+   "y": 80261
+  },
+  {
+   "name": "Dimhollow Crypt",
+   "x": 5445,
+   "y": 64838
+  },
+  {
+   "name": "Dragon Bridge",
+   "x": -102148,
+   "y": 82900
+  },
+  {
+   "name": "Dragon Bridge Overlook",
+   "x": -104248,
+   "y": 68533
+  },
+  {
+   "name": "Dragonsreach",
+   "x": 26872,
+   "y": 209
+  },
+  {
+   "name": "Dragontooth Crater",
+   "x": -141732,
+   "y": 50230
+  },
+  {
+   "name": "Drelas' Cottage",
+   "x": -30649,
+   "y": 26970
+  },
+  {
+   "name": "Driftshade Refuge",
+   "x": 55737,
+   "y": 79560
+  },
+  {
+   "name": "Druadach Redoubt",
+   "x": -153780,
+   "y": 58855
+  },
+  {
+   "name": "Dushnikh Yal",
+   "x": -145543,
+   "y": -22742
+  },
+  {
+   "name": "Duskglow Crevice",
+   "x": 46034,
+   "y": 59379
+  },
+  {
+   "name": "Dustman's Cairn",
+   "x": -17461,
+   "y": 18255
+  },
+  {
+   "name": "East Empire Company Warehouse",
+   "x": -66223,
+   "y": 98839
+  },
+  {
+   "name": "Eastmarch Imperial Camp",
+   "x": 174722,
+   "y": -19865
+  },
+  {
+   "name": "Eldergleam Sanctuary",
+   "x": 119988,
+   "y": -22521
+  },
+  {
+   "name": "Eldersblood Peak",
+   "x": -41375,
+   "y": 35964
+  },
+  {
+   "name": "Embershard Mine",
+   "x": 8249,
+   "y": -57383
+  },
+  {
+   "name": "Evergreen Grove",
+   "x": -51018,
+   "y": -67845
+  },
+  {
+   "name": "Faldar's Tooth",
+   "x": 145744,
+   "y": -92383
+  },
+  {
+   "name": "Falkreath",
+   "x": -30296,
+   "y": -86284
+  },
+  {
+   "name": "Falkreath Imperial Camp",
+   "x": -68047,
+   "y": -51560
+  },
+  {
+   "name": "Falkreath Stormcloak Camp",
+   "x": 39501,
+   "y": -74990
+  },
+  {
+   "name": "Falkreath Watchtower",
+   "x": -35219,
+   "y": -72845
+  },
+  {
+   "name": "Fallowstone Cave",
+   "x": 193225,
+   "y": -84050
+  },
+  {
+   "name": "Fellglow Keep",
+   "x": 63808,
+   "y": 9247
+  },
+  {
+   "name": "Ferry Drop off Marker",
+   "x": -150233,
+   "y": 121670
+  },
+  {
+   "name": "Folgunthur",
+   "x": -47866,
+   "y": 91437
+  },
+  {
+   "name": "Forebears' Holdout",
+   "x": -85230,
+   "y": 68069
+  },
+  {
+   "name": "Forelhost",
+   "x": 184396,
+   "y": -113417
+  },
+  {
+   "name": "Forsaken Cave",
+   "x": 87223,
+   "y": 50364
+  },
+  {
+   "name": "Fort Amol",
+   "x": 100336,
+   "y": -22861
+  },
+  {
+   "name": "Fort Dunstad",
+   "x": 28971,
+   "y": 61699
+  },
+  {
+   "name": "Fort Fellhammer",
+   "x": 42939,
+   "y": 70896
+  },
+  {
+   "name": "Fort Greenwall",
+   "x": 167976,
+   "y": -72409
+  },
+  {
+   "name": "Fort Greymoor",
+   "x": -13759,
+   "y": -8448
+  },
+  {
+   "name": "Fort Hraggstad",
+   "x": -112292,
+   "y": 114083
+  },
+  {
+   "name": "Fort Kastav",
+   "x": 112486,
+   "y": 53761
+  },
+  {
+   "name": "Fort Neugrad",
+   "x": 33279,
+   "y": -91842
+  },
+  {
+   "name": "Fort Snowhawk",
+   "x": -57034,
+   "y": 69662
+  },
+  {
+   "name": "Fort Sungard",
+   "x": -72571,
+   "y": -24475
+  },
+  {
+   "name": "Four Skull Lookout",
+   "x": -132700,
+   "y": 22432
+  },
+  {
+   "name": "Froki's Shack",
+   "x": 95860,
+   "y": -101621
+  },
+  {
+   "name": "Frostflow Lighthouse",
+   "x": 64340,
+   "y": 88971
+  },
+  {
+   "name": "Frostmere Crypt",
+   "x": 10241,
+   "y": 71188
+  },
+  {
+   "name": "Gallows Rock",
+   "x": 100514,
+   "y": 5878
+  },
+  {
+   "name": "Geirmund's Hall",
+   "x": 89473,
+   "y": -64540
+  },
+  {
+   "name": "Gjukar's Monument",
+   "x": -62276,
+   "y": -9459
+  },
+  {
+   "name": "Glenmoril Coven",
+   "x": -78689,
+   "y": -55425
+  },
+  {
+   "name": "Gloombound Mine",
+   "x": 159835,
+   "y": 5185
+  },
+  {
+   "name": "Gloomreach",
+   "x": -100254,
+   "y": -24966
+  },
+  {
+   "name": "Goldenglow Estate",
+   "x": 155666,
+   "y": -97517
+  },
+  {
+   "name": "Graywinter Watch",
+   "x": 49824,
+   "y": -2452
+  },
+  {
+   "name": "Great Lift at Alftand",
+   "x": 80492,
+   "y": 55441
+  },
+  {
+   "name": "Great Lift at Mzinchaleft",
+   "x": 7143,
+   "y": 78164
+  },
+  {
+   "name": "Great Lift at Raldbthar",
+   "x": 89746,
+   "y": 28146
+  },
+  {
+   "name": "Greenspring Hollow",
+   "x": -27124,
+   "y": 15156
+  },
+  {
+   "name": "Greywater Grotto",
+   "x": 14989,
+   "y": -90292
+  },
+  {
+   "name": "Guldun Rock",
+   "x": 72851,
+   "y": -10226
+  },
+  {
+   "name": "Haafingar Stormcloak Camp",
+   "x": -92574,
+   "y": 89629
+  },
+  {
+   "name": "Haemar's Shame",
+   "x": 54740,
+   "y": -81396
+  },
+  {
+   "name": "Hag Rock Redoubt",
+   "x": -173318,
+   "y": -17116
+  },
+  {
+   "name": "Half-Moon Mill",
+   "x": -42817,
+   "y": -58192
+  },
+  {
+   "name": "Hall of the Vigilant",
+   "x": 20038,
+   "y": 67242
+  },
+  {
+   "name": "Halldir's Cairn",
+   "x": -42999,
+   "y": -96533
+  },
+  {
+   "name": "Halted Stream Camp",
+   "x": 16500,
+   "y": 18919
+  },
+  {
+   "name": "Hamvir's Rest",
+   "x": -18760,
+   "y": 21080
+  },
+  {
+   "name": "Harmugstahl",
+   "x": -137142,
+   "y": 55392
+  },
+  {
+   "name": "Heartwood Mill",
+   "x": 133151,
+   "y": -95797
+  },
+  {
+   "name": "Hela's Folly",
+   "x": 51132,
+   "y": 124633
+  },
+  {
+   "name": "Helgen",
+   "x": 18350,
+   "y": -79481
+  },
+  {
+   "name": "Heljarchen Hall",
+   "x": 31439,
+   "y": 38616
+  },
+  {
+   "name": "High Gate Ruins",
+   "x": -19008,
+   "y": 106130
+  },
+  {
+   "name": "High Hrothgar",
+   "x": 52071,
+   "y": -36267
+  },
+  {
+   "name": "Hillgrund's Tomb",
+   "x": 80896,
+   "y": -17225
+  },
+  {
+   "name": "Hjaalmarch Imperial Camp",
+   "x": -19540,
+   "y": 79464
+  },
+  {
+   "name": "Hjaalmarch Stormcloak Camp",
+   "x": -10858,
+   "y": 84545
+  },
+  {
+   "name": "Hlaalu Farm",
+   "x": 146687,
+   "y": 33898
+  },
+  {
+   "name": "Hob's Fall Cave",
+   "x": 68591,
+   "y": 96020
+  },
+  {
+   "name": "Hollyfrost Farm",
+   "x": 149758,
+   "y": 35761
+  },
+  {
+   "name": "Honeystrand Cave",
+   "x": 79468,
+   "y": -76044
+  },
+  {
+   "name": "Honningbrew Meadery",
+   "x": 30930,
+   "y": -17711
+  },
+  {
+   "name": "Hunter's Rest",
+   "x": -56672,
+   "y": -54925
+  },
+  {
+   "name": "Icewater Jetty",
+   "x": -151118,
+   "y": 122294
+  },
+  {
+   "name": "Ilinalta's Deep",
+   "x": -30266,
+   "y": -49106
+  },
+  {
+   "name": "Irkngthand",
+   "x": 77331,
+   "y": 26481
+  },
+  {
+   "name": "Ironback Hideout",
+   "x": -92049,
+   "y": 112677
+  },
+  {
+   "name": "Ironbind Barrow",
+   "x": 70652,
+   "y": 57153
+  },
+  {
+   "name": "Ivarstead",
+   "x": 76375,
+   "y": -64263
+  },
+  {
+   "name": "Journeyman's Nook",
+   "x": 132555,
+   "y": 80186
+  },
+  {
+   "name": "Kagrenzel",
+   "x": 191763,
+   "y": -29429
+  },
+  {
+   "name": "Karthspire",
+   "x": -132337,
+   "y": 6656
+  },
+  {
+   "name": "Karthspire Camp",
+   "x": -129040,
+   "y": 9360
+  },
+  {
+   "name": "Karthwasten",
+   "x": -132748,
+   "y": 38549
+  },
+  {
+   "name": "Katla's Farm",
+   "x": -74344,
+   "y": 96470
+  },
+  {
+   "name": "Kjenstag Ruins",
+   "x": -18316,
+   "y": 72237
+  },
+  {
+   "name": "Knifepoint Ridge",
+   "x": -70131,
+   "y": -66861
+  },
+  {
+   "name": "Kolskeggr Mine",
+   "x": -148569,
+   "y": 14192
+  },
+  {
+   "name": "Korvanjund",
+   "x": 55349,
+   "y": 34571
+  },
+  {
+   "name": "Kynesgrove",
+   "x": 134947,
+   "y": 11395
+  },
+  {
+   "name": "Labyrinthian",
+   "x": -18641,
+   "y": 42159
+  },
+  {
+   "name": "Lakeview Manor",
+   "x": -9652,
+   "y": -69337
+  },
+  {
+   "name": "Largashbur",
+   "x": 135308,
+   "y": -110597
+  },
+  {
+   "name": "Last Vigil",
+   "x": 195470,
+   "y": -74127
+  },
+  {
+   "name": "Left Hand Mine",
+   "x": -165486,
+   "y": -314
+  },
+  {
+   "name": "Liar's Retreat",
+   "x": -113431,
+   "y": 50797
+  },
+  {
+   "name": "Loreius Farm",
+   "x": 32789,
+   "y": 26084
+  },
+  {
+   "name": "Lost Echo Cave",
+   "x": -127416,
+   "y": 101410
+  },
+  {
+   "name": "Lost Knife Hideout",
+   "x": 95321,
+   "y": -28958
+  },
+  {
+   "name": "Lost Prospect Mine",
+   "x": 197183,
+   "y": -90007
+  },
+  {
+   "name": "Lost Tongue Overlook",
+   "x": 173660,
+   "y": -124359
+  },
+  {
+   "name": "Lost Valkygg",
+   "x": -12525,
+   "y": 46845
+  },
+  {
+   "name": "Lost Valley Redoubt",
+   "x": -89950,
+   "y": -36677
+  },
+  {
+   "name": "Lower Steepfall Burrow",
+   "x": -130864,
+   "y": 120264
+  },
+  {
+   "name": "Lund's Hut",
+   "x": -91152,
+   "y": 17542
+  },
+  {
+   "name": "Mara's Eye Pond",
+   "x": 108487,
+   "y": 8720
+  },
+  {
+   "name": "Markarth",
+   "x": -174024,
+   "y": 5255
+  },
+  {
+   "name": "Markarth Military Camp",
+   "x": -156935,
+   "y": 1223
+  },
+  {
+   "name": "Markarth Military Camp",
+   "x": -156879,
+   "y": 1341
+  },
+  {
+   "name": "Markarth Stables",
+   "x": -171097,
+   "y": 6922
+  },
+  {
+   "name": "Meeko's Shack",
+   "x": -72132,
+   "y": 76174
+  },
+  {
+   "name": "Merryfair Farm",
+   "x": 166304,
+   "y": -88702
+  },
+  {
+   "name": "Mistveil Keep",
+   "x": 173482,
+   "y": -99979
+  },
+  {
+   "name": "Mistwatch",
+   "x": 137472,
+   "y": -34240
+  },
+  {
+   "name": "Mixwater Mill",
+   "x": 109029,
+   "y": -6469
+  },
+  {
+   "name": "Moldering Ruins",
+   "x": -101282,
+   "y": 5110
+  },
+  {
+   "name": "Mor Khazgur",
+   "x": -151658,
+   "y": 81847
+  },
+  {
+   "name": "Morthal",
+   "x": -38640,
+   "y": 66734
+  },
+  {
+   "name": "Morvunskar",
+   "x": 119161,
+   "y": 19394
+  },
+  {
+   "name": "Moss Mother Cavern",
+   "x": -56529,
+   "y": -49859
+  },
+  {
+   "name": "Mount Anthor",
+   "x": 95163,
+   "y": 67275
+  },
+  {
+   "name": "Movarth's Lair",
+   "x": -31904,
+   "y": 77295
+  },
+  {
+   "name": "Mzinchaleft",
+   "x": 6984,
+   "y": 83956
+  },
+  {
+   "name": "Mzulft",
+   "x": 167808,
+   "y": -13282
+  },
+  {
+   "name": "Narzulbur",
+   "x": 158054,
+   "y": 10036
+  },
+  {
+   "name": "Nightcaller Temple",
+   "x": 40560,
+   "y": 101184
+  },
+  {
+   "name": "Nightgate Inn",
+   "x": 73827,
+   "y": 46035
+  },
+  {
+   "name": "Nightingale Hall",
+   "x": 173039,
+   "y": -107308
+  },
+  {
+   "name": "Nilheim",
+   "x": 100683,
+   "y": -58662
+  },
+  {
+   "name": "North Brittleshin Pass",
+   "x": -23244,
+   "y": -34274
+  },
+  {
+   "name": "North Cold Rock Pass",
+   "x": -47482,
+   "y": 37648
+  },
+  {
+   "name": "North Shriekwind Bastion",
+   "x": -27043,
+   "y": -71145
+  },
+  {
+   "name": "North Skybound Watch",
+   "x": 32799,
+   "y": -60908
+  },
+  {
+   "name": "Northwatch Keep",
+   "x": -144430,
+   "y": 117428
+  },
+  {
+   "name": "Northwind Mine",
+   "x": 151221,
+   "y": -45275
+  },
+  {
+   "name": "Northwind Summit",
+   "x": 151003,
+   "y": -53453
+  },
+  {
+   "name": "Old Hroldan",
+   "x": -114542,
+   "y": -6796
+  },
+  {
+   "name": "Orotheim",
+   "x": -67686,
+   "y": 36949
+  },
+  {
+   "name": "Orphan Rock",
+   "x": 36186,
+   "y": -69267
+  },
+  {
+   "name": "Orphan's Tear",
+   "x": -120724,
+   "y": 129227
+  },
+  {
+   "name": "Palace of the Kings",
+   "x": 134899,
+   "y": 41679
+  },
+  {
+   "name": "Pale Imperial Camp",
+   "x": -2159,
+   "y": 101149
+  },
+  {
+   "name": "Pale Stormcloak Camp",
+   "x": 87884,
+   "y": 35186
+  },
+  {
+   "name": "Peak's Shade Tower",
+   "x": -17963,
+   "y": -87703
+  },
+  {
+   "name": "Pelagia Farm",
+   "x": 19264,
+   "y": -16976
+  },
+  {
+   "name": "Pilgrim's Trench",
+   "x": 83391,
+   "y": 117696
+  },
+  {
+   "name": "Pinefrost Tower",
+   "x": -142901,
+   "y": 99301
+  },
+  {
+   "name": "Pinemoon Cave",
+   "x": -116902,
+   "y": 92399
+  },
+  {
+   "name": "Pinepeak Cavern",
+   "x": 75298,
+   "y": -54369
+  },
+  {
+   "name": "Pinewatch",
+   "x": -9404,
+   "y": -76357
+  },
+  {
+   "name": "Purewater Run",
+   "x": -158278,
+   "y": -20198
+  },
+  {
+   "name": "Ragnvald",
+   "x": -173684,
+   "y": 26640
+  },
+  {
+   "name": "Raldbthar",
+   "x": 87391,
+   "y": 17980
+  },
+  {
+   "name": "Rannveig's Fast",
+   "x": -47295,
+   "y": 26144
+  },
+  {
+   "name": "Ravenscar Hollow",
+   "x": -91591,
+   "y": 126460
+  },
+  {
+   "name": "Reach Imperial Camp",
+   "x": -161882,
+   "y": 35446
+  },
+  {
+   "name": "Reach Stormcloak Camp",
+   "x": -119234,
+   "y": 50268
+  },
+  {
+   "name": "Reachcliff Cave",
+   "x": -133685,
+   "y": -11703
+  },
+  {
+   "name": "Reachcliff Secret Entrance",
+   "x": -148453,
+   "y": -12833
+  },
+  {
+   "name": "Reachwater Rock",
+   "x": -140948,
+   "y": -3609
+  },
+  {
+   "name": "Reachwind Eyrie",
+   "x": -139695,
+   "y": -12857
+  },
+  {
+   "name": "Rebel's Cairn",
+   "x": -109696,
+   "y": 23216
+  },
+  {
+   "name": "Red Eagle Redoubt",
+   "x": -125628,
+   "y": 15532
+  },
+  {
+   "name": "Red Road Pass",
+   "x": 21856,
+   "y": 79660
+  },
+  {
+   "name": "Redoran's Retreat",
+   "x": -15254,
+   "y": 7227
+  },
+  {
+   "name": "Redwater Den",
+   "x": 135829,
+   "y": -75775
+  },
+  {
+   "name": "Refugees' Rest",
+   "x": 170415,
+   "y": 37536
+  },
+  {
+   "name": "Rift Imperial Camp",
+   "x": 80818,
+   "y": -87949
+  },
+  {
+   "name": "Rift Stormcloak Camp",
+   "x": 115541,
+   "y": -64978
+  },
+  {
+   "name": "Rift Watchtower",
+   "x": 122814,
+   "y": -66094
+  },
+  {
+   "name": "Riften",
+   "x": 173415,
+   "y": -96600
+  },
+  {
+   "name": "Riften Military Camp",
+   "x": 173064,
+   "y": -78955
+  },
+  {
+   "name": "Riften Military Camp",
+   "x": 173120,
+   "y": -79036
+  },
+  {
+   "name": "Riften Stables",
+   "x": 173137,
+   "y": -90912
+  },
+  {
+   "name": "Rimerock Burrow",
+   "x": -143621,
+   "y": 105374
+  },
+  {
+   "name": "Riverside Shack",
+   "x": 121266,
+   "y": 6841
+  },
+  {
+   "name": "Riverwood",
+   "x": 21941,
+   "y": -44792
+  },
+  {
+   "name": "Roadside Ruins",
+   "x": -43393,
+   "y": -78762
+  },
+  {
+   "name": "Robber's Gorge",
+   "x": -80784,
+   "y": 47328
+  },
+  {
+   "name": "Rorikstead",
+   "x": -84302,
+   "y": 6952
+  },
+  {
+   "name": "Ruins of Bthalft",
+   "x": 87427,
+   "y": -86992
+  },
+  {
+   "name": "Ruins of Rkund",
+   "x": 154614,
+   "y": -125430
+  },
+  {
+   "name": "Ruunvald Excavation",
+   "x": 182672,
+   "y": -59176
+  },
+  {
+   "name": "Saarthal",
+   "x": 92005,
+   "y": 91812
+  },
+  {
+   "name": "Sacellum of Boethiah",
+   "x": 161866,
+   "y": 26718
+  },
+  {
+   "name": "Salvius Farm",
+   "x": -164369,
+   "y": 5654
+  },
+  {
+   "name": "Sarethi Farm",
+   "x": 112595,
+   "y": -70922
+  },
+  {
+   "name": "Secunda's Kiss",
+   "x": -3030,
+   "y": -28057
+  },
+  {
+   "name": "Septimus Signus's Outpost",
+   "x": 115341,
+   "y": 141084
+  },
+  {
+   "name": "Serpent's Bluff Redoubt",
+   "x": -96798,
+   "y": -5846
+  },
+  {
+   "name": "Shadowgreen Cavern",
+   "x": -75329,
+   "y": 124195
+  },
+  {
+   "name": "Shearpoint",
+   "x": 69754,
+   "y": 19534
+  },
+  {
+   "name": "Shimmermist Cave",
+   "x": 47536,
+   "y": 10425
+  },
+  {
+   "name": "Shor's Stone",
+   "x": 162924,
+   "y": -60530
+  },
+  {
+   "name": "Shor's Watchtower",
+   "x": 168746,
+   "y": -51130
+  },
+  {
+   "name": "Shrine of Azura",
+   "x": 111395,
+   "y": 77770
+  },
+  {
+   "name": "Shrine of Mehrunes Dagon",
+   "x": -625,
+   "y": 51727
+  },
+  {
+   "name": "Shrine to Peryite",
+   "x": -145330,
+   "y": 39732
+  },
+  {
+   "name": "Shroud Hearth Barrow",
+   "x": 79476,
+   "y": -62330
+  },
+  {
+   "name": "Shrouded Grove",
+   "x": 58939,
+   "y": 43054
+  },
+  {
+   "name": "Sightless Pit",
+   "x": 99977,
+   "y": 78694
+  },
+  {
+   "name": "Silent Moons Camp",
+   "x": 2904,
+   "y": 15859
+  },
+  {
+   "name": "Silverdrift Lair",
+   "x": 59247,
+   "y": 53587
+  },
+  {
+   "name": "Skyborn Altar",
+   "x": -5305,
+   "y": 48249
+  },
+  {
+   "name": "Skytemple Ruins",
+   "x": 119882,
+   "y": 121615
+  },
+  {
+   "name": "Sleeping Tree Camp",
+   "x": -39379,
+   "y": -18164
+  },
+  {
+   "name": "Snapleg Cave",
+   "x": 116397,
+   "y": -55510
+  },
+  {
+   "name": "Snow Veil Sanctum",
+   "x": 145509,
+   "y": 71698
+  },
+  {
+   "name": "Snow-Shod Farm",
+   "x": 165900,
+   "y": -108707
+  },
+  {
+   "name": "Snowpoint Beacon",
+   "x": 53806,
+   "y": 70742
+  },
+  {
+   "name": "Solitude",
+   "x": -64943,
+   "y": 104648
+  },
+  {
+   "name": "Solitude Lighthouse",
+   "x": -47782,
+   "y": 128632
+  },
+  {
+   "name": "Solitude Military Camp",
+   "x": -81350,
+   "y": 95430
+  },
+  {
+   "name": "Solitude Military Camp",
+   "x": -81284,
+   "y": 95341
+  },
+  {
+   "name": "Solitude Sawmill",
+   "x": -78244,
+   "y": 91173
+  },
+  {
+   "name": "Soljund's Sinkhole",
+   "x": -117661,
+   "y": 6257
+  },
+  {
+   "name": "Solstheim",
+   "x": 187508,
+   "y": 67975
+  },
+  {
+   "name": "South Brittleshin Pass",
+   "x": -19773,
+   "y": -50327
+  },
+  {
+   "name": "South Cold Rock Pass",
+   "x": -47526,
+   "y": 32110
+  },
+  {
+   "name": "South Shriekwind Bastion",
+   "x": -24357,
+   "y": -77668
+  },
+  {
+   "name": "South Skybound Watch",
+   "x": 21065,
+   "y": -69235
+  },
+  {
+   "name": "Southfringe Sanctum",
+   "x": 31992,
+   "y": -105984
+  },
+  {
+   "name": "Statue to Meridia",
+   "x": -94075,
+   "y": 99077
+  },
+  {
+   "name": "Steamcrag Camp",
+   "x": 143525,
+   "y": -9971
+  },
+  {
+   "name": "Steepfall Burrow",
+   "x": -128561,
+   "y": 114961
+  },
+  {
+   "name": "Stendarr's Beacon",
+   "x": 197151,
+   "y": -116937
+  },
+  {
+   "name": "Stillborn Cave",
+   "x": 128704,
+   "y": 64121
+  },
+  {
+   "name": "Stonehill Bluff",
+   "x": 16748,
+   "y": 43799
+  },
+  {
+   "name": "Stonehills",
+   "x": -7283,
+   "y": 64267
+  },
+  {
+   "name": "Stony Creek Cave",
+   "x": 174742,
+   "y": -24828
+  },
+  {
+   "name": "Sundered Towers",
+   "x": -117984,
+   "y": 27872
+  },
+  {
+   "name": "Sunderstone Gorge",
+   "x": -60413,
+   "y": -38381
+  },
+  {
+   "name": "Swindler's Den",
+   "x": -46079,
+   "y": 2081
+  },
+  {
+   "name": "Talking Stone Camp",
+   "x": -70776,
+   "y": 21483
+  },
+  {
+   "name": "Thalmor Embassy",
+   "x": -79067,
+   "y": 111308
+  },
+  {
+   "name": "The Apprentice Stone",
+   "x": -55914,
+   "y": 79726
+  },
+  {
+   "name": "The Atronach Stone",
+   "x": 130939,
+   "y": -28770
+  },
+  {
+   "name": "The Guardian Stones",
+   "x": 2807,
+   "y": -59216
+  },
+  {
+   "name": "The Katariah",
+   "x": -48837,
+   "y": 107198
+  },
+  {
+   "name": "The Lady Stone",
+   "x": -32442,
+   "y": -55637
+  },
+  {
+   "name": "The Lord Stone",
+   "x": 5821,
+   "y": 56398
+  },
+  {
+   "name": "The Lover Stone",
+   "x": -150413,
+   "y": 20215
+  },
+  {
+   "name": "The Ritual Stone",
+   "x": 50863,
+   "y": -5304
+  },
+  {
+   "name": "The Serpent Stone",
+   "x": 151704,
+   "y": 116451
+  },
+  {
+   "name": "The Shadow Stone",
+   "x": 171146,
+   "y": -110243
+  },
+  {
+   "name": "The Steed Stone",
+   "x": -96270,
+   "y": 115526
+  },
+  {
+   "name": "The Tower Stone",
+   "x": 71827,
+   "y": 106134
+  },
+  {
+   "name": "Thieves Guild",
+   "x": 176841,
+   "y": -98309
+  },
+  {
+   "name": "Throat of the World",
+   "x": 56368,
+   "y": -48511
+  },
+  {
+   "name": "Tolvald's Cave",
+   "x": 179729,
+   "y": -47142
+  },
+  {
+   "name": "Tower of Mzark",
+   "x": 25834,
+   "y": 45696
+  },
+  {
+   "name": "Traitor's Post",
+   "x": 162680,
+   "y": 37574
+  },
+  {
+   "name": "Treva's Watch",
+   "x": 112109,
+   "y": -82837
+  },
+  {
+   "name": "Tumble Arch Pass",
+   "x": 67923,
+   "y": 30778
+  },
+  {
+   "name": "Twilight Sepulcher",
+   "x": -70966,
+   "y": -80573
+  },
+  {
+   "name": "Understone Keep",
+   "x": -178916,
+   "y": 3565
+  },
+  {
+   "name": "Ustengrav",
+   "x": -23080,
+   "y": 88177
+  },
+  {
+   "name": "Uttering Hills Cave",
+   "x": 103646,
+   "y": 20255
+  },
+  {
+   "name": "Valtheim Towers",
+   "x": 74450,
+   "y": -1044
+  },
+  {
+   "name": "Valthume",
+   "x": -114984,
+   "y": -31214
+  },
+  {
+   "name": "Volskygge",
+   "x": -130324,
+   "y": 92287
+  },
+  {
+   "name": "Volunruud",
+   "x": 10419,
+   "y": 31080
+  },
+  {
+   "name": "Wayward Pass",
+   "x": 76031,
+   "y": 62788
+  },
+  {
+   "name": "Western Watchtower",
+   "x": 1660,
+   "y": -14699
+  },
+  {
+   "name": "Weynon Stones",
+   "x": 44570,
+   "y": 46989
+  },
+  {
+   "name": "Whistling Mine",
+   "x": 126389,
+   "y": 76668
+  },
+  {
+   "name": "White River Watch",
+   "x": 41828,
+   "y": -14683
+  },
+  {
+   "name": "Whiterun",
+   "x": 19855,
+   "y": -7423
+  },
+  {
+   "name": "Whiterun Imperial Camp",
+   "x": -62784,
+   "y": 2444
+  },
+  {
+   "name": "Whiterun Military Camp",
+   "x": 25243,
+   "y": -19528
+  },
+  {
+   "name": "Whiterun Military Camp",
+   "x": 25408,
+   "y": -19613
+  },
+  {
+   "name": "Whiterun Stables",
+   "x": 18313,
+   "y": -10665
+  },
+  {
+   "name": "Whiterun Stormcloak Camp",
+   "x": 51980,
+   "y": -16247
+  },
+  {
+   "name": "Whitewatch Tower",
+   "x": 31343,
+   "y": 12926
+  },
+  {
+   "name": "Widow's Watch Ruins",
+   "x": -104945,
+   "y": 122912
+  },
+  {
+   "name": "Windhelm",
+   "x": 135026,
+   "y": 35597
+  },
+  {
+   "name": "Windhelm Docks",
+   "x": 140081,
+   "y": 34298
+  },
+  {
+   "name": "Windhelm Military Camp",
+   "x": 147889,
+   "y": 25487
+  },
+  {
+   "name": "Windhelm Military Camp",
+   "x": 147993,
+   "y": 25449
+  },
+  {
+   "name": "Windhelm Stables",
+   "x": 135886,
+   "y": 26101
+  },
+  {
+   "name": "Windstad Manor",
+   "x": -23659,
+   "y": 99712
+  },
+  {
+   "name": "Windward Ruins",
+   "x": 19350,
+   "y": 92519
+  },
+  {
+   "name": "Winterhold",
+   "x": 109208,
+   "y": 102864
+  },
+  {
+   "name": "Winterhold Imperial Camp",
+   "x": 51948,
+   "y": 95472
+  },
+  {
+   "name": "Winterhold Stormcloak Camp",
+   "x": 145204,
+   "y": 55116
+  },
+  {
+   "name": "Witchmist Grove",
+   "x": 134200,
+   "y": -3132
+  },
+  {
+   "name": "Wolfskull Cave",
+   "x": -97494,
+   "y": 107386
+  },
+  {
+   "name": "Wreck Of The Brinehammer",
+   "x": -2369,
+   "y": 119364
+  },
+  {
+   "name": "Wreck of The Pride of Tel Vos",
+   "x": 137923,
+   "y": 107239
+  },
+  {
+   "name": "Wreck of the Icerunner",
+   "x": -33199,
+   "y": 109071
+  },
+  {
+   "name": "Wreck of the Winter War",
+   "x": 171429,
+   "y": 65473
+  },
+  {
+   "name": "Yngol Barrow",
+   "x": 157767,
+   "y": 47259
+  },
+  {
+   "name": "Yngvild",
+   "x": 57393,
+   "y": 115440
+  },
+  {
+   "name": "Yorgrim Overlook",
+   "x": 94302,
+   "y": 53067
+  },
+  {
+   "name": "Ysgramor's Tomb",
+   "x": 94633,
+   "y": 120812
+  }
+ ]
+}
