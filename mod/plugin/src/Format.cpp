@@ -351,4 +351,89 @@ std::wstring HelperPath(std::wstring_view pluginDllPath)
 	return (dll.parent_path() / L"SkyrimRunner" / L"SkyrimRunnerHelper.exe").wstring();
 }
 
+namespace {
+
+std::string_view TrimIni(std::string_view s)
+{
+	constexpr std::string_view ws = " \t\r";
+	const auto first = s.find_first_not_of(ws);
+	if (first == std::string_view::npos)
+		return {};
+	const auto last = s.find_last_not_of(ws);
+	return s.substr(first, last - first + 1);
+}
+
+bool EqualsNoCase(std::string_view a, std::string_view b)
+{
+	if (a.size() != b.size())
+		return false;
+	for (std::size_t i = 0; i < a.size(); ++i) {
+		auto lower = [](char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; };
+		if (lower(a[i]) != lower(b[i]))
+			return false;
+	}
+	return true;
+}
+
+}  // namespace
+
+std::optional<std::string> IniValue(std::string_view ini, std::string_view section, std::string_view key)
+{
+	constexpr std::string_view bom = "\xEF\xBB\xBF";
+	if (ini.starts_with(bom))
+		ini.remove_prefix(bom.size());
+
+	bool inSection = false;
+	while (!ini.empty()) {
+		const auto eol = ini.find('\n');
+		const auto line = TrimIni(ini.substr(0, eol));
+		ini = eol == std::string_view::npos ? std::string_view{} : ini.substr(eol + 1);
+
+		if (line.empty() || line.front() == ';' || line.front() == '#')
+			continue;
+		if (line.front() == '[') {
+			// As configparser: the header runs to the last ']' on the line.
+			const auto close = line.rfind(']');
+			if (close != std::string_view::npos) {
+				inSection = EqualsNoCase(TrimIni(line.substr(1, close - 1)), section);
+				continue;
+			}
+		}
+		if (!inSection)
+			continue;
+		const auto delim = line.find_first_of("=:");
+		if (delim == std::string_view::npos)
+			continue;
+		if (EqualsNoCase(TrimIni(line.substr(0, delim)), key))
+			return std::string(TrimIni(line.substr(delim + 1)));
+	}
+	return std::nullopt;
+}
+
+float VolumeBoost(std::string_view configIni)
+{
+	const auto value = IniValue(configIni, "game", "volume_boost");
+	if (!value || value->empty())
+		return kDefaultVolumeBoost;
+	double v = 0.0;
+	const char* const end = value->data() + value->size();
+	const auto [ptr, ec] = std::from_chars(value->data(), end, v);
+	if (ec != std::errc{} || ptr != end || !std::isfinite(v))
+		return kDefaultVolumeBoost;
+	return static_cast<float>(std::clamp(v, 1.0, 8.0));
+}
+
+std::string VolumeBoostLogLine(float gain, std::string_view route)
+{
+	if (!(gain > 1.0f))
+		return "volume boost off (1x)";
+	char buf[32];
+	const auto r = std::to_chars(buf, buf + sizeof buf, gain);  // shortest round-trip form
+	std::string out = "volume boost ";
+	out.append(buf, r.ptr);
+	out += "x via ";
+	out += route;
+	return out;
+}
+
 }  // namespace fmt_

@@ -20,13 +20,15 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(CommonLibVR)
 
 # Pure, CommonLib-free code shared by the plugin and the unit tests: line formats,
-# the bounded queue, the log throttle and the session file writer (std + Win32).
-add_library(SkyrimRunnerFormat STATIC src/Format.cpp src/SessionWriter.cpp)
+# config.ini parsing, the bounded queue, the log throttle, the session file writer
+# and the volume boost's DSP and XAPO (std + Win32).
+add_library(SkyrimRunnerFormat STATIC src/Format.cpp src/SessionWriter.cpp src/PeakLimiter.cpp src/BoostXapo.cpp)
 target_compile_features(SkyrimRunnerFormat PUBLIC cxx_std_23)
 target_include_directories(SkyrimRunnerFormat PUBLIC src)
+target_link_libraries(SkyrimRunnerFormat PUBLIC ole32)
 
 # The plugin itself.
-add_library(SkyrimRunner SHARED src/main.cpp src/Sampler.cpp src/Events.cpp)
+add_library(SkyrimRunner SHARED src/main.cpp src/Sampler.cpp src/Events.cpp src/Volume.cpp)
 target_compile_features(SkyrimRunner PRIVATE cxx_std_23)
 target_link_libraries(SkyrimRunner PRIVATE SkyrimRunnerFormat CommonLibSSE::CommonLibSSE)
 target_precompile_headers(SkyrimRunner PRIVATE src/PCH.h)
@@ -37,7 +39,7 @@ option(SKYRIMRUNNER_TESTS "Build the SkyrimRunnerTests exe" ON)
 if(SKYRIMRUNNER_TESTS)
     find_package(doctest CONFIG REQUIRED)
     enable_testing()
-    add_executable(SkyrimRunnerTests tests/FormatTests.cpp tests/WriterTests.cpp)
+    add_executable(SkyrimRunnerTests tests/FormatTests.cpp tests/WriterTests.cpp tests/BoostXapoTests.cpp tests/PeakLimiterTests.cpp)
     target_link_libraries(SkyrimRunnerTests PRIVATE SkyrimRunnerFormat doctest::doctest)
     if(MSVC)
         target_compile_options(SkyrimRunnerTests PRIVATE /utf-8)

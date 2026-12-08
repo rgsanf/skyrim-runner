@@ -1,12 +1,17 @@
 #include "PCH.h"
 
 #include "Events.h"
+#include "Format.h"
 #include "LogFile.h"
 #include "Sampler.h"
 #include "SessionWriter.h"
+#include "Volume.h"
 
 #include <ShlObj.h>
 #include <corecrt_startup.h>
+
+#include <fstream>
+#include <optional>
 
 using namespace std::literals;
 
@@ -198,6 +203,50 @@ namespace
         }
     }
 
+    // ---- config.ini ------------------------------------------------------------------
+
+    // TRACKER_DIR\config.ini (formats section 3), read through a wide path. nullopt
+    // if it's missing, unreadable or over 64 KB: the defaults apply. Never throws.
+    std::optional<std::string> ReadConfigIni() noexcept
+    {
+        try {
+            const auto dir = TrackerDir();
+            if (dir.empty()) {
+                return std::nullopt;
+            }
+            std::ifstream in(dir / L"config.ini", std::ios::in | std::ios::binary);
+            if (!in) {
+                return std::nullopt;
+            }
+            std::string text;
+            char buf[4096];
+            while (in.read(buf, sizeof buf), in.gcount() > 0) {
+                text.append(buf, static_cast<std::size_t>(in.gcount()));
+                if (text.size() > 64 * 1024) {
+                    return std::nullopt;
+                }
+            }
+            if (in.bad()) {
+                return std::nullopt;
+            }
+            return text;
+        } catch (...) {
+            return std::nullopt;
+        }
+    }
+
+    // Game main thread, on kDataLoaded, kPostLoadGame and kNewGame: config.ini is
+    // read once per load event (a tiny file), and every [game] setting comes from
+    // that one read.
+    void OnLoadEvent()
+    {
+        const auto ini = ReadConfigIni();
+        if (!ini) {
+            spdlog::info("config.ini missing or unreadable: using the defaults");
+        }
+        sr::ApplyVolumeBoost(fmt_::VolumeBoost(ini ? *ini : std::string_view{}));
+    }
+
     void OnMessage(SKSE::MessagingInterface::Message* message)
     {
         try {
@@ -208,6 +257,7 @@ namespace
             case SKSE::MessagingInterface::kDataLoaded:
                 spdlog::info("data loaded");
                 StartTracking();
+                OnLoadEvent();
                 break;
             case SKSE::MessagingInterface::kPreLoadGame:
                 sr::Sampler::SetGameLoaded(false);
@@ -216,10 +266,12 @@ namespace
                 // data is the load's success flag, cast to a pointer.
                 sr::Sampler::SetGameLoaded(message->data != nullptr);
                 RegisterAtExit();
+                OnLoadEvent();
                 break;
             case SKSE::MessagingInterface::kNewGame:
                 sr::Sampler::SetGameLoaded(true);
                 RegisterAtExit();
+                OnLoadEvent();
                 break;
             default:
                 break;

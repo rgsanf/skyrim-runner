@@ -60,4 +60,23 @@ std::optional<std::pair<std::int64_t, std::string>> ParseStatus(std::string_view
 // <dir of dll>\SkyrimRunner\SkyrimRunnerHelper.exe
 std::wstring HelperPath(std::wstring_view pluginDllPath);
 
+// One value from config.ini (formats section 3). Section and key match without
+// regard to ASCII case; the delimiter is the first '=' or ':' on the line; spaces
+// and tabs around keys and values are trimmed. Full-line ';' and '#' comments are
+// skipped (an inline "; ..." stays part of the value, as in Python's
+// configparser). "\r\n" works, and a UTF-8 BOM at the start is skipped. A key
+// counts only inside its section; if it's there twice, the first one wins.
+// nullopt if the key isn't in the section.
+std::optional<std::string> IniValue(std::string_view ini, std::string_view section, std::string_view key);
+
+// volume_boost under [game]: the whole value must be a decimal number (no
+// locale). Missing, unparsable, NaN or infinite gives 4.0; anything else is
+// clamped to [1.0, 8.0]. 1 means no boost.
+inline constexpr float kDefaultVolumeBoost = 4.0f;
+float VolumeBoost(std::string_view configIni);
+
+// The plugin's log line: "volume boost 4x via <route>" with the gain in its
+// shortest form (4x, 4.5x), or "volume boost off (1x)" when the gain is 1 or less.
+std::string VolumeBoostLogLine(float gain, std::string_view route);
+
 }  // namespace fmt_

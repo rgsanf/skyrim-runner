@@ -250,3 +250,135 @@ TEST_CASE("EndLineInto returns 0 and stays inside a buffer that is too small")
 	CHECK(buf[want.size()] == '#');
 	CHECK(EndLineInto(std::span<char>(), 1) == 0);
 }
+
+// ---- config.ini: IniValue (formats section 3) ---------------------------------
+
+TEST_CASE("IniValue finds a key in its section")
+{
+	const std::string_view ini = "[site]\nurl = https://x\nupload_key =\n\n[game]\ngod_mode = on\nvolume_boost = 4\n";
+	CHECK(IniValue(ini, "game", "volume_boost") == "4");
+	CHECK(IniValue(ini, "game", "god_mode") == "on");
+	CHECK(IniValue(ini, "site", "url") == "https://x");
+	CHECK(IniValue(ini, "site", "upload_key") == "");  // present but empty
+	CHECK_FALSE(IniValue(ini, "game", "url").has_value());
+	CHECK_FALSE(IniValue(ini, "treadmill", "name_prefix").has_value());
+	CHECK_FALSE(IniValue("", "game", "volume_boost").has_value());
+}
+
+TEST_CASE("IniValue: section and key ignore case")
+{
+	const std::string_view ini = "[GaMe]\nVOLUME_Boost = 5\n";
+	CHECK(IniValue(ini, "game", "volume_boost") == "5");
+	CHECK(IniValue(ini, "GAME", "Volume_Boost") == "5");
+}
+
+TEST_CASE("IniValue accepts = or : and trims spaces and tabs")
+{
+	CHECK(IniValue("[game]\nvolume_boost: 6\n", "game", "volume_boost") == "6");
+	CHECK(IniValue("[game]\nvolume_boost=7\n", "game", "volume_boost") == "7");
+	CHECK(IniValue("[game]\n\t volume_boost \t=\t 3.5  \t\n", "game", "volume_boost") == "3.5");
+	CHECK(IniValue("  [ game ]  \nvolume_boost = 2\n", "game", "volume_boost") == "2");
+	// The first delimiter splits; the value keeps the rest.
+	CHECK(IniValue("[site]\nurl = https://a:b@c\n", "site", "url") == "https://a:b@c");
+	CHECK(IniValue("[site]\nurl: a=b\n", "site", "url") == "a=b");
+}
+
+TEST_CASE("IniValue skips full-line ; and # comments")
+{
+	const std::string_view ini =
+		"[game]\n"
+		"; god mode on every load (off to turn it off)\n"
+		"god_mode = on\n"
+		"; how much louder Skyrim plays: 1 (no boost) to 8\n"
+		"  # volume_boost = 7\n"
+		";volume_boost = 6\n"
+		"volume_boost = 4\n";
+	CHECK(IniValue(ini, "game", "volume_boost") == "4");
+	CHECK(IniValue(ini, "game", "god_mode") == "on");
+	// Comment lines never match as keys, even ones shaped like "key: value".
+	CHECK_FALSE(IniValue(ini, "game", "; how much louder Skyrim plays").has_value());
+	// An inline comment stays part of the value, as configparser reads it.
+	CHECK(IniValue("[game]\nvolume_boost = 5 ; loud\n", "game", "volume_boost") == "5 ; loud");
+}
+
+TEST_CASE("IniValue handles CRLF, a UTF-8 BOM and no final newline")
+{
+	CHECK(IniValue("[game]\r\nvolume_boost = 3\r\n", "game", "volume_boost") == "3");
+	CHECK(IniValue("\xEF\xBB\xBF[game]\r\nvolume_boost = 3", "game", "volume_boost") == "3");
+	CHECK(IniValue("\xEF\xBB\xBF[game]\nvolume_boost = 3\n", "game", "volume_boost") == "3");
+	CHECK(IniValue("[game]\nvolume_boost = 3", "game", "volume_boost") == "3");
+}
+
+TEST_CASE("IniValue: a key outside its section doesn't count")
+{
+	CHECK_FALSE(IniValue("volume_boost = 3\n[game]\n", "game", "volume_boost").has_value());
+	CHECK_FALSE(IniValue("[site]\nvolume_boost = 3\n", "game", "volume_boost").has_value());
+	CHECK_FALSE(IniValue("[game]\n[site]\nvolume_boost = 3\n", "game", "volume_boost").has_value());
+	CHECK_FALSE(IniValue("[games]\nvolume_boost = 3\n", "game", "volume_boost").has_value());
+	CHECK_FALSE(IniValue("[game\nvolume_boost = 3\n", "game", "volume_boost").has_value());
+	// A section may appear again later; the first value wins.
+	CHECK(IniValue("[game]\na = 1\n[site]\nb = 2\n[game]\nvolume_boost = 3\n", "game", "volume_boost") == "3");
+	CHECK(IniValue("[game]\nvolume_boost = 2\nvolume_boost = 3\n", "game", "volume_boost") == "2");
+}
+
+TEST_CASE("IniValue ignores lines with no delimiter")
+{
+	CHECK(IniValue("[game]\nvolume_boost\nvolume_boost = 3\n", "game", "volume_boost") == "3");
+	CHECK_FALSE(IniValue("[game]\nvolume_boost\n", "game", "volume_boost").has_value());
+}
+
+// ---- VolumeBoost ----------------------------------------------------------------
+
+TEST_CASE("VolumeBoost: the brief's cases")
+{
+	CHECK(VolumeBoost("") == 4.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 3") == 3.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 20") == 8.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 0.5") == 1.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = loud") == 4.0f);
+	CHECK(VolumeBoost("[site]\nvolume_boost = 3") == 4.0f);
+}
+
+TEST_CASE("VolumeBoost: fractions, trailing spaces and a BOM")
+{
+	CHECK(VolumeBoost("[game]\nvolume_boost = 4.5") == 4.5f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 4.5   \t\r\n") == 4.5f);
+	CHECK(VolumeBoost("\xEF\xBB\xBF[game]\r\nvolume_boost = 5\r\n") == 5.0f);
+}
+
+TEST_CASE("VolumeBoost: Ryan's config.ini shape")
+{
+	const std::string_view ini =
+		"[site]\r\nurl = https://skyrim-runner.vercel.app\r\nupload_key = 0123abcd\r\n\r\n"
+		"[treadmill]\r\nname_prefix = HZ_\r\n\r\n"
+		"[game]\r\n; god mode on every load (off to turn it off)\r\ngod_mode = on\r\n"
+		"; how much louder Skyrim plays: 1 (no boost) to 8\r\nvolume_boost = 4\r\n";
+	CHECK(VolumeBoost(ini) == 4.0f);
+}
+
+TEST_CASE("VolumeBoost: bounds, empties and odd numbers")
+{
+	CHECK(VolumeBoost("[game]\nvolume_boost = 1") == 1.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 8") == 8.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 0") == 1.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = -3") == 1.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 1e1") == 8.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost =") == 4.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 4x") == 4.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 5 ; louder") == 4.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 4,5") == 4.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = nan") == 4.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = inf") == 4.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = -inf") == 4.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 1e400") == 4.0f);
+	CHECK(VolumeBoost("[game]\nvolume_boost = 3\n[game]\nvolume_boost = 6") == 3.0f);
+}
+
+TEST_CASE("VolumeBoostLogLine")
+{
+	CHECK(VolumeBoostLogLine(4.0f, "the route") == "volume boost 4x via the route");
+	CHECK(VolumeBoostLogLine(4.5f, "r") == "volume boost 4.5x via r");
+	CHECK(VolumeBoostLogLine(8.0f, "r") == "volume boost 8x via r");
+	CHECK(VolumeBoostLogLine(3.3f, "r") == "volume boost 3.3x via r");
+	CHECK(VolumeBoostLogLine(1.0f, "r") == "volume boost off (1x)");
+}
