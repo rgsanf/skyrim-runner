@@ -57,11 +57,11 @@ function clock(totalSec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
-/** "Fight · 1:42 · 2 kills · 9 hits" */
+/** "Fight Â· 1:42 Â· 2 kills Â· 9 hits" */
 export function fightLabel(f: { startSec: number; endSec: number; kills: number; hits: number }): string {
   const kills = `${f.kills} ${f.kills === 1 ? "kill" : "kills"}`;
   const hits = `${f.hits} ${f.hits === 1 ? "hit" : "hits"}`;
-  return `Fight · ${clock(f.endSec - f.startSec)} · ${kills} · ${hits}`;
+  return `Fight Â· ${clock(f.endSec - f.startSec)} Â· ${kills} Â· ${hits}`;
 }
 
 /** The points the map should fit to for the selected run, or null when there is nothing to fit. */

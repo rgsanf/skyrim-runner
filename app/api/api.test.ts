@@ -218,7 +218,7 @@ describe("tracked upload API", () => {
     const byHeader = await upload(sample, KEY, ID, { "content-length": String(UPLOAD_LIMITS.bodyBytes + 1) });
     expect(byHeader.status).toBe(413);
     expect(await byHeader.json()).toEqual({ error: "Run too large" });
-    const big = JSON.stringify({ pad: "é".repeat(UPLOAD_LIMITS.bodyBytes / 2 + 1) }); // under 2M chars, over 2M bytes
+    const big = JSON.stringify({ pad: "Ã©".repeat(UPLOAD_LIMITS.bodyBytes / 2 + 1) }); // under 2M chars, over 2M bytes
     expect(big.length).toBeLessThan(UPLOAD_LIMITS.bodyBytes);
     expect((await upload(big)).status).toBe(413);
   });

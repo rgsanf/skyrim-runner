@@ -93,16 +93,16 @@ describe("mapRunsFor", () => {
     const m = mapRunsFor([tracked("t1")], { hiddenIds: none, selectedRunId: null });
     expect(m[0].lines).toEqual(pieces);
     expect(m[0].fights).toEqual([
-      { px: [10, 12], label: "Fight · 1:42 · 2 kills · 9 hits" },
-      { px: [30, 32], label: "Fight · 0:05 · 1 kill · 1 hit" },
+      { px: [10, 12], label: "Fight Â· 1:42 Â· 2 kills Â· 9 hits" },
+      { px: [30, 32], label: "Fight Â· 0:05 Â· 1 kill Â· 1 hit" },
     ]);
   });
 
   it("off-map fights are left out", () => {
     const m = mapRunsFor([tracked("t1")], { hiddenIds: none, selectedRunId: null });
     expect(m[0].fights).toEqual([
-      { px: [10, 12], label: "Fight · 1:42 · 2 kills · 9 hits" },
-      { px: [30, 32], label: "Fight · 0:05 · 1 kill · 1 hit" },
+      { px: [10, 12], label: "Fight Â· 1:42 Â· 2 kills Â· 9 hits" },
+      { px: [30, 32], label: "Fight Â· 0:05 Â· 1 kill Â· 1 hit" },
     ]);
   });
 
@@ -164,14 +164,14 @@ describe("highlightFor", () => {
 describe("fightLabel", () => {
   const f = (startSec: number, endSec: number, kills: number, hits: number) => ({ startSec, endSec, kills, hits });
   it("formats duration, kills and hits", () => {
-    expect(fightLabel(f(10, 112, 2, 9))).toBe("Fight · 1:42 · 2 kills · 9 hits");
+    expect(fightLabel(f(10, 112, 2, 9))).toBe("Fight Â· 1:42 Â· 2 kills Â· 9 hits");
   });
   it("uses singular and zero forms", () => {
-    expect(fightLabel(f(0, 5, 1, 1))).toBe("Fight · 0:05 · 1 kill · 1 hit");
-    expect(fightLabel(f(0, 5, 0, 0))).toBe("Fight · 0:05 · 0 kills · 0 hits");
+    expect(fightLabel(f(0, 5, 1, 1))).toBe("Fight Â· 0:05 Â· 1 kill Â· 1 hit");
+    expect(fightLabel(f(0, 5, 0, 0))).toBe("Fight Â· 0:05 Â· 0 kills Â· 0 hits");
   });
   it("uses h:mm:ss at an hour or more", () => {
-    expect(fightLabel(f(0, 3725, 3, 3))).toBe("Fight · 1:02:05 · 3 kills · 3 hits");
+    expect(fightLabel(f(0, 3725, 3, 3))).toBe("Fight Â· 1:02:05 Â· 3 kills Â· 3 hits");
   });
 });
 
