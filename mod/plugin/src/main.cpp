@@ -1,5 +1,7 @@
 #include "PCH.h"
 
+#include "LogFile.h"
+
 #include <ShlObj.h>
 
 using namespace std::literals;
@@ -38,17 +40,9 @@ namespace
             if (dir.empty()) {
                 return;
             }
-            std::error_code ec;
-            std::filesystem::create_directories(dir, ec);
-            // spdlog is built with SPDLOG_WCHAR_TO_UTF8_SUPPORT: file names are UTF-8.
-            const auto utf8 = (dir / L"SkyrimRunner.log").u8string();
-            auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(
-                std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size()), true);
-            auto logger = std::make_shared<spdlog::logger>("SkyrimRunner", std::move(sink));
-            logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%l] %v");
-            logger->set_level(spdlog::level::info);
-            logger->flush_on(spdlog::level::info);
-            spdlog::set_default_logger(std::move(logger));
+            if (auto logger = logfile::Open(dir / L"SkyrimRunner.log")) {
+                spdlog::set_default_logger(std::move(logger));
+            }
         } catch (...) {
         }
     }

@@ -1,0 +1,62 @@
+#pragma once
+
+// No CommonLib types: the unit-test target can reuse this.
+
+#include <spdlog/details/null_mutex.h>
+#include <spdlog/sinks/base_sink.h>
+#include <spdlog/spdlog.h>
+
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <mutex>
+
+namespace logfile
+{
+    // spdlog's own file sink takes a narrow filename (the ANSI code page unless
+    // SPDLOG_WCHAR_FILENAMES is defined, which would change filename_t for the
+    // compiled spdlog library). This sink opens a std::filesystem::path, which is
+    // wide on Windows, so non-ASCII folders work. It flushes after every line.
+    class PathFileSink final : public spdlog::sinks::base_sink<std::mutex>
+    {
+    public:
+        explicit PathFileSink(const std::filesystem::path& file) :
+            _out(file, std::ios::out | std::ios::trunc | std::ios::binary) {}
+
+        [[nodiscard]] bool is_open() const { return _out.is_open(); }
+
+    protected:
+        void sink_it_(const spdlog::details::log_msg& msg) override
+        {
+            spdlog::memory_buf_t formatted;
+            formatter_->format(msg, formatted);
+            _out.write(formatted.data(), static_cast<std::streamsize>(formatted.size()));
+            _out.flush();
+        }
+
+        void flush_() override { _out.flush(); }
+
+    private:
+        std::ofstream _out;
+    };
+
+    // Creates the directory and opens the log. Returns nullptr on any failure; never throws.
+    inline std::shared_ptr<spdlog::logger> Open(const std::filesystem::path& file, const char* name = "SkyrimRunner") noexcept
+    {
+        try {
+            std::error_code ec;
+            std::filesystem::create_directories(file.parent_path(), ec);
+            auto sink = std::make_shared<PathFileSink>(file);
+            if (!sink->is_open()) {
+                return nullptr;
+            }
+            auto logger = std::make_shared<spdlog::logger>(name, std::move(sink));
+            logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%l] %v");
+            logger->set_level(spdlog::level::info);
+            logger->flush_on(spdlog::level::info);
+            return logger;
+        } catch (...) {
+            return nullptr;
+        }
+    }
+}
