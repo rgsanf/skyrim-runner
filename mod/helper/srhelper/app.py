@@ -7,6 +7,7 @@ never logged here.
 import argparse
 import asyncio
 import dataclasses
+import hashlib
 import json
 import logging
 import time
@@ -40,11 +41,17 @@ NOT_CONNECTED_EVERY_S = 600
 DISCONNECT_GRACE_S = 10
 FRESH_READING_S = 3
 SAME_ERROR_EVERY_S = 600
-REJECT_REASON = "site rejected the run (HTTP 400, 401 or 413), see helper.log"
+REJECT_REASON = "site rejected the run (HTTP 400 or 413), see helper.log"
+KEY_REFUSED = ("upload key refused (HTTP 401); runs stay in the outbox until the key in "
+               "config.ini changes")
 
 
 async def _to_thread(fn, *args):
     return await asyncio.to_thread(fn, *args)
+
+
+def _key_hash(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 @dataclass
@@ -87,6 +94,7 @@ class App:
         self._last_not_connected = float("-inf")
         # uploads
         self._no_key_said = False
+        self._refused_key: Optional[str] = None  # sha256 of the key the site answered 401 to
         self._next_retry = self.launch
         self._retry_now = False
         self._retry_failed = False
@@ -277,7 +285,10 @@ class App:
             self.open_runs -= 1
 
     async def _upload(self, run_id: str, payload: dict, *, at_run_end: bool) -> str:
-        """Try one outbox item. Returns "ok", "retry", "rejected" or "nokey"."""
+        """Try one outbox item. Returns "ok", "retry", "rejected", "unauthorized" or "nokey".
+
+        After a 401 the refused key is not sent again: runs wait in the outbox until the key
+        in config.ini changes ("unauthorized" without a send)."""
         cfg = self.d.load_config()
         say = self.d.status.say
         if not cfg.upload_key:
@@ -285,6 +296,11 @@ class App:
                 say(SAVED_PENDING if self._no_key_said else NO_KEY)
                 self._no_key_said = True
             return "nokey"
+        key_hash = _key_hash(cfg.upload_key)
+        if key_hash == self._refused_key:
+            if at_run_end:
+                say(SAVED_PENDING)
+            return "unauthorized"
         result = await self.d.run_blocking(self.d.send, cfg.url, cfg.upload_key, run_id, payload)
         if result == "ok":
             self.d.outbox.sent(run_id)
@@ -292,6 +308,10 @@ class App:
                 say(run_saved(payload["distanceMi"]))
         elif result == "rejected":
             self.d.outbox.rejected(run_id, REJECT_REASON)
+            say(REJECTED)
+        elif result == "unauthorized":
+            self._refused_key = key_hash
+            log.warning(KEY_REFUSED)
             say(REJECTED)
         elif at_run_end:
             say(SAVED_PENDING)
@@ -325,7 +345,7 @@ class App:
                     if result == "rejected":
                         self._preserve(f"{run_id}.json", payload)
                     self._unsaved = [x for x in self._unsaved if x[0] != run_id]
-                if result in ("retry", "nokey"):
+                if result in ("retry", "nokey", "unauthorized"):
                     self._retry_failed = True
                     break
 

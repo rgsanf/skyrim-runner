@@ -78,13 +78,22 @@ def test_other_statuses_keep_it_pending(server, tmp_path, code):
     assert ob.pending() == [("abc", {"v": 1, "s": "é"})]
 
 
-@pytest.mark.parametrize("code", [400, 401, 413])
+@pytest.mark.parametrize("code", [400, 413])
 def test_rejected_statuses_move_to_rejected(server, tmp_path, code):
     server["status"] = code
     ob = Outbox(tmp_path)
     assert run(server, ob) == "rejected"
     assert ob.pending() == []
     assert (tmp_path / "outbox" / "rejected" / "abc.json").exists()
+
+
+def test_401_is_unauthorized_and_stays_pending(server, tmp_path):
+    server["status"] = 401
+    server["body"] = b'{"error":"Bad upload key"}'
+    ob = Outbox(tmp_path)
+    assert run(server, ob) == "unauthorized"       # formats 4: don't retry until the key changes
+    assert ob.pending() == [("abc", {"v": 1, "s": "é"})]
+    assert not (tmp_path / "outbox" / "rejected").exists()
 
 
 def test_network_error_keeps_it_pending(tmp_path):

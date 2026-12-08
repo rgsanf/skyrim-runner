@@ -546,3 +546,49 @@ def test_the_treadmill_loop_survives_a_failing_disconnect_handler(tmp_path, monk
     s.run(until=200)
     assert s.status.texts.count(CONNECTED) == 2    # it reconnected after the failure
     assert len(s.send_calls) == 1
+
+
+# ---------------------------------------------------------------- final review: I4 (401)
+
+def test_401_keeps_the_run_in_the_outbox_and_says_rejected_once(tmp_path, caplog):
+    s = Scenario(tmp_path, one_run(), pause_end_s=60, send_result="unauthorized")
+    with caplog.at_level(logging.INFO, logger="srhelper"):
+        s.run(until=1000)
+    assert s.status.texts.count(REJECTED) == 1
+    assert s.status.texts[-1] == REJECTED
+    assert len(s.outbox.pending()) == 1
+    assert not (tmp_path / "outbox" / "rejected").exists()
+    assert "upload key refused (HTTP 401); runs stay in the outbox until the key in config.ini changes" \
+        in caplog.text
+    assert "secret-key" not in caplog.text
+
+
+def test_401_same_key_skips_later_sends(tmp_path):
+    s = Scenario(tmp_path, one_run(), pause_end_s=60, send_result="unauthorized")
+    s.run(until=1000)                              # run end at ~90 s, retry passes at 300, 600, 900
+    assert len(s.send_calls) == 1
+
+
+def test_401_then_a_changed_key_sends_the_kept_run(tmp_path):
+    s = Scenario(tmp_path, one_run(), pause_end_s=60, send_result=["unauthorized", "ok"])
+    original = s.deps.load_config
+
+    def cfg():
+        if s_now(s) > 200:
+            s.key = "new-key"
+        return original()
+
+    s.deps.load_config = cfg
+    s.run(until=1000)
+    assert [c[2] for c in s.send_calls] == ["secret-key", "new-key"]
+    assert s.outbox.pending() == []
+    assert s.status.texts.count(REJECTED) == 1
+
+
+def test_a_skipped_send_for_a_refused_key_counts_as_a_failed_retry(tmp_path):
+    Outbox(tmp_path).add("d" * 8 + "-0000-4000-8000-" + "0" * 12, {"v": 1, "distanceMi": 1.0})
+    s = Scenario(tmp_path, [], game=lambda t: t < 100, send_result="unauthorized")
+    exit_t = s.run(until=600)
+    assert len(s.send_calls) == 1                  # the startup pass; later passes are skipped
+    assert exit_t is not None and 120 + 60 <= exit_t <= 120 + 65
+    assert len(s.outbox.pending()) == 1

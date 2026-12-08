@@ -9,11 +9,13 @@ import urllib.request
 log = logging.getLogger("srhelper")
 
 TIMEOUT = 20
-REJECT_CODES = (400, 401, 413)
+REJECT_CODES = (400, 413)
+UNAUTHORIZED = 401
 
 
 def send(url, key, id, payload) -> str:
-    """Returns "ok", "retry" or "rejected"."""
+    """Returns "ok", "retry", "rejected" (400/413: never retry) or "unauthorized" (401:
+    retry only once the upload key changes)."""
     try:
         req = urllib.request.Request(
             f"{url}/api/tracked-runs/{id}",
@@ -44,4 +46,6 @@ def send(url, key, id, payload) -> str:
         return "ok"
     if code in REJECT_CODES:
         return "rejected"
+    if code == UNAUTHORIZED:
+        return "unauthorized"
     return "retry"
