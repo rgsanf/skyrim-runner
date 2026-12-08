@@ -1,0 +1,11 @@
+{
+  "view": [
+    -87,
+    183,
+    2101,
+    1399
+  ],
+  "tileSize": 256,
+  "minNativeZoom": -3,
+  "maxNativeZoom": 1
+}

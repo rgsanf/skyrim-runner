@@ -3,8 +3,8 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect } from "react";
-import { ImageOverlay, MapContainer, useMap } from "react-leaflet";
-import { containZoom, IMAGE_BOUNDS, pixelToLatLng, ZOOM_SNAP } from "@/lib/coords";
+import { MapContainer, TileLayer, useMap } from "react-leaflet";
+import { containZoom, IMAGE_BOUNDS, MAP_TILES, pixelToLatLng, ZOOM_SNAP } from "@/lib/coords";
 import { FightMarkers } from "./FightMarkers";
 import { PlaceIcons } from "./PlaceIcons";
 import { RunRoute } from "./RunRoute";
@@ -26,7 +26,18 @@ export default function SkyrimMapInner({ runs, previewRoute, highlightPlaceIds, 
       attributionControl={false}
       className="h-full w-full"
     >
-      <ImageOverlay url="/skyrim-world-map.jpg" bounds={IMAGE_BOUNDS} />
+      {/* The map art in tiles (public/map): only what's on screen loads, at the zoom shown. */}
+      <TileLayer
+        url={MAP_TILES.url}
+        tileSize={MAP_TILES.tileSize}
+        minNativeZoom={MAP_TILES.minNativeZoom}
+        maxNativeZoom={MAP_TILES.maxNativeZoom}
+        minZoom={-10}
+        maxZoom={10}
+        bounds={IMAGE_BOUNDS}
+        noWrap
+        keepBuffer={4}
+      />
       {ordered.map((r) => (
         <RunRoute key={r.id} lines={r.lines} color={r.color} emphasis={r.emphasis} />
       ))}

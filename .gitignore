@@ -58,3 +58,6 @@ mod/helper/dist/
 mod/plugin/build/
 vcpkg_installed/
 mod/dist/
+
+# map build cache (scripts/build_map.py)
+/scripts/.cache/

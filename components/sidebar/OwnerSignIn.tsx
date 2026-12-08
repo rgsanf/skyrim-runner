@@ -41,7 +41,7 @@ export function OwnerSignIn({ isOwner, login, logout }: Props) {
     return (
       <footer className="mt-auto hidden justify-end px-4 py-3 pointer-coarse:flex">
         <button type="button" aria-label="Owner sign-in" onClick={() => setOpen(true)} className="opacity-35 active:opacity-70">
-          <Image src="/icons/winterhold.png" alt="" width={51} height={73} className="h-7 w-auto" />
+          <Image src="/icons/winterhold.webp" alt="" width={115} height={164} className="h-7 w-auto" />
         </button>
       </footer>
     );

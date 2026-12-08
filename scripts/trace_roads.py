@@ -29,7 +29,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
 ROOT = Path(__file__).resolve().parent.parent
-MAP = ROOT / "public" / "skyrim-world-map.jpg"
+MAP = ROOT / "scripts" / "data" / "uesp-skyrim-map.jpg"  # roads are traced in its pixels: map units
 PLACES = ROOT / "lib" / "places.json"
 HINTS = ROOT / "scripts" / "road-hints.json"
 OUT = ROOT / "lib" / "road-network.json"
