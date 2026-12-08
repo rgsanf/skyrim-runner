@@ -1,9 +1,9 @@
 "use client";
 
 import type { ImageOverlay as LeafletImageOverlay } from "leaflet";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { ImageOverlay, Pane, Tooltip } from "react-leaflet";
-import { boxBounds } from "@/lib/coords";
+import { boxBounds, pixelToLatLng } from "@/lib/coords";
 import { PLACES } from "@/lib/places";
 import type { Place } from "@/lib/types";
 
@@ -30,6 +30,9 @@ export function PlaceIcons({ highlightPlaceIds, onPlaceClick }: Props) {
 function PlaceIcon({ place, lit, onClick }: { place: Place; lit: boolean; onClick?: (id: string) => void }) {
   const ref = useRef<LeafletImageOverlay>(null);
   const clickRef = useRef(onClick);
+  // The name sits just above the icon's top edge, not over its middle.
+  const [x0, y0, x1] = place.box;
+  const labelAt = useMemo(() => pixelToLatLng((x0 + x1) / 2, y0), [x0, y0, x1]);
   useEffect(() => {
     clickRef.current = onClick;
   }, [onClick]);
@@ -48,7 +51,8 @@ function PlaceIcon({ place, lit, onClick }: { place: Place; lit: boolean; onClic
       className={`place-icon${lit ? " is-lit" : ""}`}
       eventHandlers={{ click: () => clickRef.current?.(place.id) }}
     >
-      <Tooltip direction="top" offset={[0, -8]}>
+      {/* Its own pane: inside the icons pane a later icon could cover it. */}
+      <Tooltip pane="tooltipPane" position={labelAt} direction="top" offset={[0, -2]}>
         {place.name}
       </Tooltip>
     </ImageOverlay>
