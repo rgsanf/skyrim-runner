@@ -19,9 +19,27 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(CommonLibVR)
 
-# The plugin itself. Later tasks add a second, CommonLib-free test target here.
+# Pure, CommonLib-free code shared by the plugin and the unit tests.
+add_library(SkyrimRunnerFormat STATIC src/Format.cpp)
+target_compile_features(SkyrimRunnerFormat PUBLIC cxx_std_23)
+target_include_directories(SkyrimRunnerFormat PUBLIC src)
+
+# The plugin itself.
 add_library(SkyrimRunner SHARED src/main.cpp)
 target_compile_features(SkyrimRunner PRIVATE cxx_std_23)
-target_link_libraries(SkyrimRunner PRIVATE CommonLibSSE::CommonLibSSE)
+target_link_libraries(SkyrimRunner PRIVATE SkyrimRunnerFormat CommonLibSSE::CommonLibSSE)
 target_precompile_headers(SkyrimRunner PRIVATE src/PCH.h)
 set_target_properties(SkyrimRunner PROPERTIES PREFIX "")
+
+# Unit tests: doctest plus the pure code only (no CommonLib, no PCH).
+option(SKYRIMRUNNER_TESTS "Build the SkyrimRunnerTests exe" ON)
+if(SKYRIMRUNNER_TESTS)
+    find_package(doctest CONFIG REQUIRED)
+    enable_testing()
+    add_executable(SkyrimRunnerTests tests/FormatTests.cpp)
+    target_link_libraries(SkyrimRunnerTests PRIVATE SkyrimRunnerFormat doctest::doctest)
+    if(MSVC)
+        target_compile_options(SkyrimRunnerTests PRIVATE /utf-8)
+    endif()
+    add_test(NAME SkyrimRunnerTests COMMAND SkyrimRunnerTests)
+endif()

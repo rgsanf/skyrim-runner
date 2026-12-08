@@ -10,6 +10,7 @@
       "features": [ "wchar" ]
     },
     "directxtk",
-    "rapidcsv"
+    "rapidcsv",
+    "doctest"
   ]
 }

@@ -1,0 +1,301 @@
+#include "Format.h"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <filesystem>
+
+namespace fmt_ {
+
+namespace {
+
+// Positions are game units, nowhere near 2^31. Non-finite becomes 0, and finite
+// values are clamped so the conversion to an integer is always defined.
+std::int64_t RoundPos(float v)
+{
+	if (!std::isfinite(v))
+		return 0;
+	const double c = std::clamp(static_cast<double>(v), -2147483648.0, 2147483647.0);
+	return std::llround(c);
+}
+
+void AppendInt(std::string& out, std::int64_t v)
+{
+	char buf[24];
+	const auto r = std::to_chars(buf, buf + sizeof buf, v);
+	out.append(buf, r.ptr);
+}
+
+void AppendUInt(std::string& out, std::uint64_t v)
+{
+	char buf[24];
+	const auto r = std::to_chars(buf, buf + sizeof buf, v);
+	out.append(buf, r.ptr);
+}
+
+void AppendQuoted(std::string& out, std::string_view s)
+{
+	out.push_back('"');
+	for (const unsigned char c : s) {
+		if (c == '"' || c == '\\') {
+			out.push_back('\\');
+			out.push_back(static_cast<char>(c));
+		} else if (c < 0x20) {
+			constexpr char hex[] = "0123456789abcdef";
+			out.append("\\u00");
+			out.push_back(hex[c >> 4]);
+			out.push_back(hex[c & 15]);
+		} else {
+			out.push_back(static_cast<char>(c));
+		}
+	}
+	out.push_back('"');
+}
+
+void AppendUtf8(std::string& out, std::uint32_t cp)
+{
+	if (cp < 0x80) {
+		out.push_back(static_cast<char>(cp));
+	} else if (cp < 0x800) {
+		out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+		out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+	} else if (cp < 0x10000) {
+		out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+		out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+		out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+	} else {
+		out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+		out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+		out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+		out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+	}
+}
+
+class Reader
+{
+public:
+	explicit Reader(std::string_view s) : _s(s) {}
+
+	void SkipWs()
+	{
+		while (_i < _s.size() && (_s[_i] == ' ' || _s[_i] == '\t' || _s[_i] == '\n' || _s[_i] == '\r'))
+			++_i;
+	}
+	bool Eat(char c)
+	{
+		if (_i < _s.size() && _s[_i] == c) {
+			++_i;
+			return true;
+		}
+		return false;
+	}
+	bool AtEnd() const { return _i >= _s.size(); }
+
+	bool Hex4(std::uint32_t& out)
+	{
+		if (_i + 4 > _s.size())
+			return false;
+		std::uint32_t v = 0;
+		for (int k = 0; k < 4; ++k) {
+			const char c = _s[_i + k];
+			v <<= 4;
+			if (c >= '0' && c <= '9') v |= c - '0';
+			else if (c >= 'a' && c <= 'f') v |= c - 'a' + 10;
+			else if (c >= 'A' && c <= 'F') v |= c - 'A' + 10;
+			else return false;
+		}
+		_i += 4;
+		out = v;
+		return true;
+	}
+
+	bool String(std::string& out)
+	{
+		out.clear();
+		if (!Eat('"'))
+			return false;
+		while (_i < _s.size()) {
+			const unsigned char c = static_cast<unsigned char>(_s[_i++]);
+			if (c == '"')
+				return true;
+			if (c < 0x20)
+				return false;
+			if (c != '\\') {
+				out.push_back(static_cast<char>(c));
+				continue;
+			}
+			if (_i >= _s.size())
+				return false;
+			const char e = _s[_i++];
+			switch (e) {
+			case '"': out.push_back('"'); break;
+			case '\\': out.push_back('\\'); break;
+			case '/': out.push_back('/'); break;
+			case 'b': out.push_back('\b'); break;
+			case 'f': out.push_back('\f'); break;
+			case 'n': out.push_back('\n'); break;
+			case 'r': out.push_back('\r'); break;
+			case 't': out.push_back('\t'); break;
+			case 'u': {
+				std::uint32_t cp;
+				if (!Hex4(cp))
+					return false;
+				if (cp >= 0xD800 && cp <= 0xDBFF) {
+					std::uint32_t lo;
+					if (!Eat('\\') || !Eat('u') || !Hex4(lo) || lo < 0xDC00 || lo > 0xDFFF)
+						return false;
+					cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+				} else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+					return false;
+				}
+				AppendUtf8(out, cp);
+				break;
+			}
+			default: return false;
+			}
+		}
+		return false;  // no closing quote
+	}
+
+	// JSON integer: -?(0|[1-9][0-9]*), nothing after it that continues a number.
+	bool Integer(std::int64_t& out)
+	{
+		const std::size_t start = _i;
+		Eat('-');
+		if (_i >= _s.size() || _s[_i] < '0' || _s[_i] > '9')
+			return false;
+		if (_s[_i] == '0') {
+			++_i;
+		} else {
+			while (_i < _s.size() && _s[_i] >= '0' && _s[_i] <= '9')
+				++_i;
+		}
+		if (_i < _s.size() && (_s[_i] == '.' || _s[_i] == 'e' || _s[_i] == 'E'))
+			return false;
+		const auto r = std::from_chars(_s.data() + start, _s.data() + _i, out);
+		return r.ec == std::errc{} && r.ptr == _s.data() + _i;
+	}
+
+private:
+	std::string_view _s;
+	std::size_t _i{ 0 };
+};
+
+}  // namespace
+
+std::uint32_t Flags(const PlayerState& s)
+{
+	std::uint32_t f = 0;
+	if (s.paused) f |= kFlagPaused;
+	if (s.loading) f |= kFlagLoading;
+	if (s.mounted) f |= kFlagMounted;
+	if (s.sitting) f |= kFlagSitting;
+	if (s.dead) f |= kFlagDead;
+	if (s.inCombat) f |= kFlagCombat;
+	return f;
+}
+
+bool ShouldSample(const PlayerState& s)
+{
+	return s.loaded;
+}
+
+std::string SampleLine(std::int64_t tMs, const PlayerState& s)
+{
+	std::string out = R"({"k":"s","t":)";
+	AppendInt(out, tMs);
+	out += R"(,"ws":)";
+	AppendUInt(out, s.interior ? 0u : s.worldspace);
+	out += R"(,"x":)";
+	AppendInt(out, RoundPos(s.x));
+	out += R"(,"y":)";
+	AppendInt(out, RoundPos(s.y));
+	out += R"(,"z":)";
+	AppendInt(out, RoundPos(s.z));
+	out += R"(,"f":)";
+	AppendUInt(out, Flags(s));
+	out.push_back('}');
+	return out;
+}
+
+std::string EventLine(std::string_view k, std::int64_t tMs)
+{
+	std::string out = R"({"k":)";
+	AppendQuoted(out, k);
+	out += R"(,"t":)";
+	AppendInt(out, tMs);
+	out.push_back('}');
+	return out;
+}
+
+std::string StartLine(std::int64_t tMs, std::string_view version)
+{
+	std::string out = R"({"k":"start","t":)";
+	AppendInt(out, tMs);
+	out += R"(,"v":1,"plugin":)";
+	AppendQuoted(out, version);
+	out.push_back('}');
+	return out;
+}
+
+std::optional<std::pair<std::int64_t, std::string>> ParseStatus(std::string_view json)
+{
+	Reader r(json);
+	r.SkipWs();
+	if (!r.Eat('{'))
+		return std::nullopt;
+
+	std::optional<std::int64_t> seq;
+	std::optional<std::string> text;
+	bool sawV = false;
+
+	r.SkipWs();
+	if (r.Eat('}'))
+		return std::nullopt;  // empty object has no seq
+	for (;;) {
+		r.SkipWs();
+		std::string key;
+		if (!r.String(key))
+			return std::nullopt;
+		r.SkipWs();
+		if (!r.Eat(':'))
+			return std::nullopt;
+		r.SkipWs();
+		if (key == "seq") {
+			std::int64_t v;
+			if (seq || !r.Integer(v))
+				return std::nullopt;
+			seq = v;
+		} else if (key == "text") {
+			std::string v;
+			if (text || !r.String(v))
+				return std::nullopt;
+			text = std::move(v);
+		} else if (key == "v") {
+			std::int64_t v;
+			if (sawV || !r.Integer(v))
+				return std::nullopt;
+			sawV = true;
+		} else {
+			return std::nullopt;
+		}
+		r.SkipWs();
+		if (r.Eat(','))
+			continue;
+		if (r.Eat('}'))
+			break;
+		return std::nullopt;
+	}
+	r.SkipWs();
+	if (!r.AtEnd() || !seq || !text)
+		return std::nullopt;
+	return std::make_pair(*seq, std::move(*text));
+}
+
+std::wstring HelperPath(std::wstring_view pluginDllPath)
+{
+	const std::filesystem::path dll{ std::wstring(pluginDllPath) };
+	return (dll.parent_path() / L"SkyrimRunner" / L"SkyrimRunnerHelper.exe").wstring();
+}
+
+}  // namespace fmt_
