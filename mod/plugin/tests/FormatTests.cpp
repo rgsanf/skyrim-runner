@@ -9,6 +9,7 @@
 #include <string>
 
 #include "Format.h"
+#include "LoadSequence.h"
 
 using namespace fmt_;
 
@@ -381,4 +382,60 @@ TEST_CASE("VolumeBoostLogLine")
 	CHECK(VolumeBoostLogLine(8.0f, "r") == "volume boost 8x via r");
 	CHECK(VolumeBoostLogLine(3.3f, "r") == "volume boost 3.3x via r");
 	CHECK(VolumeBoostLogLine(1.0f, "r") == "volume boost off (1x)");
+}
+
+// ---- Load events: one off-thread read of config.ini, applied in order ------------
+
+TEST_CASE("GameSettings: one config.ini read gives every [game] setting")
+{
+	CHECK(ParseGameSettings("").volumeBoost == kDefaultVolumeBoost);
+	CHECK(ParseGameSettings("[game]\nvolume_boost = 6\n").volumeBoost == 6.0f);
+	CHECK(ParseGameSettings("[site]\nvolume_boost = 6\n").volumeBoost == kDefaultVolumeBoost);
+	CHECK(ParseGameSettings("[game]\nvolume_boost = 20\n").volumeBoost == 8.0f);
+	const std::string_view ini =
+		"[site]\r\nurl = https://skyrim-runner.vercel.app\r\n\r\n"
+		"[game]\r\ngod_mode = on\r\nvolume_boost = 2.5\r\n";
+	CHECK(ParseGameSettings(ini).volumeBoost == VolumeBoost(ini));
+	CHECK(ParseGameSettings(ini).volumeBoost == 2.5f);
+}
+
+TEST_CASE("LoadSequence: results that come back in order all apply")
+{
+	sr::LoadSequence loads;
+	const auto dataLoaded = loads.Next();
+	const auto postLoadGame = loads.Next();
+	CHECK(dataLoaded != postLoadGame);
+	CHECK(loads.Accept(dataLoaded));
+	CHECK(loads.Accept(postLoadGame));
+}
+
+TEST_CASE("LoadSequence: a stale result after a newer one is dropped, so the last load event wins")
+{
+	sr::LoadSequence loads;
+	const auto dataLoaded = loads.Next();
+	const auto postLoadGame = loads.Next();
+	CHECK(loads.Accept(postLoadGame));
+	CHECK_FALSE(loads.Accept(dataLoaded));
+	const auto newGame = loads.Next();
+	CHECK(loads.Accept(newGame));
+}
+
+TEST_CASE("LoadSequence: an older result still applies if the newer read never comes back")
+{
+	sr::LoadSequence loads;
+	const auto first = loads.Next();
+	(void)loads.Next();  // its worker failed: no result
+	CHECK(loads.Accept(first));
+}
+
+TEST_CASE("LoadSequence: each result applies once, and numbers never handed out are refused")
+{
+	sr::LoadSequence loads;
+	CHECK_FALSE(loads.Accept(0));
+	CHECK_FALSE(loads.Accept(1));
+	const auto first = loads.Next();
+	CHECK_FALSE(loads.Accept(first + 1));
+	CHECK(loads.Accept(first));
+	CHECK_FALSE(loads.Accept(first));
+	CHECK_FALSE(loads.Accept(0));
 }

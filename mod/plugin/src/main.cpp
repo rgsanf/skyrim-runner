@@ -2,6 +2,7 @@
 
 #include "Events.h"
 #include "Format.h"
+#include "LoadSequence.h"
 #include "LogFile.h"
 #include "Sampler.h"
 #include "SessionWriter.h"
@@ -12,6 +13,7 @@
 
 #include <fstream>
 #include <optional>
+#include <thread>
 
 using namespace std::literals;
 
@@ -203,10 +205,36 @@ namespace
         }
     }
 
-    // ---- config.ini ------------------------------------------------------------------
+    // ---- config.ini, read off the game thread on each load event ----------------------
+    //
+    // Each load event (kDataLoaded, kPostLoadGame, kNewGame) takes a number and
+    // starts a short-lived worker thread. The worker reads config.ini once, parses
+    // every [game] setting from that one read (fmt_::GameSettings) and hands them back
+    // with SKSE's task interface. The task applies them on the game thread, where the
+    // XAudio2 calls stay serialised with the game. No file is read on the game thread.
+    // Workers can finish out of order (back-to-back kDataLoaded and kPostLoadGame):
+    // g_loads drops a result older than one already applied, so the last load event
+    // wins.
 
-    // TRACKER_DIR\config.ini (formats section 3), read through a wide path. nullopt
-    // if it's missing, unreadable or over 64 KB: the defaults apply. Never throws.
+    sr::LoadSequence g_loads;  // game thread only: OnLoadEvent and the apply task
+
+    // Never throws, so the catch blocks of noexcept functions can call it: all the
+    // formatting happens inside its own try.
+    void LogConfigError(std::string_view message, const char* detail = nullptr) noexcept
+    {
+        try {
+            if (detail) {
+                spdlog::error("config.ini: {} ({})", message, detail);
+            } else {
+                spdlog::error("config.ini: {}", message);
+            }
+        } catch (...) {
+        }
+    }
+
+    // Worker thread. TRACKER_DIR\config.ini (formats section 3), read through a wide
+    // path. nullopt if it's missing, unreadable or over 64 KB: the defaults apply.
+    // Never throws; an exception is logged.
     std::optional<std::string> ReadConfigIni() noexcept
     {
         try {
@@ -230,21 +258,59 @@ namespace
                 return std::nullopt;
             }
             return text;
+        } catch (const std::exception& e) {
+            LogConfigError("read failed", e.what());
         } catch (...) {
-            return std::nullopt;
+            LogConfigError("read failed", "unknown exception");
+        }
+        return std::nullopt;
+    }
+
+    // Game thread (an SKSE task): applies one load event's settings unless a later
+    // load event's are already applied.
+    void ApplySettings(std::uint64_t load, const fmt_::GameSettings& settings) noexcept
+    {
+        try {
+            if (!g_loads.Accept(load)) {
+                spdlog::info("config.ini settings of load event {} dropped: a later load event's are already applied", load);
+                return;
+            }
+            sr::ApplyVolumeBoost(settings.volumeBoost);
+        } catch (...) {
         }
     }
 
-    // Game main thread, on kDataLoaded, kPostLoadGame and kNewGame: config.ini is
-    // read once per load event (a tiny file), and every [game] setting comes from
-    // that one read.
+    // Worker thread, one per load event: the only config.ini read for that event.
+    void ReadSettingsWorker(std::uint64_t load) noexcept
+    {
+        try {
+            const auto ini = ReadConfigIni();
+            if (!ini) {
+                spdlog::info("config.ini missing or unreadable: using the defaults");
+            }
+            const auto settings = fmt_::ParseGameSettings(ini ? *ini : std::string_view{});
+            const auto* const tasks = SKSE::GetTaskInterface();
+            if (!tasks) {
+                LogConfigError("no SKSE task interface; this load event's settings were not applied");
+                return;
+            }
+            tasks->AddTask([load, settings]() { ApplySettings(load, settings); });
+        } catch (const std::exception& e) {
+            LogConfigError("worker failed; this load event's settings were not applied", e.what());
+        } catch (...) {
+            LogConfigError("worker failed; this load event's settings were not applied", "unknown exception");
+        }
+    }
+
+    // Game thread, on kDataLoaded, kPostLoadGame and kNewGame. Reads no file.
     void OnLoadEvent()
     {
-        const auto ini = ReadConfigIni();
-        if (!ini) {
-            spdlog::info("config.ini missing or unreadable: using the defaults");
+        const auto load = g_loads.Next();
+        try {
+            std::thread(ReadSettingsWorker, load).detach();  // short-lived; nothing waits for it
+        } catch (const std::exception& e) {
+            LogConfigError("the worker thread did not start; this load event's settings were not applied", e.what());
         }
-        sr::ApplyVolumeBoost(fmt_::VolumeBoost(ini ? *ini : std::string_view{}));
     }
 
     void OnMessage(SKSE::MessagingInterface::Message* message)

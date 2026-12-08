@@ -436,4 +436,9 @@ std::string VolumeBoostLogLine(float gain, std::string_view route)
 	return out;
 }
 
+GameSettings ParseGameSettings(std::string_view configIni)
+{
+	return GameSettings{ .volumeBoost = VolumeBoost(configIni) };
+}
+
 }  // namespace fmt_

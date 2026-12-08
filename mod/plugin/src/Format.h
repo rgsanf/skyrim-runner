@@ -79,4 +79,13 @@ float VolumeBoost(std::string_view configIni);
 // shortest form (4x, 4.5x), or "volume boost off (1x)" when the gain is 1 or less.
 std::string VolumeBoostLogLine(float gain, std::string_view route);
 
+// Every [game] setting the plugin applies on a load event, parsed from one read
+// of config.ini (a worker thread reads and parses; the game thread applies). A new
+// [game] setting gets a field here, so it rides the same read.
+struct GameSettings
+{
+	float volumeBoost{ kDefaultVolumeBoost };
+};
+GameSettings ParseGameSettings(std::string_view configIni);
+
 }  // namespace fmt_

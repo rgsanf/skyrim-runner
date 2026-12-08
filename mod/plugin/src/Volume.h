@@ -12,8 +12,8 @@
 // the chain.
 namespace sr {
 
-// Game main thread only (the SKSE messaging listener: kDataLoaded, kPostLoadGame,
-// kNewGame); never from an XAudio2 callback. gain comes from
+// Game main thread only (an SKSE task queued after each load event's off-thread
+// config.ini read); never from an XAudio2 callback. gain comes from
 // fmt_::VolumeBoost (1..8); 1 or less turns the boost off. Logs
 // "volume boost <gain>x via <route>", or "volume boost off (1x)", or once per
 // distinct reason "volume boost off: <reason>" and leaves the audio untouched.
