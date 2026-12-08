@@ -6,7 +6,7 @@ import type { TrackedDetail } from "@/lib/tracked-types";
 import type { Run } from "@/lib/types";
 import { PGlite } from "@electric-sql/pglite";
 import { FileRunStore } from "./run-store-file";
-import { PostgresRunStore, type Query } from "./run-store-postgres";
+import { PostgresRunStore, neonQuery, type Query } from "./run-store-postgres";
 import { StoreNotConfiguredError, getRunStore, type RunStore } from "./run-store";
 
 const run1: Run = {
@@ -183,6 +183,79 @@ describe("PostgresRunStore first use", () => {
     expect(Array.isArray(list)).toBe(true);
     expect(await store.get(run1.id)).toEqual(run1);
     expect(calls.filter((t) => /create table/i.test(t))).toHaveLength(2);
+    await db.close();
+  });
+});
+
+describe("PostgresRunStore schema creation", () => {
+  const isDdl = (t: string) => /create table/i.test(t);
+
+  it("neonQuery returns one query function per URL", () => {
+    const url = "postgres://u:p@localhost/db";
+    expect(neonQuery(url)).toBe(neonQuery(url));
+    expect(neonQuery(url)).not.toBe(neonQuery("postgres://u:p@localhost/other"));
+  });
+
+  it("stores built on the same query function create the schema once", async () => {
+    const db = new PGlite();
+    let ddl = 0;
+    const query: Query = async (text, params) => {
+      if (isDdl(text)) ddl++;
+      return pgliteQuery(db)(text, params);
+    };
+    await new PostgresRunStore(query).list();
+    await new PostgresRunStore(query).list();
+    expect(ddl).toBe(2);
+    await db.close();
+  });
+
+  it("treats a duplicate_table failure as the table existing", async () => {
+    const db = new PGlite();
+    let first = true;
+    const query: Query = async (text, params) => {
+      if (isDdl(text) && first) {
+        first = false;
+        await pgliteQuery(db)(text, params); // the other instance got there first
+        throw Object.assign(new Error("already exists"), { code: "42P07" });
+      }
+      return pgliteQuery(db)(text, params);
+    };
+    const store = new PostgresRunStore(query);
+    await store.put(run1);
+    expect(await store.get(run1.id)).toEqual(run1);
+    await db.close();
+  });
+
+  it("treats a unique_violation during creation as the table existing", async () => {
+    const db = new PGlite();
+    let first = true;
+    const query: Query = async (text, params) => {
+      if (isDdl(text) && first) {
+        first = false;
+        await pgliteQuery(db)(text, params); // the other instance got there first
+        throw Object.assign(new Error("duplicate key"), { code: "23505" });
+      }
+      return pgliteQuery(db)(text, params);
+    };
+    const store = new PostgresRunStore(query);
+    await store.put(run1);
+    expect(await store.list()).toEqual([run1]);
+    await db.close();
+  });
+
+  it("does not cache another kind of failure forever", async () => {
+    const db = new PGlite();
+    let fail = true;
+    const query: Query = async (text, params) => {
+      if (fail) {
+        fail = false;
+        throw new Error("connection reset");
+      }
+      return pgliteQuery(db)(text, params);
+    };
+    const store = new PostgresRunStore(query);
+    await expect(store.list()).rejects.toThrow("connection reset");
+    expect(await store.list()).toEqual([]);
     await db.close();
   });
 });
