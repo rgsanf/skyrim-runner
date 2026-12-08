@@ -38,19 +38,26 @@ function localInverse(px: [number, number]): { J: number[][] } {
     ];
   };
   let J = jac(g);
-  for (let i = 0; i < 8; i++) {
+  let resid = Infinity;
+  for (let i = 0; i < 12; i++) {
     const f = gameToMap(g[0], g[1]);
     const r = [px[0] - f[0], px[1] - f[1]];
+    resid = Math.hypot(r[0], r[1]);
+    if (resid < 1e-6) break;
     const det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
+    if (!Number.isFinite(det) || Math.abs(det) < 1e-12) break;
     g = [g[0] + (J[1][1] * r[0] - J[0][1] * r[1]) / det, g[1] + (-J[1][0] * r[0] + J[0][0] * r[1]) / det];
     J = jac(g);
-    if (Math.hypot(r[0], r[1]) < 1e-6) break;
+  }
+  const det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12 || !(resid < 1)) {
+    throw new Error(`miles-ratio: inverse of gameToMap did not converge at px (${px[0]}, ${px[1]}); residual ${resid}, det ${det}`);
   }
   return { J };
 }
 
 /** Length in miles of a map-pixel polyline, measured in game units segment by segment. */
-function gameMiles(points: [number, number][]): number {
+export function pxPolylineGameMiles(points: [number, number][]): number {
   let units = 0;
   for (let i = 1; i < points.length; i++) {
     const dx = points[i][0] - points[i - 1][0];
@@ -69,7 +76,7 @@ export function storyVsGame(): MilesRatio {
   const pairs = CAPITAL_ROAD_MILES.flatMap(([a, b, storyMi]) => {
     const route = shortestPath(ROAD_NETWORK, a, b);
     if (!route) return [];
-    const gameMi = gameMiles(route.points);
+    const gameMi = pxPolylineGameMiles(route.points);
     return [{ a, b, storyMi, gameMi, ratio: storyMi / gameMi }];
   });
   const mean = pairs.reduce((s, p) => s + p.ratio, 0) / pairs.length;
