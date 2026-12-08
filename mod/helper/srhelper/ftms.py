@@ -87,26 +87,26 @@ class TreadmillLink:
         return await BleakScanner.find_device_by_filter(match, timeout=timeout)
 
     @staticmethod
-    async def run(device, on_reading: Callable[[TreadmillReading], None],
-                  on_disconnect: Callable[[], None]) -> None:
-        """Subscribe to Treadmill Data until the link drops, then call on_disconnect once."""
+    async def run_raw(device, on_data: Callable[[bytes], None],
+                      on_connected: Callable[[], None],
+                      on_disconnect: Callable[[], None]) -> None:
+        """Subscribe to Treadmill Data and hand over raw messages until the link drops.
+
+        on_connected fires once notifications are on; on_disconnect fires once on the way out.
+        """
         gone = asyncio.Event()
 
         def disconnected(_client):
             gone.set()
 
         def notified(_char, data):
-            try:
-                reading = parse_treadmill_data(time.time(), bytes(data))
-            except ValueError as e:
-                log.warning("skipping bad treadmill message %s: %s", bytes(data).hex(), e)
-                return
-            on_reading(reading)
+            on_data(bytes(data))
 
         client = BleakClient(device, disconnected_callback=disconnected)
         try:
             await client.connect()
             await client.start_notify(TREADMILL_DATA_UUID, notified)
+            on_connected()
             await gone.wait()
         finally:
             if client.is_connected:
@@ -119,3 +119,17 @@ class TreadmillLink:
                 except Exception:
                     log.debug("disconnect failed", exc_info=True)
             on_disconnect()
+
+    @classmethod
+    async def run(cls, device, on_reading: Callable[[TreadmillReading], None],
+                  on_disconnect: Callable[[], None]) -> None:
+        """Subscribe to Treadmill Data until the link drops, then call on_disconnect once."""
+        def on_data(data):
+            try:
+                reading = parse_treadmill_data(time.time(), data)
+            except ValueError as e:
+                log.warning("skipping bad treadmill message %s: %s", data.hex(), e)
+                return
+            on_reading(reading)
+
+        await cls.run_raw(device, on_data, lambda: None, on_disconnect)
