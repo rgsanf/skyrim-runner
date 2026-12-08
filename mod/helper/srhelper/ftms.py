@@ -122,8 +122,12 @@ class TreadmillLink:
 
     @classmethod
     async def run(cls, device, on_reading: Callable[[TreadmillReading], None],
-                  on_disconnect: Callable[[], None]) -> None:
-        """Subscribe to Treadmill Data until the link drops, then call on_disconnect once."""
+                  on_disconnect: Callable[[], None],
+                  on_connected: Optional[Callable[[], None]] = None) -> None:
+        """Subscribe to Treadmill Data until the link drops, then call on_disconnect once.
+
+        on_connected (optional) fires once notifications are on.
+        """
         def on_data(data):
             try:
                 reading = parse_treadmill_data(time.time(), data)
@@ -132,4 +136,4 @@ class TreadmillLink:
                 return
             on_reading(reading)
 
-        await cls.run_raw(device, on_data, lambda: None, on_disconnect)
+        await cls.run_raw(device, on_data, on_connected or (lambda: None), on_disconnect)

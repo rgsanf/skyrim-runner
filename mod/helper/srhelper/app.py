@@ -1,0 +1,341 @@
+"""The helper's main loop: wires the treadmill, belt, game log, outbox and status together.
+
+Everything with a side effect comes in through Deps so tests can fake it. The upload key is
+never logged here.
+"""
+
+import argparse
+import asyncio
+import logging
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Awaitable, Callable, Optional
+
+from . import paths
+from .belt import BeltTracker, Paused, Resumed, RunEnded, RunStarted
+from .config import Config, load_config
+from .ftms import TreadmillLink
+from .gamelog import SessionFollower, read_window
+from .join import build_upload
+from .outbox import Outbox
+from .status import (
+    CONNECTED, DISCONNECTED, NO_KEY, NOT_CONNECTED, REJECTED, RUN_STARTED, SAVED_PENDING,
+    StatusWriter, run_saved,
+)
+from .upload import send
+
+log = logging.getLogger("srhelper")
+
+FIND_TIMEOUT_S = 10
+RECONNECT_S = 10
+RETRY_EVERY_S = 300
+GAME_CHECK_S = 30
+EXIT_AFTER_S = 60
+NOT_CONNECTED_AFTER_S = 120
+NOT_CONNECTED_EVERY_S = 600
+DISCONNECT_GRACE_S = 10
+FRESH_READING_S = 3
+SAME_ERROR_EVERY_S = 600
+REJECT_REASON = "site rejected the run (HTTP 400, 401 or 413), see helper.log"
+
+
+async def _to_thread(fn, *args):
+    return await asyncio.to_thread(fn, *args)
+
+
+@dataclass
+class Deps:
+    tracker_dir: Path
+    now: Callable[[], float]
+    sleep: Callable[[float], Awaitable[None]]
+    link: Any                                   # find(prefix, timeout) / run(device, ...)
+    follower: Any                               # SessionFollower-like
+    outbox: Any
+    send: Callable[..., str]                    # blocking: send(url, key, id, payload)
+    status: Any                                 # say(text)
+    game_running: Callable[[], bool]            # blocking
+    load_config: Callable[[], Config]
+    pause_end_s: float = 300
+    run_blocking: Callable[..., Awaitable[Any]] = _to_thread
+    tz: Any = None
+    new_id: Callable[[], str] = lambda: str(uuid.uuid4())
+
+    @property
+    def sessions_dir(self) -> Path:
+        return Path(self.tracker_dir) / "sessions"
+
+
+class App:
+    def __init__(self, deps: Deps):
+        self.d = deps
+        self.tracker = BeltTracker(deps.pause_end_s)
+        self.launch = deps.now()
+        self.connected = False
+        self.open_runs = 0
+        self._ended: list = []                  # finished runs waiting for upload
+        self._lock = asyncio.Lock()             # one outbox add/send at a time
+        self._errors: dict = {}
+        # belt / link
+        self._last_reading_at: Optional[float] = None
+        self._last_moving = False
+        self._drop_at: Optional[float] = None
+        self._last_disconnect = self.launch
+        self._last_not_connected = float("-inf")
+        # uploads
+        self._no_key_said = False
+        self._next_retry = self.launch
+        self._retry_now = False
+        self._retry_failed = False
+        # exit
+        self._game_running = True
+        self._next_game_check = self.launch
+        self._exit_since: Optional[float] = None
+
+    # ----- plumbing -----
+
+    def _log_error(self, where: str, exc: BaseException) -> None:
+        key = (where, type(exc).__name__, str(exc))
+        now = self.d.now()
+        last = self._errors.get(key)
+        if last is not None and now - last < SAME_ERROR_EVERY_S:
+            return
+        if len(self._errors) > 200:
+            self._errors.clear()
+        self._errors[key] = now
+        log.error("%s failed: %s: %s", where, type(exc).__name__, exc, exc_info=exc)
+
+    async def _forever(self, where: str, step, period: float = 1.0) -> None:
+        while True:
+            try:
+                if await step():
+                    return
+            except Exception as e:
+                self._log_error(where, e)
+            await self.d.sleep(period)
+
+    # ----- run -----
+
+    async def run(self) -> int:
+        belt = asyncio.create_task(self._forever("belt loop", self._belt_step))
+        retry = asyncio.create_task(self._forever("outbox retry", self._retry_step))
+        treadmill = asyncio.create_task(self._treadmill_loop())
+        exit_task = asyncio.create_task(self._forever("exit check", self._exit_step))
+        try:
+            await exit_task
+        finally:
+            others = (belt, retry, treadmill, exit_task)
+            for t in others:
+                t.cancel()
+            await asyncio.gather(*others, return_exceptions=True)
+        return 0
+
+    # ----- treadmill -----
+
+    async def _treadmill_loop(self) -> None:
+        while True:
+            try:
+                started = self.d.now()
+                device = await self.d.link.find(self.d.load_config().name_prefix, FIND_TIMEOUT_S)
+                if device is None:
+                    await self.d.sleep(max(0.0, RECONNECT_S - (self.d.now() - started)))
+                    continue
+                await self.d.link.run(device, self._on_reading, self._link_down,
+                                      on_connected=self._link_up)
+                self._link_down()
+            except Exception as e:
+                self._log_error("treadmill", e)
+                self._link_down()
+                await self.d.sleep(RECONNECT_S)
+
+    def _link_up(self) -> None:
+        self.connected = True
+        self._drop_at = None
+        self.d.status.say(CONNECTED)
+
+    def _link_down(self) -> None:
+        if not self.connected:
+            return
+        self.connected = False
+        now = self.d.now()
+        self._last_disconnect = now
+        self._handle(self.tracker.disconnected(now))
+        if (self._last_moving and self._last_reading_at is not None
+                and now - self._last_reading_at < FRESH_READING_S):
+            self._drop_at = now
+
+    def _on_reading(self, r) -> None:
+        try:
+            self._last_reading_at = self.d.now()
+            if r.speed_kmh is not None:
+                self._last_moving = r.speed_kmh > 0
+            self._handle(self.tracker.feed(r))
+        except Exception as e:
+            self._log_error("treadmill reading", e)
+
+    def _handle(self, events) -> None:
+        for e in events:
+            if isinstance(e, RunStarted):
+                self.open_runs += 1
+                self.d.status.say(RUN_STARTED)
+            elif isinstance(e, RunEnded):
+                self._ended.append(e.run)
+            elif isinstance(e, (Paused, Resumed)):
+                pass
+
+    # ----- belt loop (once a second) -----
+
+    async def _belt_step(self) -> None:
+        now = self.d.now()
+        try:
+            self.d.follower.poll()
+        except Exception as e:
+            self._log_error("reading the game log", e)
+        self._handle(self.tracker.tick(now, self._in_combat(now)))
+        while self._ended:
+            await self._finish_run(self._ended.pop(0))
+        if (self._drop_at is not None and not self.connected
+                and now - self._drop_at >= DISCONNECT_GRACE_S):
+            self._drop_at = None
+            self.d.status.say(DISCONNECTED)
+        self._check_not_connected(now)
+
+    def _in_combat(self, now: float) -> bool:
+        try:
+            return bool(self.d.follower.in_combat(now))
+        except Exception as e:
+            self._log_error("combat check", e)
+            return False
+
+    def _check_not_connected(self, now: float) -> None:
+        if self.connected or now - self._last_not_connected < NOT_CONNECTED_EVERY_S:
+            return
+        since = max(self.launch, self._last_disconnect, self._last_not_connected)
+        if self.d.follower.on_foot_moving_s(since) >= NOT_CONNECTED_AFTER_S:
+            self._last_not_connected = now
+            self.d.status.say(NOT_CONNECTED)
+
+    # ----- uploads -----
+
+    async def _finish_run(self, run) -> None:
+        try:
+            game = read_window(self.d.sessions_dir, run.started_at, run.ended_at)
+            run_id = self.d.new_id()
+            payload = build_upload(run, game, run_id, self.d.tz)
+            if payload is None:
+                log.info("discarding a run with no distance or time (%.1f s)", run.duration_s)
+                return
+            async with self._lock:
+                self.d.outbox.add(run_id, payload)
+                await self._upload(run_id, payload, at_run_end=True)
+        except Exception as e:
+            self._log_error("finishing a run", e)
+        finally:
+            self.open_runs -= 1
+
+    async def _upload(self, run_id: str, payload: dict, *, at_run_end: bool) -> str:
+        """Try one outbox item. Returns "ok", "retry", "rejected" or "nokey"."""
+        cfg = self.d.load_config()
+        say = self.d.status.say
+        if not cfg.upload_key:
+            if at_run_end:
+                say(SAVED_PENDING if self._no_key_said else NO_KEY)
+                self._no_key_said = True
+            return "nokey"
+        result = await self.d.run_blocking(self.d.send, cfg.url, cfg.upload_key, run_id, payload)
+        if result == "ok":
+            self.d.outbox.sent(run_id)
+            if at_run_end:
+                say(run_saved(payload["distanceMi"]))
+        elif result == "rejected":
+            self.d.outbox.rejected(run_id, REJECT_REASON)
+            say(REJECTED)
+        elif at_run_end:
+            say(SAVED_PENDING)
+        return result
+
+    async def _retry_step(self) -> None:
+        now = self.d.now()
+        if now < self._next_retry and not self._retry_now:
+            return
+        self._retry_now = False
+        self._next_retry = now + RETRY_EVERY_S
+        async with self._lock:
+            for run_id, payload in self.d.outbox.pending():
+                result = await self._upload(run_id, payload, at_run_end=False)
+                if result in ("retry", "nokey"):
+                    self._retry_failed = True
+                    break
+
+    # ----- exit -----
+
+    async def _exit_step(self) -> bool:
+        now = self.d.now()
+        if now >= self._next_game_check:
+            self._next_game_check = now + GAME_CHECK_S
+            try:
+                running = bool(await self.d.run_blocking(self.d.game_running))
+            except Exception as e:
+                self._log_error("game check", e)
+                running = True
+            if running:
+                self._retry_failed = False
+            elif self._game_running:
+                self._retry_now = True          # game just closed: try the outbox right away
+            self._game_running = running
+        ready = (not self._game_running and self.open_runs == 0 and not self._ended
+                 and (self._retry_failed or not self.d.outbox.pending()))
+        if not ready:
+            self._exit_since = None
+            return False
+        if self._exit_since is None:
+            self._exit_since = now
+        return now - self._exit_since >= EXIT_AFTER_S
+
+
+async def run_app(deps: Deps) -> int:
+    return await App(deps).run()
+
+
+def real_deps(tracker_dir: Path, pause_end_s: float) -> Deps:
+    return Deps(
+        tracker_dir=tracker_dir,
+        now=time.time,
+        sleep=asyncio.sleep,
+        link=TreadmillLink,
+        follower=SessionFollower(tracker_dir / "sessions"),
+        outbox=Outbox(tracker_dir),
+        send=send,
+        status=StatusWriter(tracker_dir),
+        game_running=paths.game_running,
+        load_config=lambda: load_config(tracker_dir),
+        pause_end_s=pause_end_s,
+    )
+
+
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(prog="SkyrimRunnerHelper")
+    p.add_argument("--test-pause-end", type=float, default=300, metavar="SECONDS",
+                   help="override the 300 s run-end rule (live tests only)")
+    p.add_argument("--dir", default=None, metavar="PATH", help="override the tracker folder")
+    return p.parse_args(argv)
+
+
+def main(argv=None, *, acquire_mutex: Callable[[], Any] = paths.acquire_single_instance) -> int:
+    args = parse_args(argv)
+    mutex = acquire_mutex()                     # held until this function returns
+    if mutex is None:
+        return 0                                # another helper is already running
+    tracker_dir = Path(args.dir) if args.dir else paths.default_tracker_dir()
+    handler = paths.setup_logging(tracker_dir)
+    try:
+        log.info("helper starting")
+        paths.cleanup_sessions(tracker_dir / "sessions", time.time())
+        return asyncio.run(run_app(real_deps(tracker_dir, args.test_pause_end)))
+    except Exception:
+        log.exception("helper crashed")
+        return 1
+    finally:
+        del mutex
+        paths.close_logging(handler)

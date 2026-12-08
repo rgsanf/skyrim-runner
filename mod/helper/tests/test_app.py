@@ -1,0 +1,443 @@
+"""App loop tests: a virtual clock, a scripted treadmill, and fakes for everything else.
+
+No Bluetooth, network, real mutex or real Documents folder is touched.
+"""
+import asyncio
+import heapq
+import json
+import logging
+import re
+from pathlib import Path
+
+import pytest
+
+from srhelper import app as app_mod
+from srhelper.app import Deps, run_app
+from srhelper.config import Config
+from srhelper.ftms import TreadmillReading, parse_treadmill_data
+from srhelper.gamelog import GameSession
+from srhelper.outbox import Outbox
+from srhelper.status import (
+    CONNECTED, DISCONNECTED, NO_KEY, NOT_CONNECTED, REJECTED, RUN_STARTED,
+    SAVED_PENDING, run_saved,
+)
+
+FIXTURE = Path(__file__).parent / "fixtures" / "ftms-session1.jsonl"
+T0 = 1_000_000.0
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+class VClock:
+    """Virtual time: sleepers wake in time order once every task is idle."""
+
+    def __init__(self, t0=T0):
+        self.t = t0
+        self._heap = []
+        self._n = 0
+
+    def now(self):
+        return self.t
+
+    async def sleep(self, s):
+        fut = asyncio.get_running_loop().create_future()
+        self._n += 1
+        heapq.heappush(self._heap, (self.t + max(s, 0), self._n, fut))
+        await fut
+
+    async def sleep_until(self, when):
+        await self.sleep(max(0, when - self.t))
+
+    async def drive(self, task, until):
+        """Advance time until the task finishes or `until`; True if it finished."""
+        while True:
+            for _ in range(30):
+                await asyncio.sleep(0)
+            if task.done():
+                return True
+            if not self._heap or self._heap[0][0] > until:
+                return False
+            when, _, fut = heapq.heappop(self._heap)
+            self.t = max(self.t, when)
+            if not fut.done():
+                fut.set_result(None)
+
+
+def reading(kmh):
+    return lambda t: TreadmillReading(t, kmh, 0.0, None, None, None, None)
+
+
+def burst(start, secs, kmh=8.0, step=0.66):
+    return [(start + i * step, "reading", reading(kmh)) for i in range(int(secs / step))]
+
+
+def fixture_events():
+    rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines() if line.strip()]
+    t0 = rows[0]["t"]
+    out = []
+    for r in rows:
+        if "event" in r:
+            out.append((r["t"] - t0, r["event"], None))
+        else:
+            data = bytes.fromhex(r["hex"])
+            out.append((r["t"] - t0, "reading", lambda t, d=data: parse_treadmill_data(t, d)))
+    return out
+
+
+class FakeLink:
+    def __init__(self, clock, events, find_error=None):
+        self.clock, self.events, self.i = clock, events, 0
+        self.base = clock.now()
+        self.finds = 0
+        self.find_error = find_error
+
+    async def find(self, prefix, timeout):
+        self.finds += 1
+        if self.find_error:
+            raise self.find_error
+        while self.i < len(self.events) and self.events[self.i][1] != "connected":
+            self.i += 1
+        if self.i >= len(self.events):
+            await self.clock.sleep(timeout)
+            return None
+        await self.clock.sleep_until(self.base + self.events[self.i][0])
+        return "device"
+
+    async def run(self, device, on_reading, on_disconnect, on_connected=None):
+        self.i += 1
+        if on_connected:
+            on_connected()
+        while self.i < len(self.events):
+            off, kind, payload = self.events[self.i]
+            await self.clock.sleep_until(self.base + off)
+            self.i += 1
+            if kind == "reading":
+                on_reading(payload(self.clock.now()))
+            elif kind == "disconnected":
+                on_disconnect()
+                return
+        await asyncio.Event().wait()  # link stays up, silent
+
+
+class FakeStatus:
+    def __init__(self, clock):
+        self.clock, self.log = clock, []
+
+    def say(self, text):
+        self.log.append((self.clock.now() - T0, text))
+
+    @property
+    def texts(self):
+        return [t for _, t in self.log]
+
+
+class FakeFollower:
+    def __init__(self, clock, on_foot=None, poll_error=None):
+        self.clock, self.on_foot, self.poll_error = clock, on_foot, poll_error
+
+    def poll(self):
+        if self.poll_error:
+            raise self.poll_error
+        return GameSession()
+
+    def in_combat(self, t):
+        return False
+
+    def on_foot_moving_s(self, since):
+        return self.on_foot(since) if self.on_foot else 0.0
+
+
+class Scenario:
+    def __init__(self, tmp_path, events=(), *, key="secret-key", send_result="ok",
+                 game=True, pause_end_s=300, on_foot=None, poll_error=None, find_error=None):
+        self.clock = VClock()
+        self.dir = tmp_path
+        self.link = FakeLink(self.clock, list(events), find_error)
+        self.status = FakeStatus(self.clock)
+        self.outbox = Outbox(tmp_path)
+        self.key = key
+        self.send_result = send_result
+        self.send_calls = []
+        self.game = game  # bool, or a function of seconds since start
+        self.game_checks = 0
+
+        async def inline(fn, *a):
+            return fn(*a)
+
+        def send(url, k, id, payload):
+            self.send_calls.append((self.clock.now() - T0, url, k, id, payload))
+            return self.send_result
+
+        def game_running():
+            self.game_checks += 1
+            g = self.game
+            return g(self.clock.now() - T0) if callable(g) else g
+
+        self.deps = Deps(
+            tracker_dir=tmp_path, now=self.clock.now, sleep=self.clock.sleep,
+            link=self.link, follower=FakeFollower(self.clock, on_foot, poll_error),
+            outbox=self.outbox, send=send, status=self.status,
+            game_running=game_running,
+            load_config=lambda: Config("https://site.test", self.key, "HZ_"),
+            pause_end_s=pause_end_s, run_blocking=inline,
+        )
+
+    def run(self, until):
+        """Returns the exit time (s since start) or None if still running at `until`."""
+        async def go():
+            task = asyncio.create_task(run_app(self.deps))
+            finished = await self.clock.drive(task, T0 + until)
+            if not finished:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                return None
+            assert task.result() == 0
+            return self.clock.now() - T0
+        return asyncio.run(go())
+
+
+def sessions_dir(tmp_path):
+    return tmp_path / "sessions"
+
+
+# ---------------------------------------------------------------- the brief's five
+
+def test_full_run_is_uploaded_once(tmp_path):
+    s = Scenario(tmp_path, fixture_events(), game=lambda t: t < 1100)
+    exit_t = s.run(until=1400)
+    assert len(s.send_calls) == 1
+    _, url, key, run_id, payload = s.send_calls[0]
+    assert url == "https://site.test" and key == "secret-key"
+    assert UUID_RE.match(run_id)
+    assert payload["distanceMi"] >= 0.4 and payload["v"] == 1
+    assert s.outbox.pending() == []
+    texts = s.status.texts
+    assert texts.count(RUN_STARTED) == 1
+    assert texts.count(CONNECTED) == 2          # console powered on twice in the recording
+    assert texts[-1] == run_saved(payload["distanceMi"])
+    assert texts.count(DISCONNECTED) == 0       # both drops happened while the belt was stopped
+    assert exit_t is not None and exit_t >= 1100 + 60
+
+
+def test_not_connected_warning_after_two_minutes_on_foot(tmp_path):
+    # no treadmill ever; Ryan walks continuously from launch
+    s = Scenario(tmp_path, [], on_foot=lambda since: s.clock.now() - since)
+    s.run(until=800)
+    warns = [t for t, text in s.status.log if text == NOT_CONNECTED]
+    assert warns, "no warning"
+    assert 120 <= warns[0] <= 125
+    assert len(warns) == 2                       # once per 10 minutes at most: 120 s, then >= 720 s
+    assert warns[1] - warns[0] >= 600
+
+
+def s_now(s):
+    return s.clock.now() - T0
+
+
+def test_no_warning_before_two_minutes(tmp_path):
+    s = Scenario(tmp_path, [], on_foot=lambda since: 119.0)
+    s.run(until=300)
+    assert NOT_CONNECTED not in s.status.texts
+
+
+def test_exits_after_the_game_closes_and_the_outbox_is_empty(tmp_path):
+    s = Scenario(tmp_path, [], game=False)
+    exit_t = s.run(until=300)
+    assert exit_t is not None
+    assert 60 <= exit_t <= 65
+
+
+def test_does_not_exit_while_a_run_is_open(tmp_path):
+    events = [(0, "connected", None)] + burst(0.5, 30)
+    s = Scenario(tmp_path, events, game=False)
+    assert s.run(until=250) is None              # belt silent but the run is still open
+    assert s.send_calls == []
+
+    s2 = Scenario(tmp_path / "again", events, game=False)
+    exit_t = s2.run(until=700)
+    assert len(s2.send_calls) == 1
+    assert exit_t is not None and exit_t >= 330 + 60  # 30 s run + 300 s rule, then the 60 s countdown
+
+
+def test_second_instance_exits_immediately(tmp_path, monkeypatch):
+    called = []
+
+    async def boom(deps):
+        called.append(deps)
+        return 0
+
+    monkeypatch.setattr(app_mod, "run_app", boom)
+    code = app_mod.main(["--dir", str(tmp_path / "t")], acquire_mutex=lambda: None)
+    assert code == 0
+    assert called == []
+    assert not (tmp_path / "t").exists()         # touched nothing
+
+
+def test_main_builds_deps_from_flags(tmp_path, monkeypatch):
+    got = []
+
+    async def fake_run_app(deps):
+        got.append(deps)
+        return 0
+
+    monkeypatch.setattr(app_mod, "run_app", fake_run_app)
+    handle = object()
+    code = app_mod.main(["--dir", str(tmp_path / "t"), "--test-pause-end", "5"],
+                        acquire_mutex=lambda: handle)
+    assert code == 0
+    deps = got[0]
+    assert deps.pause_end_s == 5
+    assert Path(deps.tracker_dir) == tmp_path / "t"
+    assert (tmp_path / "t" / "helper.log").exists()
+    assert not [h for h in logging.getLogger("srhelper").handlers
+                if getattr(h, "baseFilename", "").startswith(str(tmp_path))]  # released the log file
+
+
+# ---------------------------------------------------------------- rulings 13
+
+def drop_events(drop_at, *, extra=()):
+    return [(0, "connected", None)] + burst(0.5, 20) + [(drop_at, "disconnected", None)] + list(extra)
+
+
+def test_drop_while_moving_and_not_back_in_10s_says_disconnected(tmp_path):
+    s = Scenario(tmp_path, drop_events(20.5))
+    s.run(until=60)
+    hits = [t for t, text in s.status.log if text == DISCONNECTED]
+    assert len(hits) == 1
+    assert 30.5 <= hits[0] <= 33
+
+
+def test_drop_while_paused_is_silent(tmp_path):
+    s = Scenario(tmp_path, drop_events(30))      # last reading ~20 s, belt stopped 10 s before the drop
+    s.run(until=100)
+    assert DISCONNECTED not in s.status.texts
+
+
+def test_drop_while_moving_but_back_within_10s_is_silent(tmp_path):
+    back = [(25, "connected", None)] + burst(25.5, 15)
+    s = Scenario(tmp_path, drop_events(20.5, extra=back))
+    s.run(until=60)
+    assert DISCONNECTED not in s.status.texts
+    assert s.status.texts.count(CONNECTED) == 2
+
+
+def two_runs():
+    return ([(0, "connected", None)] + burst(0.5, 30)
+            + burst(200, 30))                    # pause_end_s=60 below: the first run is over by then
+
+
+def test_no_key_says_so_once_then_keeps_runs(tmp_path):
+    s = Scenario(tmp_path, two_runs(), key="", pause_end_s=60)
+    s.run(until=400)
+    texts = s.status.texts
+    assert texts.count(NO_KEY) == 1
+    assert texts.count(SAVED_PENDING) == 1
+    assert texts.index(NO_KEY) < texts.index(SAVED_PENDING)
+    assert s.send_calls == []
+    assert len(s.outbox.pending()) == 2
+
+
+def test_key_set_while_running_is_picked_up_by_the_five_minute_retry(tmp_path):
+    s = Scenario(tmp_path, [], key="")
+    Outbox(tmp_path).add("a" * 8 + "-0000-4000-8000-" + "0" * 12, {"v": 1, "distanceMi": 1.0})
+    original = s.deps.load_config
+    calls = {"n": 0}
+
+    def cfg():
+        calls["n"] += 1
+        if s_now(s) > 100:
+            s.key = "late-key"
+        return original()
+
+    s.deps.load_config = cfg
+    s.run(until=500)
+    assert len(s.send_calls) == 1
+    assert 300 <= s.send_calls[0][0] <= 305       # startup retry skipped silently, then +5 min
+    assert s.outbox.pending() == []
+    assert s.status.texts == []
+
+
+def test_zero_mile_run_is_discarded(tmp_path):
+    events = [(0, "connected", None), (1, "reading", reading(8.0))]
+    s = Scenario(tmp_path, events, pause_end_s=30)
+    s.run(until=200)
+    assert s.send_calls == []
+    assert s.outbox.pending() == []
+    assert s.status.texts == [CONNECTED, RUN_STARTED]
+
+
+def test_rejected_run_is_moved_aside_and_announced(tmp_path):
+    events = [(0, "connected", None)] + burst(0.5, 30)
+    s = Scenario(tmp_path, events, send_result="rejected", pause_end_s=60)
+    s.run(until=200)
+    assert s.status.texts[-1] == REJECTED
+    assert s.outbox.pending() == []
+    assert len(list((tmp_path / "outbox" / "rejected").glob("*.json"))) == 1
+
+
+def test_failed_upload_says_saved_pending_and_retries_every_five_minutes(tmp_path):
+    events = [(0, "connected", None)] + burst(0.5, 30)
+    s = Scenario(tmp_path, events, send_result="retry", pause_end_s=60)
+    s.run(until=1000)
+    assert s.status.texts[-1] == SAVED_PENDING
+    assert s.status.texts.count(SAVED_PENDING) == 1   # the retries are silent
+    assert len(s.outbox.pending()) == 1
+    times = [round(c[0]) for c in s.send_calls]
+    assert times[0] < 100 and len(times) >= 3
+    assert all(298 <= b - a <= 306 for a, b in zip(times[1:], times[2:]))
+
+
+def test_exit_countdown_resets_when_the_game_comes_back(tmp_path):
+    # closed 0-40 s, running 40-100 s, closed again from 100 s
+    s = Scenario(tmp_path, [], game=lambda t: 40 <= t < 100)
+    exit_t = s.run(until=400)
+    assert exit_t is not None
+    assert exit_t >= 100 + 60                     # counted from the second close, not the first
+
+
+def test_exits_with_pending_runs_once_a_retry_has_failed(tmp_path):
+    Outbox(tmp_path).add("b" * 8 + "-0000-4000-8000-" + "0" * 12, {"v": 1, "distanceMi": 1.0})
+    s = Scenario(tmp_path, [], game=False, send_result="retry")
+    exit_t = s.run(until=300)
+    assert exit_t is not None and 60 <= exit_t <= 65
+    assert len(s.outbox.pending()) == 1           # kept for the next launch
+
+
+def test_never_exits_while_the_game_is_running(tmp_path):
+    Outbox(tmp_path).add("c" * 8 + "-0000-4000-8000-" + "0" * 12, {"v": 1, "distanceMi": 1.0})
+    s = Scenario(tmp_path, [], game=True, send_result="retry")
+    assert s.run(until=300) is None               # game is running: never exit
+
+
+# ---------------------------------------------------------------- robustness
+
+def test_loops_survive_exceptions_and_repeats_are_logged_once(tmp_path, caplog):
+    events = [(0, "connected", None)] + burst(0.5, 30)
+    s = Scenario(tmp_path, events, pause_end_s=60, poll_error=RuntimeError("disk gone"))
+    with caplog.at_level(logging.WARNING, logger="srhelper"):
+        s.run(until=300)
+    assert len(s.send_calls) == 1                 # the run still finished and uploaded
+    errs = [r for r in caplog.records if "disk gone" in r.getMessage()]
+    assert len(errs) == 1                         # 300 identical failures, one log line
+    assert errs[0].exc_info is not None
+
+
+def test_bluetooth_errors_are_retried_and_logged_once(tmp_path, caplog):
+    s = Scenario(tmp_path, [], find_error=OSError("adapter is off"))
+    with caplog.at_level(logging.WARNING, logger="srhelper"):
+        s.run(until=300)
+    assert s.link.finds >= 25                     # every 10 s
+    errs = [r for r in caplog.records if "adapter is off" in r.getMessage()]
+    assert len(errs) == 1
+    s2 = Scenario(tmp_path / "b", [], find_error=OSError("adapter is off"))
+    with caplog.at_level(logging.WARNING, logger="srhelper"):
+        s2.run(until=1300)
+    assert len([r for r in caplog.records if "adapter is off" in r.getMessage()]) >= 2
+
+
+def test_the_upload_key_is_never_logged(tmp_path, caplog):
+    events = [(0, "connected", None)] + burst(0.5, 30)
+    s = Scenario(tmp_path, events, pause_end_s=60, send_result="rejected", key="TOP-SECRET-KEY")
+    with caplog.at_level(logging.DEBUG, logger="srhelper"):
+        s.run(until=200)
+    assert "TOP-SECRET-KEY" not in caplog.text
+    assert "TOP-SECRET-KEY" not in (tmp_path / "outbox" / "rejected").glob("*.reason.txt").__next__().read_text()
