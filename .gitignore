@@ -48,3 +48,8 @@ next-env.d.ts
 /data/
 __pycache__/
 *.pyc
+
+# python helper
+mod/helper/.venv/
+mod/helper/build/
+mod/helper/dist/
