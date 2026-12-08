@@ -28,7 +28,7 @@ target_include_directories(SkyrimRunnerFormat PUBLIC src)
 target_link_libraries(SkyrimRunnerFormat PUBLIC ole32)
 
 # The plugin itself.
-add_library(SkyrimRunner SHARED src/main.cpp src/Sampler.cpp src/Events.cpp src/Volume.cpp src/Helper.cpp src/Status.cpp)
+add_library(SkyrimRunner SHARED src/main.cpp src/Sampler.cpp src/Events.cpp src/Volume.cpp src/GodMode.cpp src/Helper.cpp src/Status.cpp)
 target_compile_features(SkyrimRunner PRIVATE cxx_std_23)
 target_link_libraries(SkyrimRunner PRIVATE SkyrimRunnerFormat CommonLibSSE::CommonLibSSE)
 target_precompile_headers(SkyrimRunner PRIVATE src/PCH.h)

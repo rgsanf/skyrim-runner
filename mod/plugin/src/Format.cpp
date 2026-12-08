@@ -469,9 +469,21 @@ std::string VolumeBoostLogLine(float gain, std::string_view route)
 	return out;
 }
 
+bool GodModeWanted(std::string_view configIni)
+{
+	const auto value = IniValue(configIni, "game", "god_mode");
+	if (!value)
+		return true;
+	for (const std::string_view off : { "off", "false", "0", "no" }) {
+		if (EqualsNoCase(*value, off))
+			return false;
+	}
+	return true;
+}
+
 GameSettings ParseGameSettings(std::string_view configIni)
 {
-	return GameSettings{ .volumeBoost = VolumeBoost(configIni) };
+	return GameSettings{ .volumeBoost = VolumeBoost(configIni), .godMode = GodModeWanted(configIni) };
 }
 
 }  // namespace fmt_

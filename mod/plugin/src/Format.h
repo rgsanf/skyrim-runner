@@ -85,12 +85,17 @@ float VolumeBoost(std::string_view configIni);
 // shortest form (4x, 4.5x), or "volume boost off (1x)" when the gain is 1 or less.
 std::string VolumeBoostLogLine(float gain, std::string_view route);
 
+// god_mode under [game]: false only for off, false, 0 or no (ASCII case ignored).
+// A missing section or key, an empty value or any other value means true.
+bool GodModeWanted(std::string_view configIni);
+
 // Every [game] setting the plugin applies on a load event, parsed from one read
 // of config.ini (a worker thread reads and parses; the game thread applies). A new
 // [game] setting gets a field here, so it rides the same read.
 struct GameSettings
 {
 	float volumeBoost{ kDefaultVolumeBoost };
+	bool godMode{ true };
 };
 GameSettings ParseGameSettings(std::string_view configIni);
 

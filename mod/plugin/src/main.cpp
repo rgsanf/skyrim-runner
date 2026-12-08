@@ -2,6 +2,7 @@
 
 #include "Events.h"
 #include "Format.h"
+#include "GodMode.h"
 #include "Helper.h"
 #include "LoadSequence.h"
 #include "LogFile.h"
@@ -245,7 +246,10 @@ namespace
     // starts a short-lived worker thread. The worker reads config.ini once, parses
     // every [game] setting from that one read (fmt_::GameSettings) and hands them back
     // with SKSE's task interface. The task applies them on the game thread, where the
-    // XAudio2 calls stay serialised with the game. No file is read on the game thread.
+    // XAudio2 calls and the god-mode flag stay serialised with the game. No file is
+    // read on the game thread. The volume boost applies on every load event; god mode
+    // only on those that loaded a game (kPostLoadGame that succeeded, kNewGame), not
+    // at kDataLoaded, which fires at the main menu.
     // Workers can finish out of order (back-to-back kDataLoaded and kPostLoadGame):
     // g_loads drops a result older than one already applied, so the last load event
     // wins.
@@ -301,8 +305,8 @@ namespace
     }
 
     // Game thread (an SKSE task): applies one load event's settings unless a later
-    // load event's are already applied.
-    void ApplySettings(std::uint64_t load, const fmt_::GameSettings& settings) noexcept
+    // load event's are already applied. gameLoaded: the event loaded a game.
+    void ApplySettings(std::uint64_t load, bool gameLoaded, const fmt_::GameSettings& settings) noexcept
     {
         try {
             if (!g_loads.Accept(load)) {
@@ -310,12 +314,15 @@ namespace
                 return;
             }
             sr::ApplyVolumeBoost(settings.volumeBoost);
+            if (gameLoaded) {
+                sr::EnsureGodMode(settings.godMode);
+            }
         } catch (...) {
         }
     }
 
     // Worker thread, one per load event: the only config.ini read for that event.
-    void ReadSettingsWorker(std::uint64_t load) noexcept
+    void ReadSettingsWorker(std::uint64_t load, bool gameLoaded) noexcept
     {
         try {
             const auto ini = ReadConfigIni();
@@ -328,7 +335,7 @@ namespace
                 LogConfigError("no SKSE task interface; this load event's settings were not applied");
                 return;
             }
-            tasks->AddTask([load, settings]() { ApplySettings(load, settings); });
+            tasks->AddTask([load, gameLoaded, settings]() { ApplySettings(load, gameLoaded, settings); });
         } catch (const std::exception& e) {
             LogConfigError("worker failed; this load event's settings were not applied", e.what());
         } catch (...) {
@@ -337,11 +344,11 @@ namespace
     }
 
     // Game thread, on kDataLoaded, kPostLoadGame and kNewGame. Reads no file.
-    void OnLoadEvent()
+    void OnLoadEvent(bool gameLoaded)
     {
         const auto load = g_loads.Next();
         try {
-            std::thread(ReadSettingsWorker, load).detach();  // short-lived; nothing waits for it
+            std::thread(ReadSettingsWorker, load, gameLoaded).detach();  // short-lived; nothing waits for it
         } catch (const std::exception& e) {
             LogConfigError("the worker thread did not start; this load event's settings were not applied", e.what());
         }
@@ -358,21 +365,23 @@ namespace
                 spdlog::info("data loaded");
                 StartTracking();
                 StartHelper();
-                OnLoadEvent();
+                OnLoadEvent(false);  // the main menu: no game loaded yet
                 break;
             case SKSE::MessagingInterface::kPreLoadGame:
                 sr::Sampler::SetGameLoaded(false);
                 break;
-            case SKSE::MessagingInterface::kPostLoadGame:
+            case SKSE::MessagingInterface::kPostLoadGame: {
                 // data is the load's success flag, cast to a pointer.
-                sr::Sampler::SetGameLoaded(message->data != nullptr);
+                const bool loaded = message->data != nullptr;
+                sr::Sampler::SetGameLoaded(loaded);
                 RegisterAtExit();
-                OnLoadEvent();
+                OnLoadEvent(loaded);
                 break;
+            }
             case SKSE::MessagingInterface::kNewGame:
                 sr::Sampler::SetGameLoaded(true);
                 RegisterAtExit();
-                OnLoadEvent();
+                OnLoadEvent(true);
                 break;
             default:
                 break;

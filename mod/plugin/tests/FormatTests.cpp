@@ -384,6 +384,46 @@ TEST_CASE("VolumeBoostLogLine")
 	CHECK(VolumeBoostLogLine(1.0f, "r") == "volume boost off (1x)");
 }
 
+// ---- GodModeWanted ----------------------------------------------------------------
+
+// The brief writes its third case as GOD_MODE=No; like every other key, it counts
+// only under [game] (a key before any section header is in no section).
+TEST_CASE("GodModeWanted: the brief's cases")
+{
+	CHECK(GodModeWanted(""));
+	CHECK_FALSE(GodModeWanted("[game]\ngod_mode = off"));
+	CHECK_FALSE(GodModeWanted("[game]\nGOD_MODE=No"));
+	CHECK(GodModeWanted("[game]\ngod_mode = on"));
+	CHECK(GodModeWanted("[site]\ngod_mode = off"));
+	CHECK(GodModeWanted("garbage"));
+}
+
+TEST_CASE("GodModeWanted: only off, false, 0 and no turn it off, in any case")
+{
+	CHECK_FALSE(GodModeWanted("[game]\ngod_mode = false"));
+	CHECK_FALSE(GodModeWanted("[game]\ngod_mode = 0"));
+	CHECK_FALSE(GodModeWanted("[game]\ngod_mode = no"));
+	CHECK_FALSE(GodModeWanted("[game]\ngod_mode = FALSE"));
+	CHECK_FALSE(GodModeWanted("[GAME]\r\nGod_Mode = Off \t\r\n"));
+	CHECK_FALSE(GodModeWanted("\xEF\xBB\xBF[game]\r\ngod_mode: off\r\n"));
+	CHECK(GodModeWanted("[game]\ngod_mode = yes"));
+	CHECK(GodModeWanted("[game]\ngod_mode = true"));
+	CHECK(GodModeWanted("[game]\ngod_mode = 1"));
+	CHECK(GodModeWanted("[game]\ngod_mode ="));
+	CHECK(GodModeWanted("[game]\ngod_mode = garbage"));
+	CHECK(GodModeWanted("[game]\ngod_mode = offf"));
+	CHECK(GodModeWanted("[game]\ngod_mode = off ; inline comments stay part of the value"));
+}
+
+TEST_CASE("GodModeWanted: a missing key, a commented-out key or one outside [game] means on")
+{
+	CHECK(GodModeWanted("[game]\nvolume_boost = 4\n"));
+	CHECK(GodModeWanted("[game]\n; god_mode = off\n# god_mode = off\n"));
+	CHECK(GodModeWanted("god_mode = off\n[game]\nvolume_boost = 4\n"));
+	CHECK(GodModeWanted("[game]\nvolume_boost = 4\n[site]\ngod_mode = off\n"));
+	CHECK_FALSE(GodModeWanted("[game]\ngod_mode = off\n[game]\ngod_mode = on\n"));  // the first one wins
+}
+
 // ---- Load events: one off-thread read of config.ini, applied in order ------------
 
 TEST_CASE("GameSettings: one config.ini read gives every [game] setting")
@@ -397,6 +437,17 @@ TEST_CASE("GameSettings: one config.ini read gives every [game] setting")
 		"[game]\r\ngod_mode = on\r\nvolume_boost = 2.5\r\n";
 	CHECK(ParseGameSettings(ini).volumeBoost == VolumeBoost(ini));
 	CHECK(ParseGameSettings(ini).volumeBoost == 2.5f);
+	CHECK(ParseGameSettings(ini).godMode);
+}
+
+TEST_CASE("GameSettings: god_mode rides the same read")
+{
+	CHECK(ParseGameSettings("").godMode);
+	CHECK(ParseGameSettings("[site]\ngod_mode = off\n").godMode);
+	const std::string_view off = "[game]\r\ngod_mode = off\r\nvolume_boost = 6\r\n";
+	CHECK_FALSE(ParseGameSettings(off).godMode);
+	CHECK(ParseGameSettings(off).godMode == GodModeWanted(off));
+	CHECK(ParseGameSettings(off).volumeBoost == 6.0f);
 }
 
 TEST_CASE("LoadSequence: results that come back in order all apply")
