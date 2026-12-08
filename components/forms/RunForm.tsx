@@ -286,7 +286,7 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
         <div className="grid grid-cols-3 gap-2">
           <Readout label="Speed" value={haveBoth ? `${speedMph(distanceMi, durationSec).toFixed(1)} mph` : "—"} />
           <Readout label="Pace" value={haveBoth ? formatPace(paceSecPerMi(distanceMi, durationSec)) : "—"} />
-          <Readout label="Skyrim mi" value={route ? skyrimMiles(route.lengthPx).toFixed(1) : "—"} />
+          <Readout label="story mi" value={route ? skyrimMiles(route.lengthPx).toFixed(1) : "—"} />
         </div>
       )}
 

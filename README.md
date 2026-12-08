@@ -1,7 +1,7 @@
 # Skyrim Runner
 
-A run log for treadmill runs taken through Skyrim VR. Each run goes from town to town
-(two stops or more), and its route is drawn along the printed roads of the in-game
+A run log for treadmill runs taken through Skyrim VR. A run is either logged by hand as a trip from town to town
+(two stops or more) or tracked in the game, where it is the path you actually ran. Its route is drawn along the printed roads of the in-game
 "Province of Skyrim" paper map, with the towns' own map icons as markers. Alongside the map: totals, miles
 per week, holds visited, and "story miles" (how far the route would be on the
 province's roads).
@@ -70,11 +70,14 @@ color.
   rather than adding a second one. `fixtures/tracked-run.sample.json` is a sample body.
 - `GET /api/runs/:id/detail` returns the heavy data for one run (path points, fights, height
   series). `GET /api/runs` stays small and leaves it out.
+- `POST /api/tracked-runs/rederive` (owner only) redraws every tracked run from its stored
+  detail, so a better map calibration applies to old runs. It answers
+  `{ "updated": n, "skipped": [ids with no detail] }`.
 - The body format and its limits are in `docs/superpowers/plans/2026-12-07-tracker-formats.md`
   (section 4).
 
 ```bash
-curl -X PUT http://localhost:3000/api/tracked-runs/<uuid>   -H "Authorization: Bearer $UPLOAD_TOKEN" -H "Content-Type: application/json"   --data-binary @fixtures/tracked-run.sample.json
+curl -X PUT http://localhost:3000/api/tracked-runs/<uuid> \n  -H "Authorization: Bearer $UPLOAD_TOKEN" \n  -H "Content-Type: application/json" \n  --data-binary @fixtures/tracked-run.sample.json
 ```
 
 **Story miles vs in-game miles.** In-game miles are the real distance you moved in the game's
@@ -93,10 +96,10 @@ map markers" under "Re-tracing roads or icons" below to regenerate them.
 | Town icons cut out of the map, layered above the routes | `public/icons/*.png` |
 | Road network: places, junctions, and traced road polylines | `lib/road-network.json` |
 | Shortest road route through the stops (Dijkstra) | `lib/routing.ts` |
-| Skyrim miles: one miles-per-pixel factor fitted to 36 known capital-to-capital road distances | `lib/skyrim-miles.ts` |
+| Story miles: one miles-per-pixel factor fitted to 36 known capital-to-capital road distances | `lib/skyrim-miles.ts` |
 | Totals, holds visited, miles per week | `lib/stats.ts` |
 | Run validation (shared by the form and the API) | `lib/run-validation.ts` |
-| API: `GET/POST /api/runs`, `PUT/DELETE /api/runs/:id`, `GET /api/runs/:id/detail`, `PUT /api/tracked-runs/:id`, `POST /api/login`, `POST /api/logout`, `GET /api/session` | `app/api/` |
+| API: `GET/POST /api/runs`, `PUT/DELETE /api/runs/:id`, `GET /api/runs/:id/detail`, `PUT /api/tracked-runs/:id`, `POST /api/tracked-runs/rederive`, `POST /api/login`, `POST /api/logout`, `GET /api/session` | `app/api/` |
 | Storage: Upstash Redis hash `runs`, or a JSON file locally | `lib/server/run-store*.ts` |
 
 Stops are the 9 hold capitals and 6 towns that have a printed icon and a printed road. Ivarstead
