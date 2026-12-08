@@ -206,3 +206,14 @@ def test_read_window_does_not_parse_files_outside_the_window(tmp_path, monkeypat
     g = read_window(tmp_path, start, end)
     assert parsed == ["20261207T093000Z.jsonl", "20261207T104000Z.jsonl"]
     assert [x.t for x in g.samples] == [at(10, 30), at(10, 41)]
+
+
+def test_the_end_line_time_is_kept(tmp_path):
+    (tmp_path / "20261207T000000Z.jsonl").write_text(s(1000) + line("end", 6500), encoding="utf-8")
+    assert read_session(tmp_path / "20261207T000000Z.jsonl").end_t == 6.5
+    f = SessionFollower(tmp_path)
+    g = f.poll()
+    assert g.ended is True and g.end_t == 6.5
+    (tmp_path / "20261207T010000Z.jsonl").write_text(s(9000), encoding="utf-8")   # relaunched
+    g = f.poll()
+    assert g.ended is False and g.end_t is None

@@ -44,6 +44,7 @@ class GameSession:
     hits: list[float] = field(default_factory=list)
     loads: list[float] = field(default_factory=list)
     ended: bool = False
+    end_t: float | None = None          # time of the `end` line (clean game exit)
 
 
 def _num(v) -> bool:
@@ -76,6 +77,7 @@ def _apply_line(g: GameSession, raw: bytes) -> None:
         g.loads.append(t)
     elif k == "end":
         g.ended = True
+        g.end_t = t
 
 
 def read_session(path) -> GameSession:

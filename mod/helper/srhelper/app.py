@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
-from . import paths
-from .belt import BeltTracker, Paused, Resumed, RunEnded, RunStarted
+from . import checkpoint, paths
+from .belt import BeltTracker, Paused, RunEnded, RunStarted
 from .config import Config, load_config
 from .ftms import TreadmillLink
 from .gamelog import GameSession, SessionFollower, read_window
@@ -40,6 +40,7 @@ NOT_CONNECTED_AFTER_S = 120
 NOT_CONNECTED_EVERY_S = 600
 DISCONNECT_GRACE_S = 10
 FRESH_READING_S = 3
+CONSOLE_OFF_END_S = 60          # link down this long after the belt stopped: the run is over
 SAME_ERROR_EVERY_S = 600
 REJECT_REASON = "site rejected the run (HTTP 400 or 413), see helper.log"
 KEY_REFUSED = ("upload key refused (HTTP 401); runs stay in the outbox until the key in "
@@ -82,14 +83,17 @@ class App:
         self.tracker = BeltTracker(deps.pause_end_s)
         self.launch = deps.now()
         self.connected = False
-        self.open_runs = 0
-        self._ended: list = []                  # finished runs waiting for upload
+        self.open_runs = 0                      # started and not yet through _finish_run
+        self._open_id: Optional[str] = None     # upload id of the open run, picked at its start
+        self._ended: list = []                  # (id, FinishedRun) waiting for upload
+        self._ckpt = checkpoint.Keeper(deps.tracker_dir, self._log_error)
         self._lock = asyncio.Lock()             # one outbox add/send at a time
         self._errors: dict = {}
         # belt / link
         self._last_reading_at: Optional[float] = None
         self._last_moving = False
         self._drop_at: Optional[float] = None
+        self._off_at: Optional[float] = None    # link dropped with the belt already stopped
         self._last_disconnect = self.launch
         self._last_not_connected = float("-inf")
         # uploads
@@ -137,8 +141,22 @@ class App:
         else:
             log.error("asyncio: %s", msg)
 
+    def _recover_checkpoint(self) -> None:
+        """Finish a run the last launch left open (e.g. the PC was shut down inside the
+        5 minutes): it goes through the same path as any run end, with its own upload id."""
+        now = self.d.now()
+        saved = self._ckpt.recover(now, self.d.new_id)
+        if saved is None:
+            return
+        if saved.fresh(now):    # the console workout may still be going: don't count it twice
+            self.tracker = BeltTracker(self.d.pause_end_s, baseline=saved.counters)
+        log.info("finishing a run left open by the last launch (%.2f mi)", saved.run.distance_mi)
+        self.open_runs += 1
+        self._run_ended(saved.id, saved.run)
+
     async def run(self) -> int:
         asyncio.get_running_loop().set_exception_handler(self._loop_exception)
+        self._recover_checkpoint()
         belt = asyncio.create_task(self._forever("belt loop", self._belt_step))
         retry = asyncio.create_task(self._forever("outbox retry", self._retry_step))
         treadmill = asyncio.create_task(self._treadmill_loop())
@@ -176,6 +194,7 @@ class App:
     def _link_up(self) -> None:
         self.connected = True
         self._drop_at = None
+        self._off_at = None
         self.d.status.say(CONNECTED)
 
     def _link_down(self) -> None:
@@ -187,7 +206,9 @@ class App:
         self._handle(self.tracker.disconnected(now))
         if (self._last_moving and self._last_reading_at is not None
                 and now - self._last_reading_at < FRESH_READING_S):
-            self._drop_at = now
+            self._drop_at = now                 # moving at the drop: a lost link
+        elif self.tracker.run_open:
+            self._off_at = now                  # already stopped: likely the console going off
 
     def _on_reading(self, r) -> None:
         try:
@@ -202,28 +223,67 @@ class App:
         for e in events:
             if isinstance(e, RunStarted):
                 self.open_runs += 1
+                self._open_id = self.d.new_id()
                 self.d.status.say(RUN_STARTED)
             elif isinstance(e, RunEnded):
-                self._ended.append(e.run)
-            elif isinstance(e, (Paused, Resumed)):
-                pass
+                self._run_ended(self._open_id or self.d.new_id(), e.run)
+                self._open_id = None
+            elif isinstance(e, Paused):
+                self._ckpt.due = True
+        if self._ckpt.due:                      # after all events: the tracker's state is final
+            self._ckpt.save(self._open_id, self.tracker, self.d.now())
+
+    def _run_ended(self, run_id: str, run) -> None:
+        self._ended.append((run_id, run))
+        self._ckpt.ended(run_id)
+
+    def _end_now(self, now: float, why: str) -> None:
+        events = self.tracker.end_now(now)
+        if any(isinstance(e, RunEnded) for e in events):
+            log.info("ending the run now: %s", why)
+        self._handle(events)
 
     # ----- belt loop (once a second) -----
 
     async def _belt_step(self) -> None:
         now = self.d.now()
+        session = None
         try:
-            self.d.follower.poll()
+            session = self.d.follower.poll()
         except Exception as e:
             self._log_error("reading the game log", e)
-        self._handle(self.tracker.tick(now, self._in_combat(now)))
+        in_combat = self._in_combat(now)
+        self._handle(self.tracker.tick(now, in_combat))
+        if self._game_exited_during_run(session):
+            self._end_now(now, "the game exited cleanly with the belt stopped")
+        self._check_console_off(now, in_combat)
         while self._ended:
-            await self._finish_run(self._ended.pop(0))
+            await self._finish_run(*self._ended.pop(0))
+        self._ckpt.step(self._open_id, self.tracker, self.d.now())
         if (self._drop_at is not None and not self.connected
                 and now - self._drop_at >= DISCONNECT_GRACE_S):
             self._drop_at = None
             self.d.status.say(DISCONNECTED)
         self._check_not_connected(now)
+
+    def _game_exited_during_run(self, session) -> bool:
+        """The newest session file has the game's `end` line (a clean exit, not a crash),
+        written after the open run began. An older session's end line doesn't count."""
+        start = self.tracker.run_started_at
+        end_t = getattr(session, "end_t", None)
+        return (start is not None and bool(getattr(session, "ended", False))
+                and end_t is not None and end_t >= start)
+
+    def _check_console_off(self, now: float, in_combat: bool) -> None:
+        """The link dropped with the belt already stopped and stayed down 60 s with no
+        fight: the console was switched off, so the run is over."""
+        if self._off_at is None:
+            return
+        if self.connected or in_combat:
+            self._off_at = None                 # back, or fighting: the 5-minute rule applies
+        elif now - self._off_at >= CONSOLE_OFF_END_S:
+            self._off_at = None
+            self._end_now(now, "the treadmill has been off for 60 s since the belt stopped")
 
     def _in_combat(self, now: float) -> bool:
         try:
@@ -245,18 +305,31 @@ class App:
     def _rejected_dir(self) -> Path:
         return Path(self.d.tracker_dir) / "outbox" / "rejected"
 
-    def _preserve(self, name: str, data) -> None:
+    def _preserve(self, name: str, data) -> bool:
         """Last resort: keep data in outbox/rejected so it can be recovered by hand."""
         try:
             d = self._rejected_dir()
             d.mkdir(parents=True, exist_ok=True)
             (d / name).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            return True
         except Exception as e:
             self._log_error("saving a run for manual recovery", e)
+            return False
 
-    async def _finish_run(self, run) -> None:
+    def _settle_unstored(self, run_id: str, payload: dict, result: str) -> bool:
+        """For a run the outbox couldn't store: True once it needs no more tries (sent, or
+        refused and kept in rejected/). Its checkpoint goes only once the run is safe."""
+        if result == "ok":
+            self._ckpt.release(run_id)
+        elif result == "rejected":
+            if self._preserve(f"{run_id}.json", payload):
+                self._ckpt.release(run_id)
+        else:
+            return False
+        return True
+
+    async def _finish_run(self, run_id: str, run) -> None:
         try:
-            run_id = self.d.new_id()
             try:
                 # Past the last step too: a fight that starts right after it is uploaded.
                 game = await self.d.run_blocking(read_window, self.d.sessions_dir,
@@ -272,30 +345,31 @@ class App:
                     payload = build_upload(run, GameSession(), run_id, self.d.tz)
                 except Exception as e2:
                     self._log_error("building the upload without a track", e2)
-                    self._preserve(f"{run_id}.finished-run.json", dataclasses.asdict(run))
+                    if self._preserve(f"{run_id}.finished-run.json", dataclasses.asdict(run)):
+                        self._ckpt.release(run_id)
                     self.d.status.say(REJECTED)
                     return
             if payload is None:
                 log.info("discarding a run with no distance or time (%.1f s)", run.duration_s)
+                self._ckpt.release(run_id)
                 return
             async with self._lock:
                 added = True
                 try:
                     self.d.outbox.add(run_id, payload)
+                    self._ckpt.release(run_id)      # safe in the outbox
                 except Exception as e:
                     added = False
                     self._log_error("saving a run to the outbox", e)
                 result = await self._upload(run_id, payload, at_run_end=True)
                 if result not in ("ok", "rejected"):
                     self._retry_failed = True       # counts for the exit rule, like a retry pass
-                if not added:
-                    if result == "rejected":
-                        self._preserve(f"{run_id}.json", payload)
-                    elif result != "ok":
-                        self._unsaved.append((run_id, payload))
+                if not added and not self._settle_unstored(run_id, payload, result):
+                    self._unsaved.append((run_id, payload))
         except Exception as e:
             self._log_error("finishing a run", e)
         finally:
+            self._ckpt.finished(run_id)
             self.open_runs -= 1
 
     async def _upload(self, run_id: str, payload: dict, *, at_run_end: bool) -> str:
@@ -347,9 +421,7 @@ class App:
                     self._retry_failed = True
                     self._log_error("sending a pending run", e)
                     continue
-            if memory_only and result in ("ok", "rejected"):
-                if result == "rejected":
-                    self._preserve(f"{run_id}.json", payload)
+            if memory_only and self._settle_unstored(run_id, payload, result):
                 self._unsaved = [x for x in self._unsaved if x[0] != run_id]
             if result not in ("ok", "rejected"):
                 self._retry_failed = True
@@ -362,6 +434,7 @@ class App:
             try:
                 self.d.outbox.add(*item)
                 self._unsaved.remove(item)
+                self._ckpt.release(item[0])
             except Exception as e:
                 self._retry_failed = True
                 self._log_error("saving a run to the outbox", e)

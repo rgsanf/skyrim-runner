@@ -1,8 +1,9 @@
 """Turns treadmill readings into runs. Pure logic: no Bluetooth, files or HTTP.
 
 The console sends packets only while the belt moves, so silence means the belt is
-stopped (pause and stop look the same). A run ends only when it has been silent for
-pause_end_s with no combat seen by tick() during that time.
+stopped (pause and stop look the same). A run ends when it has been silent for
+pause_end_s with no combat seen by tick() during that time, or at once through end_now()
+(the app calls it when the game exits cleanly or the console is switched off).
 """
 import bisect
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from .ftms import TreadmillReading
 
 SILENCE_S = 3.0          # no reading for longer than this means the belt stopped
 MAX_INTERVAL_S = 3.0     # cap on one moving interval when integrating
+COUNTERS = (("distance", "distance_m"), ("elapsed", "elapsed_s"), ("kcal", "kcal"))
 KMH_PER_MPH = 1.609344
 M_PER_MI = 1609.344
 FT_PER_M = 3.28084
@@ -76,9 +78,15 @@ class _Run:
 
 
 class BeltTracker:
-    def __init__(self, pause_end_s: float = 300):
+    def __init__(self, pause_end_s: float = 300, baseline: Optional[dict] = None):
+        """baseline: console counters already counted elsewhere (counter_baseline() of an
+        earlier tracker), so a console workout that is still going isn't counted twice."""
         self.pause_end_s = pause_end_s
         self._last = {"distance": None, "elapsed": None, "kcal": None}
+        for kind, key in COUNTERS:
+            v = (baseline or {}).get(key)
+            if isinstance(v, int) and not isinstance(v, bool) and v >= 0:
+                self._last[kind] = v
         self._speed = 0.0
         self._incline = 0.0
         self._last_t: Optional[float] = None       # time of the latest reading
@@ -89,6 +97,34 @@ class BeltTracker:
         self._combat_t: Optional[float] = None     # latest combat tick in the current pause
 
     # ----- public -----
+
+    @property
+    def run_open(self) -> bool:
+        return self._run is not None
+
+    @property
+    def run_started_at(self) -> Optional[float]:
+        """When the open run's first moving reading arrived (None when no run is open)."""
+        return self._run.first_moving_t if self._run is not None else None
+
+    def snapshot(self) -> Optional[FinishedRun]:
+        """The open run as if it ended now, at its last moving reading. Changes nothing."""
+        return self._finished() if self._run is not None else None
+
+    def counter_baseline(self) -> dict:
+        return {key: self._last[kind] for kind, key in COUNTERS}
+
+    def end_now(self, t: float) -> List[BeltEvent]:
+        """End an open, paused run at once (RunEnded at its last moving reading). No-op when
+        no run is open or the belt is moving."""
+        events: List[BeltEvent] = []
+        if self._run is None:
+            return events
+        if self._moving and self._last_t is not None and t - self._last_t > SILENCE_S:
+            self._pause(events)
+        if not self._moving:
+            events.append(self._end())
+        return events
 
     def feed(self, r: TreadmillReading) -> List[BeltEvent]:
         events: List[BeltEvent] = []
@@ -217,6 +253,14 @@ class BeltTracker:
         run.climb_integrated_ft += metres * FT_PER_M * pinc / 100
 
     def _end(self) -> RunEnded:
+        finished = self._finished()
+        self._run = None
+        self._moving = False
+        self._prev = None
+        self._combat_t = None
+        return RunEnded(finished)
+
+    def _finished(self) -> FinishedRun:
         run = self._run
         ended_at = self._last_moving_t
         started_at = run.first_moving_t
@@ -242,7 +286,7 @@ class BeltTracker:
             _, mph, inc = run.timeline[i]
             samples.append((s, mph, inc))
 
-        finished = FinishedRun(
+        return FinishedRun(
             started_at=started_at,
             ended_at=ended_at,
             duration_s=float(duration),
@@ -254,8 +298,3 @@ class BeltTracker:
             samples=samples,
             combat_extended=self._combat_in_pause() is not None,
         )
-        self._run = None
-        self._moving = False
-        self._prev = None
-        self._combat_t = None
-        return RunEnded(finished)

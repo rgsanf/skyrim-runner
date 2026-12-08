@@ -259,3 +259,84 @@ def test_reconnect_mid_run_continues_from_counters():
     final_distance, final_elapsed = 5 * (179 - 30), 179 - 30 + 1
     assert run.distance_mi == pytest.approx(final_distance / 1609.344)
     assert run.duration_s == final_elapsed
+
+
+# ---------------------------------------------------------------- final review: C1
+
+def walk(tracker, start, secs, **kw):
+    """One reading a second while the belt moves; returns the events."""
+    events = []
+    for i in range(secs):
+        events += tracker.feed(reading(start + i, **kw))
+    return events
+
+
+def test_end_now_ends_a_paused_run_at_its_last_moving_reading():
+    tr = BeltTracker()
+    events = walk(tr, 100, 60)
+    events += tr.tick(165, False)                   # silent > 3 s: paused
+    assert kinds(events) == ["RunStarted", "Paused"]
+    ended = tr.end_now(170)                         # well inside the 5 minutes
+    assert kinds(ended) == ["RunEnded"]
+    assert ended[0].run.ended_at == 159
+    assert ended[0].run.started_at == 100
+    assert tr.end_now(171) == []                    # nothing open any more
+    assert not tr.run_open
+
+
+def test_end_now_is_a_noop_without_a_run_or_while_moving():
+    tr = BeltTracker()
+    assert tr.end_now(10) == []
+    walk(tr, 100, 10)
+    assert tr.end_now(110) == []                    # last reading 1 s ago: still moving
+    assert tr.run_open
+
+
+def test_end_now_notices_the_silence_itself():
+    tr = BeltTracker()
+    walk(tr, 100, 10)
+    events = tr.end_now(120)                        # no tick saw the stop yet
+    assert kinds(events) == ["Paused", "RunEnded"]
+    assert events[1].run.ended_at == 109
+
+
+def test_snapshot_is_the_run_as_if_it_ended_now_and_changes_nothing():
+    tr = BeltTracker()
+    assert tr.snapshot() is None
+    for i in range(60):
+        tr.feed(reading(100.5 + i, distance=10 * i, elapsed=i, kcal=i // 10, hr=120))
+    tr.tick(165, False)
+    snap = tr.snapshot()
+    assert snap is not None and tr.run_open
+    assert snap.ended_at == 159.5 and snap.distance_mi == pytest.approx(590 / 1609.344)
+    final = [e.run for e in tr.end_now(170) if isinstance(e, RunEnded)][0]
+    assert snap == final
+
+
+def test_counter_baseline_reports_the_last_console_counters():
+    tr = BeltTracker()
+    assert tr.counter_baseline() == {"distance_m": None, "elapsed_s": None, "kcal": None}
+    tr.feed(reading(100, distance=740, elapsed=360, kcal=54))
+    assert tr.counter_baseline() == {"distance_m": 740, "elapsed_s": 360, "kcal": 54}
+
+
+def test_a_seeded_baseline_stops_a_double_count():
+    # The helper restarted while the console workout kept going: 740 m / 360 s / 54 kcal
+    # already belong to the run the checkpoint saved.
+    seeded = BeltTracker(baseline={"distance_m": 740, "elapsed_s": 360, "kcal": 54})
+    fresh = BeltTracker()
+    for tr in (seeded, fresh):
+        for i in range(1, 61):
+            tr.feed(reading(1000 + i, distance=740 + 10 * (i // 5), elapsed=360 + i, kcal=54 + i // 10))
+    a = [e.run for e in seeded.end_now(1100) if isinstance(e, RunEnded)][0]
+    b = [e.run for e in fresh.end_now(1100) if isinstance(e, RunEnded)][0]
+    assert a.distance_mi == pytest.approx(120 / 1609.344)
+    assert a.duration_s == 60 and a.calories == 6
+    assert a.started_at == 1001                     # not backdated by the console's elapsed
+    assert b.distance_mi == pytest.approx(860 / 1609.344)  # unseeded: counted twice
+    assert b.duration_s == 420
+
+
+def test_a_bad_baseline_value_is_ignored():
+    tr = BeltTracker(baseline={"distance_m": -5, "elapsed_s": True, "kcal": "54"})
+    assert tr.counter_baseline() == {"distance_m": None, "elapsed_s": None, "kcal": None}

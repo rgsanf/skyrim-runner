@@ -134,13 +134,16 @@ class FakeStatus:
 
 
 class FakeFollower:
-    def __init__(self, clock, on_foot=None, poll_error=None, combat=None):
+    def __init__(self, clock, on_foot=None, poll_error=None, combat=None, end_at=None):
         self.clock, self.on_foot, self.poll_error = clock, on_foot, poll_error
         self.combat = combat                      # function of seconds since start, or None
+        self.end_at = end_at                      # the game's `end` line, s since start, or None
 
     def poll(self):
         if self.poll_error:
             raise self.poll_error
+        if self.end_at is not None and self.clock.now() - T0 >= self.end_at:
+            return GameSession(ended=True, end_t=T0 + self.end_at)
         return GameSession()
 
     def in_combat(self, t):
@@ -153,7 +156,7 @@ class FakeFollower:
 class Scenario:
     def __init__(self, tmp_path, events=(), *, key="secret-key", send_result="ok",
                  game=True, pause_end_s=300, on_foot=None, poll_error=None, find_error=None,
-                 combat=None):
+                 combat=None, game_end_at=None):
         self.clock = VClock()
         self.dir = tmp_path
         self.link = FakeLink(self.clock, list(events), find_error)
@@ -186,7 +189,8 @@ class Scenario:
 
         self.deps = Deps(
             tracker_dir=tmp_path, now=self.clock.now, sleep=self.clock.sleep,
-            link=self.link, follower=FakeFollower(self.clock, on_foot, poll_error, combat),
+            link=self.link,
+            follower=FakeFollower(self.clock, on_foot, poll_error, combat, game_end_at),
             outbox=self.outbox, send=send, status=self.status,
             game_running=game_running,
             load_config=lambda: Config("https://site.test", self.key, "HZ_"),
@@ -213,19 +217,24 @@ def sessions_dir(tmp_path):
 
 # ---------------------------------------------------------------- the brief's five
 
-def test_full_run_is_uploaded_once(tmp_path):
+def test_full_recording_is_uploaded_as_two_runs_split_by_the_power_off(tmp_path):
+    # The console was switched off at 553 s, 156 s after the belt stopped, and stayed off
+    # 105 s: the first run ends 60 s after the power-off (C1 b), not with the 5-minute rule.
     s = Scenario(tmp_path, fixture_events(), game=lambda t: t < 1100)
     exit_t = s.run(until=1400)
-    assert len(s.send_calls) == 1
-    _, url, key, run_id, payload = s.send_calls[0]
+    assert len(s.send_calls) == 2
+    (t1, url, key, id1, first), (t2, _, _, id2, second) = s.send_calls
     assert url == "https://site.test" and key == "secret-key"
-    assert UUID_RE.match(run_id)
-    assert payload["distanceMi"] >= 0.4 and payload["v"] == 1
+    assert UUID_RE.match(id1) and UUID_RE.match(id2) and id1 != id2
+    assert 613 <= t1 <= 615 and 806 <= t2 <= 808
+    assert (first["distanceMi"], first["durationSec"]) == (0.46, 360)   # README: 740 m / 360 s
+    assert (second["distanceMi"], second["durationSec"]) == (0.04, 59)  # 60 m / 59 s
+    assert first["v"] == second["v"] == 1
     assert s.outbox.pending() == []
     texts = s.status.texts
-    assert texts.count(RUN_STARTED) == 1
+    assert texts.count(RUN_STARTED) == 2
     assert texts.count(CONNECTED) == 2          # console powered on twice in the recording
-    assert texts[-1] == run_saved(payload["distanceMi"])
+    assert texts[-1] == run_saved(second["distanceMi"])
     assert texts.count(DISCONNECTED) == 0       # both drops happened while the belt was stopped
     assert exit_t is not None and exit_t >= 1100 + 60
 
@@ -843,3 +852,158 @@ def test_a_fight_starting_90s_after_the_last_step_is_still_dropped(tmp_path):
     s.run(until=1200)
     assert len(s.send_calls) == 1
     assert s.send_calls[0][4]["fights"] == []
+
+
+# ---------------------------------------------------------------- final review: C1
+
+LAST_STEP = 0.5 + 44 * 0.66                        # one_run()'s last moving reading, ~29.54 s
+
+
+def test_a_clean_game_exit_with_the_belt_stopped_uploads_the_run_within_seconds(tmp_path):
+    s = Scenario(tmp_path, one_run(), game_end_at=45, game=lambda t: t < 46)
+    s.run(until=400)
+    assert len(s.send_calls) == 1
+    assert 45 <= s.send_calls[0][0] <= 48            # not 300 s after the last step
+    assert s.send_calls[0][4]["endedAt"] == "1970-01-12T13:47:10Z"   # the last step, as usual
+
+
+def test_a_clean_game_exit_while_the_belt_moves_ends_the_run_once_it_stops(tmp_path):
+    s = Scenario(tmp_path, one_run(), game_end_at=20)
+    s.run(until=400)
+    assert len(s.send_calls) == 1
+    assert LAST_STEP + 3 <= s.send_calls[0][0] <= LAST_STEP + 6
+
+
+def test_an_end_line_from_before_the_run_does_not_end_it(tmp_path):
+    # e.g. the plugin can't write this launch's session file: the newest one is an old
+    # session that ended cleanly. Pauses must still be pauses.
+    s = Scenario(tmp_path, one_run(), game_end_at=-100)
+    s.run(until=400)
+    assert len(s.send_calls) == 1
+    assert 300 + LAST_STEP <= s.send_calls[0][0] <= 300 + LAST_STEP + 2
+
+
+def test_a_crash_keeps_the_five_minute_window(tmp_path):
+    s = Scenario(tmp_path, one_run(), game=lambda t: t < 40)      # no `end` line
+    s.run(until=400)
+    assert len(s.send_calls) == 1
+    assert 300 + LAST_STEP <= s.send_calls[0][0] <= 300 + LAST_STEP + 2
+
+
+def test_console_off_after_the_belt_stopped_ends_the_run_60s_later(tmp_path):
+    s = Scenario(tmp_path, one_run() + [(40, "disconnected", None)])
+    s.run(until=400)
+    assert len(s.send_calls) == 1
+    assert 100 <= s.send_calls[0][0] <= 102
+    assert DISCONNECTED not in s.status.texts
+
+
+def test_console_back_within_60s_does_not_end_the_run_early(tmp_path):
+    s = Scenario(tmp_path, one_run() + [(40, "disconnected", None), (70, "connected", None)])
+    s.run(until=400)
+    assert len(s.send_calls) == 1
+    assert 300 + LAST_STEP <= s.send_calls[0][0] <= 300 + LAST_STEP + 2
+
+
+def test_a_drop_while_moving_keeps_the_five_minute_rule(tmp_path):
+    s = Scenario(tmp_path, one_run() + [(LAST_STEP + 0.4, "disconnected", None)])
+    s.run(until=400)
+    assert DISCONNECTED in s.status.texts
+    assert len(s.send_calls) == 1
+    assert 300 + LAST_STEP <= s.send_calls[0][0] <= 300 + LAST_STEP + 2
+
+
+def test_combat_after_the_console_went_off_falls_back_to_the_five_minute_rule(tmp_path):
+    s = Scenario(tmp_path, one_run() + [(40, "disconnected", None)], combat=lambda t: 50 <= t <= 55)
+    s.run(until=500)
+    assert len(s.send_calls) == 1
+    assert 355 <= s.send_calls[0][0] <= 357           # 5 minutes from the end of the fight
+
+
+class Peek(FakeFollower):
+    # Reads open-run.json once, at `at` seconds, from inside the running app.
+    def __init__(self, clock, path, at):
+        super().__init__(clock)
+        self.path, self.at, self.seen = path, at, None
+
+    def poll(self):
+        if self.seen is None and self.clock.now() - T0 >= self.at:
+            self.seen = json.loads(self.path.read_text(encoding="utf-8"))
+        return super().poll()
+
+
+def test_the_checkpoint_is_written_on_paused_and_gone_after_the_upload(tmp_path):
+    s = Scenario(tmp_path, one_run(), pause_end_s=300)
+    peek = s.deps.follower = Peek(s.clock, tmp_path / "open-run.json", at=40)
+    s.run(until=400)
+    data = peek.seen
+    assert data["v"] == 1
+    assert 32 <= data["saved_at"] - T0 <= 35         # the Paused at ~33 s, not the 60 s save
+    assert data["run"]["ended_at"] == pytest.approx(T0 + LAST_STEP)
+    assert set(data["counters"]) == {"distance_m", "elapsed_s", "kcal"}
+    assert len(s.send_calls) == 1
+    assert s.send_calls[0][3] == data["id"]          # the checkpoint carries the upload id
+    assert not (tmp_path / "open-run.json").exists()
+
+
+def leftover(tmp_path, *, saved_at, counters=None, run_id="0f0f0f0f-0000-4000-8000-000000000000",
+             distance=1.25):
+    run = {"started_at": T0 - 3600.0, "ended_at": T0 - 3000.0, "duration_s": 600.0,
+           "distance_mi": distance, "incline_avg": 1.0, "climb_ft": 10.0, "calories": 100,
+           "avg_hr": None, "samples": [[T0 - 3600.0 + i, 5.0, 1.0] for i in range(601)],
+           "combat_extended": False}
+    data = {"v": 1, "saved_at": saved_at, "id": run_id, "run": run,
+            "counters": counters or {"distance_m": 2010, "elapsed_s": 600, "kcal": 100}}
+    (tmp_path / "open-run.json").write_text(json.dumps(data), encoding="utf-8")
+    return run_id
+
+
+def test_a_leftover_checkpoint_is_uploaded_once_and_deleted(tmp_path):
+    run_id = leftover(tmp_path, saved_at=T0 - 2990)
+    s = Scenario(tmp_path, [], game=False)
+    exit_t = s.run(until=300)
+    assert [c[3] for c in s.send_calls] == [run_id]
+    payload = s.send_calls[0][4]
+    assert payload["distanceMi"] == 1.25 and payload["durationSec"] == 600
+    assert s.send_calls[0][0] < 2                    # at startup
+    assert not (tmp_path / "open-run.json").exists()
+    assert s.outbox.pending() == []
+    assert exit_t is not None and 60 <= exit_t <= 65
+
+
+def test_a_leftover_checkpoint_with_no_distance_is_just_deleted(tmp_path):
+    leftover(tmp_path, saved_at=T0 - 2990, distance=0.004)
+    s = Scenario(tmp_path, [], game=False)
+    s.run(until=300)
+    assert s.send_calls == []
+    assert not (tmp_path / "open-run.json").exists()
+
+
+def test_a_malformed_checkpoint_is_moved_aside_and_logged(tmp_path, caplog):
+    (tmp_path / "open-run.json").write_text('{"v": 1, "saved_at": 999, "run": "?"}', encoding="utf-8")
+    s = Scenario(tmp_path, [], game=False)
+    with caplog.at_level(logging.WARNING, logger="srhelper"):
+        s.run(until=300)
+    assert s.send_calls == []
+    assert (tmp_path / "outbox" / "rejected" / "open-run.999.json").exists()
+    assert not (tmp_path / "open-run.json").exists()
+    assert "open-run.json is malformed" in caplog.text
+
+
+def counting_run():
+    # The console workout carries on from 2010 m / 600 s / 100 kcal, the checkpoint's counters.
+    return [(0, "connected", None)] + [
+        (i, "reading", lambda t, i=i: TreadmillReading(t, 8.0, 0.0, 2010 + 10 * (i // 5),
+                                                       600 + i, 100 + i // 10, None))
+        for i in range(1, 61)]
+
+
+@pytest.mark.parametrize("age_h, miles, seconds", [(0.5, 0.07, 60), (7, 1.32, 660)])
+def test_a_fresh_checkpoint_seeds_the_counters_so_nothing_is_counted_twice(tmp_path, age_h,
+                                                                            miles, seconds):
+    leftover(tmp_path, saved_at=T0 - age_h * 3600)
+    s = Scenario(tmp_path, counting_run(), pause_end_s=60)
+    s.run(until=300)
+    assert len(s.send_calls) == 2                    # the leftover run, then the new one
+    new = s.send_calls[1][4]
+    assert (new["distanceMi"], new["durationSec"]) == (miles, seconds)
