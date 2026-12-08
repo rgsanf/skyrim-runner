@@ -1,11 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { colorForIndex } from "@/lib/run-colors";
-import { deriveTrackedInfo, heightProfile, townsPassed } from "@/lib/track";
 import { validateTrackedUpload } from "@/lib/tracked-validation";
-import { UPLOAD_LIMITS, type TrackedDetail } from "@/lib/tracked-types";
-import type { Run } from "@/lib/types";
+import { UPLOAD_LIMITS } from "@/lib/tracked-types";
 import { checkUploadKey } from "@/lib/server/auth";
 import { withStore } from "@/lib/server/http";
+import { buildTrackedRun } from "@/lib/server/tracked-derive";
 
 export const dynamic = "force-dynamic";
 
@@ -34,29 +33,23 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     return NextResponse.json({ errors: { form: "Invalid request" } }, { status: 400 });
   }
   const v = validateTrackedUpload(body);
-  if (!v.ok) return NextResponse.json({ errors: v.errors }, { status: 400 });
+  if (!v.ok) {
+    return v.tooLarge ? tooLarge() : NextResponse.json({ errors: v.errors }, { status: 400 });
+  }
   const u = v.value;
 
   return withStore(async (store) => {
-    const info = deriveTrackedInfo(u);
-    const detail: TrackedDetail = { track: u.track, series: u.series, fights: u.fights, heightProfile: heightProfile(u.track) };
     const all = await store.list();
     const existing = all.find((r) => r.id === id);
-    const run: Run = {
+    if (existing && existing.kind !== "tracked") {
+      return NextResponse.json({ errors: { id: "This id belongs to a run logged by hand" } }, { status: 400 });
+    }
+    const { run, detail } = buildTrackedRun(u, {
       id,
-      kind: "tracked",
-      date: u.date,
-      stops: townsPassed(info.pathPx),
-      durationSec: u.durationSec,
-      distanceMi: u.distanceMi,
-      inclinePct: u.inclinePct,
-      ...(u.calories !== undefined && { calories: u.calories }),
-      ...(u.avgHr !== undefined && { avgHr: u.avgHr }),
-      ...(existing?.notes !== undefined && { notes: existing.notes }),
       color: existing?.color ?? colorForIndex(all.length),
       createdAt: existing?.createdAt ?? new Date().toISOString(),
-      tracked: info,
-    };
+      notes: existing?.notes,
+    });
     await store.putDetail(id, detail);
     await store.put(run);
     return NextResponse.json({ id });

@@ -11,6 +11,8 @@ import { GET, POST } from "./runs/route";
 import { GET as sessionGET } from "./session/route";
 import { GET as detailGET } from "./runs/[id]/detail/route";
 import { PUT as uploadPUT } from "./tracked-runs/[id]/route";
+import { POST as rederivePOST } from "./tracked-runs/rederive/route";
+import { getRunStore } from "@/lib/server/run-store";
 import { UPLOAD_LIMITS } from "@/lib/tracked-types";
 import { deriveTrackedInfo, heightProfile, townsPassed } from "@/lib/track";
 import type { TrackedRunUpload } from "@/lib/tracked-types";
@@ -297,5 +299,116 @@ describe("tracked upload API", () => {
   it("answers 503 without a database", async () => {
     vi.stubEnv("VERCEL", "1");
     expect((await upload(sample)).status).toBe(503);
+  });
+
+  it("refuses an id that belongs to a hand-logged run and leaves it alone", async () => {
+    const cookie = await signIn();
+    const made = await POST(req("POST", good, cookie));
+    const manual = (await made.json()) as Run;
+    const res = await upload(sample, KEY, manual.id);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ errors: { id: "This id belongs to a run logged by hand" } });
+    const list = (await (await GET()).json()) as Run[];
+    expect(list).toEqual([manual]);
+    expect((await detail(manual.id)).status).toBe(404);
+  });
+
+  it("answers 413 when a count limit is exceeded", async () => {
+    const points = { ...sample, track: [Array.from({ length: UPLOAD_LIMITS.trackPoints + 1 }, (_, i) => [i % 600, 19855, -7422, -3583])] };
+    for (const body of [
+      points,
+      { ...sample, series: { stepSec: 5, speedMph: new Array(UPLOAD_LIMITS.seriesLength + 1).fill(5), inclinePct: new Array(UPLOAD_LIMITS.seriesLength + 1).fill(1) } },
+      { ...sample, fights: Array.from({ length: UPLOAD_LIMITS.fights + 1 }, () => sample.fights[0]) },
+    ]) {
+      const res = await upload(body);
+      expect(res.status).toBe(413);
+      expect(await res.json()).toEqual({ error: "Run too large" });
+    }
+    expect(await (await GET()).json()).toEqual([]);
+  });
+
+  it("accepts a three-hour run within the body limit", async () => {
+    const n = 10800;
+    const body = {
+      ...sample,
+      startedAt: "2026-12-07T10:00:00Z",
+      endedAt: "2026-12-07T13:00:00Z",
+      durationSec: n,
+      distanceMi: 20,
+      series: { stepSec: 5, speedMph: new Array(2160).fill(6), inclinePct: new Array(2160).fill(2) },
+      track: [Array.from({ length: n }, (_, t) => [t, 19855 + (t % 400) * 3, -7422 - (t % 400) * 5, -3583])],
+      fights: [],
+    };
+    expect(Buffer.byteLength(JSON.stringify(body), "utf8")).toBeLessThan(UPLOAD_LIMITS.bodyBytes);
+    const res = await upload(body);
+    expect(res.status).toBe(200);
+    expect(((await (await GET()).json()) as Run[])[0].tracked?.pathPx.length).toBeGreaterThan(0);
+    expect((await detail(ID)).status).toBe(200);
+  });
+
+  it("stores an off-map run with an empty path and no stops", async () => {
+    const offFight = { ...sample.fights[0], onMap: false };
+    const res = await upload({ ...sample, track: [], fights: [offFight] });
+    expect(res.status).toBe(200);
+    const run = ((await (await GET()).json()) as Run[])[0];
+    expect(run.tracked?.pathPx).toEqual([]);
+    expect(run.stops).toEqual([]);
+    expect(run.tracked?.fights[0].px).toBeNull();
+    const d = await detail(ID);
+    expect(d.status).toBe(200);
+    expect((await d.json()).track).toEqual([]);
+  });
+
+  it("rounds the incline to one decimal", async () => {
+    await upload({ ...sample, inclinePct: 3.0416666666666665 });
+    expect(((await (await GET()).json()) as Run[])[0].inclinePct).toBe(3);
+    await upload({ ...sample, inclinePct: 3.26 });
+    expect(((await (await GET()).json()) as Run[])[0].inclinePct).toBe(3.3);
+  });
+
+  describe("rederive", () => {
+    const rederive = (cookie?: string) => rederivePOST(req("POST", undefined, cookie, "http://localhost/api/tracked-runs/rederive"));
+
+    it("restores derived values after they were corrupted, keeping the owner's edits", async () => {
+      const cookie = await signIn();
+      await upload(sample);
+      await PUT(req("PUT", { color: "#123456", notes: "felt good" }, cookie), ctx(ID));
+      const store = getRunStore();
+      const good1 = (await store.get(ID))!;
+      const goodDetail = (await store.getDetail(ID))!;
+      await store.put({ ...good1, stops: ["markarth"], tracked: { ...good1.tracked!, pathPx: [[[1, 1], [2, 2]]], storyMi: 99 } });
+      await store.putDetail(ID, { ...goodDetail, heightProfile: [] });
+
+      const res = await rederive(cookie);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ updated: 1, skipped: [] });
+      expect(await store.get(ID)).toEqual(good1);
+      expect(await store.getDetail(ID)).toEqual(goodDetail);
+    });
+
+    it("skips tracked runs without detail and ignores manual runs", async () => {
+      const cookie = await signIn();
+      await upload(sample);
+      const manual = (await (await POST(req("POST", good, cookie))).json()) as Run;
+      const store = getRunStore();
+      const run = (await store.get(ID))!;
+      const orphan = "3f2b8c1e-5a4d-4e6f-8a9b-0c1d2e3f4a5c";
+      await store.put({ ...run, id: orphan });
+      const res = await rederive(cookie);
+      expect(await res.json()).toEqual({ updated: 1, skipped: [orphan] });
+      expect(await store.get(manual.id)).toEqual(manual);
+    });
+
+    it("answers 401 for anyone but the owner", async () => {
+      await upload(sample);
+      const res = await rederive();
+      expect(res.status).toBe(401);
+    });
+
+    it("answers 503 without a database", async () => {
+      const cookie = await signIn();
+      vi.stubEnv("VERCEL", "1");
+      expect((await rederive(cookie)).status).toBe(503);
+    });
   });
 });
