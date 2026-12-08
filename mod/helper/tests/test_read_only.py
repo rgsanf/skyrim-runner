@@ -1,13 +1,15 @@
 """Tripwire: the helper must never write to the treadmill.
 
 Scans every .py/.pyw file under mod/helper/ (except .venv, build, dist, tests)
-for GATT write calls and the FTMS control point (0x2AD9). Comments are ignored; strings and docstrings count.
+for GATT write calls, the FTMS control point (0x2AD9) and stop_notify. Comments are ignored;
+strings and docstrings count. The only treadmill operations allowed are scanning, connect,
+start_notify and disconnect.
 """
 import io
 import tokenize
 from pathlib import Path
 
-FORBIDDEN = ("write_gatt_char", "write_gatt_descriptor", "2ad9", "control_point")
+FORBIDDEN = ("write_gatt_char", "write_gatt_descriptor", "2ad9", "control_point", "stop_notify")
 ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".venv", "build", "dist", "tests"}
 
@@ -63,3 +65,6 @@ def test_guard_catches_a_write(tmp_path):
 
     f.write_text("# write_gatt_char is forbidden\nx = 1\n", encoding="utf-8")
     assert find_forbidden(f) == []
+
+    f.write_text("await client.stop_notify(UUID)\n", encoding="utf-8")
+    assert find_forbidden(f) == [(1, "stop_notify")]

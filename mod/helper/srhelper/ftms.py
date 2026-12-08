@@ -1,6 +1,6 @@
 """Read-only link to the treadmill's FTMS Treadmill Data notifications.
 
-Only scanning, subscribing to notifications and stopping them are used here.
+Only scanning, connecting, subscribing to notifications and disconnecting are used here.
 """
 import asyncio
 import logging
@@ -111,11 +111,7 @@ class TreadmillLink:
         finally:
             if client.is_connected:
                 try:
-                    await client.stop_notify(TREADMILL_DATA_UUID)
-                except Exception:
-                    log.debug("stop_notify failed", exc_info=True)
-                try:
-                    await client.disconnect()
+                    await client.disconnect()       # also ends the subscription
                 except Exception:
                     log.debug("disconnect failed", exc_info=True)
             on_disconnect()
