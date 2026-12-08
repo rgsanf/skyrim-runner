@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendStop, fightLabel, focusPointsFor, highlightFor, mapRunsFor } from "./page-view";
+import { appendStop, fightLabel, fightLine, focusPointsFor, highlightFor, mapRunsFor, trackedListLabel } from "./page-view";
 import { ROAD_NETWORK } from "./road-network";
 import { routeForStops } from "./routing";
 import type { Run } from "./types";
@@ -172,6 +172,29 @@ describe("fightLabel", () => {
   });
   it("uses h:mm:ss at an hour or more", () => {
     expect(fightLabel(f(0, 3725, 3, 3))).toBe("Fight · 1:02:05 · 3 kills · 3 hits");
+  });
+});
+
+describe("trackedListLabel", () => {
+  it("names the towns passed", () => {
+    expect(trackedListLabel({ ...tracked("t1"), stops: ["whiterun", "riverwood"] })).toBe("Whiterun → Riverwood");
+  });
+  it("says Wilderness for an on-map path with no towns", () => {
+    expect(trackedListLabel(tracked("t1"))).toBe("Wilderness");
+  });
+  it("says Off the map when there is no path", () => {
+    expect(trackedListLabel({ ...tracked("t1", { pathPx: [] }), stops: ["whiterun"] })).toBe("Off the map");
+  });
+});
+
+describe("fightLine", () => {
+  it("shows when it started, how long, kills and hits", () => {
+    expect(fightLine({ startSec: 600, endSec: 702, px: [1, 2], kills: 2, hits: 9 })).toBe("At 10:00 · 1:42 · 2 kills · 9 hits");
+  });
+  it("marks an off-map fight", () => {
+    expect(fightLine({ startSec: 3725, endSec: 3730, px: null, kills: 1, hits: 1 })).toBe(
+      "At 1:02:05 · 0:05 · 1 kill · 1 hit · off the map",
+    );
   });
 });
 

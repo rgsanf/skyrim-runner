@@ -14,6 +14,7 @@ import { routeForStops } from "@/lib/routing";
 import { RUN_COLORS } from "@/lib/run-colors";
 import { fieldsFromRun, formToInput, type RunFormFields } from "@/lib/run-form";
 import { formatPace, paceSecPerMi, parseDuration, speedMph } from "@/lib/run-metrics";
+import { checkNotesAndColor } from "@/lib/run-validation";
 import { skyrimMiles } from "@/lib/skyrim-miles";
 import type { Run, RunInput } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,8 @@ interface Props {
   onStopsChange: (stops: string[]) => void;
   onSubmit: (input: RunInput) => Promise<{ errors?: Record<string, string> }>;
   onCancel: () => void;
+  /** Tracked runs: only notes and color can be edited; there are no stops and no route preview. */
+  trackedOnly?: boolean;
 }
 
 const PLACES_BY_NAME = [...PLACES].sort((a, b) => a.name.localeCompare(b.name));
@@ -38,7 +41,17 @@ function FieldError({ msg }: { msg?: string }) {
   return msg ? <p className="mt-1 font-fell text-xs text-red-300">{msg}</p> : null;
 }
 
-function PlaceSelect({ value, onChange, placeholder, exclude }: { value: string; onChange: (id: string) => void; placeholder: string; exclude?: string }) {
+function PlaceSelect({
+  value,
+  onChange,
+  placeholder,
+  exclude,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  placeholder: string;
+  exclude?: string;
+}) {
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger className="h-8 w-full font-fell" size="sm">
@@ -65,7 +78,7 @@ function Readout({ label, value }: { label: string; value: string }) {
 }
 
 /** Logs or edits a run in the sidebar; stops are lifted so map clicks can add them. */
-export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel }: Props) {
+export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, trackedOnly }: Props) {
   const [fields, setFields] = useState<RunFormFields>(() => fieldsFromRun(initial, new Date()));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [errorStops, setErrorStops] = useState<string[] | null>(null); // the stops the errors were about
@@ -101,14 +114,38 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel }: P
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (trackedOnly && initial) {
+      const errs: Record<string, string> = {};
+      const { notes } = checkNotesAndColor({ notes: fields.notes, color: fields.color }, errs);
+      if (Object.keys(errs).length) {
+        showErrors(errs);
+        return;
+      }
+      const { date, stops: runStops, durationSec, distanceMi, inclinePct, calories, avgHr } = initial;
+      await send({
+        date,
+        stops: runStops,
+        durationSec,
+        distanceMi,
+        ...(inclinePct !== undefined && { inclinePct }),
+        ...(calories !== undefined && { calories }),
+        ...(avgHr !== undefined && { avgHr }),
+        ...(notes && { notes }),
+        ...(fields.color && { color: fields.color }),
+      });
+      return;
+    }
     const v = formToInput(fields, stops);
     if (!v.ok) {
       showErrors(v.errors);
       return;
     }
+    await send(v.value);
+  };
+  const send = async (input: RunInput) => {
     setBusy(true);
     setErrors({});
-    const result = await onSubmit(v.value);
+    const result = await onSubmit(input);
     setBusy(false);
     if (result.errors) showErrors(result.errors);
   };
@@ -137,79 +174,96 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel }: P
     <form onSubmit={submit} className="flex flex-col gap-4 px-4 py-4" noValidate>
       <div className="flex items-baseline justify-between">
         <h2 className={heading}>{initial ? "Edit run" : "Log a run"}</h2>
-        <button type="button" onClick={onCancel} className="font-cinzel text-[10px] uppercase tracking-[0.2em] text-sky-muted hover:text-sky-gold">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="font-cinzel text-[10px] uppercase tracking-[0.2em] text-sky-muted hover:text-sky-gold"
+        >
           Cancel
         </button>
       </div>
 
-      <div>
-        <div className={fieldLabel}>Stops</div>
-        <ol className="mt-1 flex flex-col gap-1.5">
-          {stops.map((id, i) => (
-            <li key={i} className="flex items-center gap-1.5">
-              <span className="w-4 text-right font-cinzel text-[11px] text-sky-muted">{i + 1}</span>
-              <PlaceSelect
-                value={id}
-                placeholder="Choose a place"
-                onChange={(next) => onStopsChange(stops.map((s, k) => (k === i ? next : s)))}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Remove stop ${i + 1}`}
-                onClick={() => onStopsChange(stops.filter((_, k) => k !== i))}
-              >
-                <X />
-              </Button>
-            </li>
-          ))}
-          <li className="flex items-center gap-1.5">
-            <span className="w-4" />
-            <PlaceSelect
-              value=""
-              placeholder={stops.length === 0 ? "+ starting point" : "+ stop"}
-              exclude={stops[stops.length - 1]}
-              onChange={(id) => onStopsChange(appendStop(stops, id))}
-            />
-            <span className="size-6" />
-          </li>
-        </ol>
-        <p className="mt-1 font-fell text-xs italic text-sky-muted">or click icons on the map</p>
-        <FieldError msg={stopsError} />
-      </div>
+      {!trackedOnly && (
+        <>
+          <div>
+            <div className={fieldLabel}>Stops</div>
+            <ol className="mt-1 flex flex-col gap-1.5">
+              {stops.map((id, i) => (
+                <li key={i} className="flex items-center gap-1.5">
+                  <span className="w-4 text-right font-cinzel text-[11px] text-sky-muted">{i + 1}</span>
+                  <PlaceSelect
+                    value={id}
+                    placeholder="Choose a place"
+                    onChange={(next) => onStopsChange(stops.map((s, k) => (k === i ? next : s)))}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Remove stop ${i + 1}`}
+                    onClick={() => onStopsChange(stops.filter((_, k) => k !== i))}
+                  >
+                    <X />
+                  </Button>
+                </li>
+              ))}
+              <li className="flex items-center gap-1.5">
+                <span className="w-4" />
+                <PlaceSelect
+                  value=""
+                  placeholder={stops.length === 0 ? "+ starting point" : "+ stop"}
+                  exclude={stops[stops.length - 1]}
+                  onChange={(id) => onStopsChange(appendStop(stops, id))}
+                />
+                <span className="size-6" />
+              </li>
+            </ol>
+            <p className="mt-1 font-fell text-xs italic text-sky-muted">or click icons on the map</p>
+            <FieldError msg={stopsError} />
+          </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        {textField("date", "Date", { type: "date", className: "mt-1 h-8 font-fell [color-scheme:dark]" })}
-        {textField("time", "Time", { placeholder: "48:10" }) /* full keyboard: phone number pads have no colon */}
-        {textField("distance", "Distance (mi)", { placeholder: "5.2", inputMode: "decimal" })}
-        {textField("incline", "Incline %", { placeholder: "optional", inputMode: "decimal" })}
-        {textField("calories", "Calories", { placeholder: "optional", inputMode: "numeric" })}
-        {textField("avgHr", "Avg HR", { placeholder: "optional", inputMode: "numeric" })}
-      </div>
+          <div className="grid grid-cols-2 gap-3">
+            {textField("date", "Date", { type: "date", className: "mt-1 h-8 font-fell [color-scheme:dark]" })}
+            {textField("time", "Time", { placeholder: "48:10" }) /* full keyboard: phone number pads have no colon */}
+            {textField("distance", "Distance (mi)", { placeholder: "5.2", inputMode: "decimal" })}
+            {textField("incline", "Incline %", { placeholder: "optional", inputMode: "decimal" })}
+            {textField("calories", "Calories", { placeholder: "optional", inputMode: "numeric" })}
+            {textField("avgHr", "Avg HR", { placeholder: "optional", inputMode: "numeric" })}
+          </div>
+        </>
+      )}
 
       <div>
         <Label htmlFor="run-notes" className={fieldLabel}>
           Notes
         </Label>
-        <Textarea id="run-notes" value={fields.notes} onChange={set("notes")} rows={2} className="mt-1 font-fell" aria-invalid={Boolean(errors.notes)} />
+        <Textarea
+          id="run-notes"
+          value={fields.notes}
+          onChange={set("notes")}
+          rows={2}
+          className="mt-1 font-fell"
+          aria-invalid={Boolean(errors.notes)}
+        />
         <FieldError msg={errors.notes} />
       </div>
 
       <div>
         <div className={fieldLabel}>Route color</div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            aria-pressed={fields.color === null}
-            onClick={() => setColor(null)}
-            className={cn(
-              "h-6 border border-sky-border px-1.5 font-cinzel text-[10px] uppercase tracking-wider text-sky-muted",
-              fields.color === null && "border-sky-gold text-sky-gold",
-            )}
-          >
-            Auto
-          </button>
+          {!trackedOnly && (
+            <button
+              type="button"
+              aria-pressed={fields.color === null}
+              onClick={() => setColor(null)}
+              className={cn(
+                "h-6 border border-sky-border px-1.5 font-cinzel text-[10px] uppercase tracking-wider text-sky-muted",
+                fields.color === null && "border-sky-gold text-sky-gold",
+              )}
+            >
+              Auto
+            </button>
+          )}
           {RUN_COLORS.map((c) => (
             <button
               key={c}
@@ -217,7 +271,10 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel }: P
               aria-label={`Color ${c}`}
               aria-pressed={fields.color === c}
               onClick={() => setColor(c)}
-              className={cn("size-6 border border-sky-parchment/30", fields.color === c && "ring-2 ring-sky-gold ring-offset-1 ring-offset-sky-surface")}
+              className={cn(
+                "size-6 border border-sky-parchment/30",
+                fields.color === c && "ring-2 ring-sky-gold ring-offset-1 ring-offset-sky-surface",
+              )}
               style={{ background: c }}
             />
           ))}
@@ -225,11 +282,13 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel }: P
         <FieldError msg={errors.color} />
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <Readout label="Speed" value={haveBoth ? `${speedMph(distanceMi, durationSec).toFixed(1)} mph` : "—"} />
-        <Readout label="Pace" value={haveBoth ? formatPace(paceSecPerMi(distanceMi, durationSec)) : "—"} />
-        <Readout label="Skyrim mi" value={route ? skyrimMiles(route.lengthPx).toFixed(1) : "—"} />
-      </div>
+      {!trackedOnly && (
+        <div className="grid grid-cols-3 gap-2">
+          <Readout label="Speed" value={haveBoth ? `${speedMph(distanceMi, durationSec).toFixed(1)} mph` : "—"} />
+          <Readout label="Pace" value={haveBoth ? formatPace(paceSecPerMi(distanceMi, durationSec)) : "—"} />
+          <Readout label="Skyrim mi" value={route ? skyrimMiles(route.lengthPx).toFixed(1) : "—"} />
+        </div>
+      )}
 
       <FieldError msg={errors.form} />
       <div className="flex gap-2">

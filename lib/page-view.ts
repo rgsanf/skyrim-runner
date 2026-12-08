@@ -1,4 +1,5 @@
 import type { MapRun } from "@/components/map/types";
+import { PLACE_BY_ID } from "./places";
 import { ROAD_NETWORK } from "./road-network";
 import { routeForStops } from "./routing";
 import type { Run } from "./types";
@@ -57,11 +58,31 @@ function clock(totalSec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
-/** "Fight · 1:42 · 2 kills · 9 hits" */
-export function fightLabel(f: { startSec: number; endSec: number; kills: number; hits: number }): string {
+type FightTimes = { startSec: number; endSec: number; kills: number; hits: number };
+
+/** "1:42 · 2 kills · 9 hits" */
+function fightSummary(f: FightTimes): string {
   const kills = `${f.kills} ${f.kills === 1 ? "kill" : "kills"}`;
   const hits = `${f.hits} ${f.hits === 1 ? "hit" : "hits"}`;
-  return `Fight · ${clock(f.endSec - f.startSec)} · ${kills} · ${hits}`;
+  return `${clock(f.endSec - f.startSec)} · ${kills} · ${hits}`;
+}
+
+/** "Fight · 1:42 · 2 kills · 9 hits" */
+export function fightLabel(f: FightTimes): string {
+  return `Fight · ${fightSummary(f)}`;
+}
+
+/** "At 10:00 · 1:42 · 2 kills · 9 hits", plus " · off the map" when it has no map position. */
+export function fightLine(f: FightTimes & { px: [number, number] | null }): string {
+  return `At ${clock(f.startSec)} · ${fightSummary(f)}${f.px ? "" : " · off the map"}`;
+}
+
+export const stopNames = (stops: string[]) => stops.map((s) => PLACE_BY_ID[s]?.name ?? s).join(" → ");
+
+/** The run list's title for a tracked run. */
+export function trackedListLabel(run: Run): string {
+  if ((run.tracked?.pathPx.length ?? 0) === 0) return "Off the map";
+  return run.stops.length === 0 ? "Wilderness" : stopNames(run.stops);
 }
 
 /** The points the map should fit to for the selected run, or null when there is nothing to fit. */

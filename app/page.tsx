@@ -5,12 +5,13 @@ import { RunForm } from "@/components/forms/RunForm";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { SkyrimMap } from "@/components/map/SkyrimMap";
 import { OwnerSignIn } from "@/components/sidebar/OwnerSignIn";
-import { RunList, stopNames } from "@/components/sidebar/RunList";
+import { RunDetails } from "@/components/sidebar/RunDetails";
+import { RunList } from "@/components/sidebar/RunList";
 import { StatsPanel } from "@/components/sidebar/StatsPanel";
 import { WeeklyChart } from "@/components/sidebar/WeeklyChart";
 import { useOwner } from "@/hooks/useOwner";
 import { useRuns } from "@/hooks/useRuns";
-import { appendStop, focusPointsFor, highlightFor, mapRunsFor } from "@/lib/page-view";
+import { appendStop, focusPointsFor, highlightFor, mapRunsFor, stopNames, trackedListLabel } from "@/lib/page-view";
 import { ROAD_NETWORK } from "@/lib/road-network";
 import { routeForStops } from "@/lib/routing";
 import { summarize, weeklyMiles } from "@/lib/stats";
@@ -28,7 +29,9 @@ export default function Home() {
 
   const formOpen = form.mode !== "closed";
   const editingRun = form.mode === "edit" ? runs.find((r) => r.id === form.runId) : undefined;
-  const editingRunId = editingRun?.id ?? null;
+  const editingTracked = editingRun?.kind === "tracked";
+  // A tracked run keeps its path on the map while its notes and color are edited.
+  const editingRunId = editingRun && !editingTracked ? editingRun.id : null;
 
   const routeById = useMemo(() => new Map(runs.map((r) => [r.id, routeForStops(ROAD_NETWORK, r.stops)])), [runs]);
   const summary = useMemo(() => summarize(runs), [runs]);
@@ -44,8 +47,8 @@ export default function Home() {
     [formOpen, formStops],
   );
   const highlightPlaceIds = useMemo(
-    () => highlightFor(runs, hiddenIds, formOpen ? formStops : null),
-    [runs, hiddenIds, formOpen, formStops],
+    () => highlightFor(runs, hiddenIds, formOpen && !editingTracked ? formStops : null),
+    [runs, hiddenIds, formOpen, editingTracked, formStops],
   );
   const focusPoints = useMemo(() => focusPointsFor(runs, selectedRunId), [runs, selectedRunId]);
 
@@ -58,7 +61,7 @@ export default function Home() {
     const run = runs.find((r) => r.id === id);
     if (!run) return;
     setForm({ mode: "edit", runId: id });
-    setFormStops(run.stops);
+    setFormStops(run.kind === "tracked" ? [] : run.stops);
     setSelectedRunId(null);
   };
   const closeForm = () => {
@@ -90,7 +93,7 @@ export default function Home() {
   };
   const remove = async (id: string) => {
     const run = runs.find((r) => r.id === id);
-    if (!run || !window.confirm(`Delete the run ${stopNames(run.stops)}?`)) return;
+    if (!run || !window.confirm(`Delete the run ${run.kind === "tracked" ? trackedListLabel(run) : stopNames(run.stops)}?`)) return;
     try {
       await deleteRun(id);
       if (selectedRunId === id) setSelectedRunId(null);
@@ -113,7 +116,7 @@ export default function Home() {
               runs={mapRuns}
               previewRoute={previewRoute}
               highlightPlaceIds={highlightPlaceIds}
-              onPlaceClick={formOpen ? (id) => setFormStops((s) => appendStop(s, id)) : undefined}
+              onPlaceClick={formOpen && !editingTracked ? (id) => setFormStops((s) => appendStop(s, id)) : undefined}
               focusPoints={focusPoints}
             />
           </div>
@@ -127,6 +130,7 @@ export default function Home() {
               onStopsChange={setFormStops}
               onSubmit={submit}
               onCancel={closeForm}
+              trackedOnly={editingTracked}
             />
           ) : (
             <>
@@ -144,6 +148,7 @@ export default function Home() {
                 onSelect={select}
                 onEdit={openEdit}
                 onDelete={remove}
+                renderDetails={(run) => <RunDetails run={run} />}
               />
             </>
           )}
