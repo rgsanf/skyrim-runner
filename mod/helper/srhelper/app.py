@@ -128,7 +128,17 @@ class App:
 
     # ----- run -----
 
+    def _loop_exception(self, loop, context) -> None:
+        """asyncio's own error reports (a callback or task that raised) go to helper.log."""
+        exc = context.get("exception")
+        msg = str(context.get("message") or "error")
+        if isinstance(exc, BaseException):
+            self._log_error(f"asyncio ({msg})", exc)
+        else:
+            log.error("asyncio: %s", msg)
+
     async def run(self) -> int:
+        asyncio.get_running_loop().set_exception_handler(self._loop_exception)
         belt = asyncio.create_task(self._forever("belt loop", self._belt_step))
         retry = asyncio.create_task(self._forever("outbox retry", self._retry_step))
         treadmill = asyncio.create_task(self._treadmill_loop())
@@ -434,16 +444,23 @@ def parse_args(argv=None):
 
 
 def main(argv=None, *, acquire_mutex: Callable[[], Any] = paths.acquire_single_instance) -> int:
+    """Exit code 0 or 1. Nothing raises out of here except argparse's SystemExit."""
     args = parse_args(argv)
     if args.selftest:
         from . import selftest
         return selftest.main()
-    mutex = acquire_mutex()                     # held until this function returns
-    if mutex is None:
-        return 0                                # another helper is already running
-    tracker_dir = Path(args.dir) if args.dir else paths.default_tracker_dir()
-    handler = paths.setup_logging(tracker_dir)
+    mutex = handler = None
     try:
+        tracker_dir = Path(args.dir) if args.dir else paths.default_tracker_dir()
+        try:
+            mutex = acquire_mutex()             # held until this function returns
+        except Exception:
+            handler = paths.open_log(tracker_dir)
+            log.exception("could not check for another helper, exiting")
+            return 1
+        if mutex is None:
+            return 0                            # another helper is running: touch nothing
+        handler = paths.open_log(tracker_dir)   # falls back to LOCALAPPDATA, then to no file
         log.info("helper starting")
         paths.cleanup_sessions(tracker_dir / "sessions", time.time())
         return asyncio.run(run_app(real_deps(tracker_dir, args.test_pause_end)))

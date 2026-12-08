@@ -110,3 +110,31 @@ def test_game_running_survives_undecodable_tasklist_output(monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", fake)
     assert paths.game_running() is False          # a decode error used to count as "running"
+
+
+def test_log_file_gets_other_libraries_warnings_but_not_their_info(tmp_path):
+    handler = paths.setup_logging(tmp_path)
+    old_root = logging.getLogger().level
+    logging.getLogger().setLevel(logging.DEBUG)          # even when the root lets everything through
+    try:
+        logging.getLogger("bleak.backends.winrt.client").warning("bleak warning")
+        logging.getLogger("bleak.backends.winrt.client").info("bleak info")
+        logging.getLogger("asyncio").error("asyncio error")
+        logging.getLogger("srhelper").info("helper info")
+        logging.getLogger("srhelper.ftms").info("ftms info")
+        logging.getLogger("srhelperx").info("not ours")
+        handler.flush()
+        text = (tmp_path / "helper.log").read_text(encoding="utf-8")
+    finally:
+        logging.getLogger().setLevel(old_root)
+        paths.close_logging(handler)
+    for line in ("bleak warning", "asyncio error", "helper info", "ftms info"):
+        assert line in text
+    assert "bleak info" not in text and "not ours" not in text
+    assert text.count("helper info") == 1                # one handler, no duplicates
+    assert handler not in logging.getLogger().handlers
+    assert handler not in logging.getLogger("srhelper").handlers
+
+
+def test_close_logging_accepts_no_handler():
+    paths.close_logging(None)

@@ -298,8 +298,9 @@ def test_main_builds_deps_from_flags(tmp_path, monkeypatch):
     assert deps.pause_end_s == 5
     assert Path(deps.tracker_dir) == tmp_path / "t"
     assert (tmp_path / "t" / "helper.log").exists()
-    assert not [h for h in logging.getLogger("srhelper").handlers
-                if getattr(h, "baseFilename", "").startswith(str(tmp_path))]  # released the log file
+    for name in ("srhelper", None):                                         # released the log file
+        assert not [h for h in logging.getLogger(name).handlers
+                    if getattr(h, "baseFilename", "").startswith(str(tmp_path))]
 
 
 # ---------------------------------------------------------------- rulings 13
@@ -658,3 +659,123 @@ def test_exit_is_logged_with_the_outbox_state(tmp_path, caplog):
     with caplog.at_level(logging.INFO, logger="srhelper"):
         assert s2.run(until=300) is not None
     assert "exiting: game closed, no open run, outbox retry failed" in caplog.text
+
+
+# ---------------------------------------------------------------- final review: I2, M6
+
+def _fake_run_app(monkeypatch, code=0):
+    got = []
+
+    async def fake(deps):
+        got.append(deps)
+        logging.getLogger("srhelper").info("fake app ran")
+        return code
+
+    monkeypatch.setattr(app_mod, "run_app", fake)
+    return got
+
+
+def test_main_runs_when_the_tracker_log_cannot_be_opened(tmp_path, monkeypatch):
+    got = _fake_run_app(monkeypatch)
+    real = app_mod.paths.setup_logging
+    tracker = tmp_path / "t"
+
+    def picky(d):
+        if Path(d) == tracker:
+            raise PermissionError("Controlled Folder Access")
+        return real(d)
+
+    monkeypatch.setattr(app_mod.paths, "setup_logging", picky)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    assert app_mod.main(["--dir", str(tracker)], acquire_mutex=lambda: object()) == 0
+    assert len(got) == 1
+    text = (tmp_path / "local" / "SkyrimRunner" / "helper.log").read_text(encoding="utf-8")
+    assert "PermissionError" in text and "fake app ran" in text
+
+
+def test_main_runs_with_no_log_file_at_all(tmp_path, monkeypatch):
+    got = _fake_run_app(monkeypatch)
+
+    def boom(d):
+        raise PermissionError("nowhere to write")
+
+    monkeypatch.setattr(app_mod.paths, "setup_logging", boom)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    assert app_mod.main(["--dir", str(tmp_path / "t")], acquire_mutex=lambda: object()) == 0
+    assert len(got) == 1
+
+
+def test_a_failing_mutex_is_logged_and_gives_a_clean_exit_code(tmp_path, monkeypatch, caplog):
+    got = _fake_run_app(monkeypatch)
+
+    def boom():
+        raise OSError("CreateMutexW failed: 5")
+
+    with caplog.at_level(logging.INFO, logger="srhelper"):
+        code = app_mod.main(["--dir", str(tmp_path / "t")], acquire_mutex=boom)
+    assert code == 1
+    assert got == []
+    assert "CreateMutexW failed" in caplog.text
+
+
+def _run_entry_point(monkeypatch, main):
+    import runpy
+
+    import srhelper.app
+    exits = []
+
+    def fake_exit(code):
+        exits.append(code)
+        raise SystemExit(f"os._exit({code})")
+
+    monkeypatch.setattr(srhelper.app, "main", main)
+    monkeypatch.setattr(os, "_exit", fake_exit)
+    with pytest.raises(SystemExit) as e:
+        runpy.run_module("srhelper", run_name="__main__")
+    return exits, e.value.code
+
+
+def test_entry_point_never_lets_an_exception_reach_the_bootloader(monkeypatch):
+    def crash():
+        raise RuntimeError("bug")
+
+    exits, _ = _run_entry_point(monkeypatch, crash)
+    assert exits == [1]
+
+    def interrupted():
+        raise KeyboardInterrupt
+
+    exits, _ = _run_entry_point(monkeypatch, interrupted)
+    assert exits == [1]
+
+
+def test_entry_point_passes_exit_codes_and_system_exit_through(monkeypatch):
+    exits, code = _run_entry_point(monkeypatch, lambda: 0)
+    assert exits == [] and code == 0
+
+    def usage_error():
+        raise SystemExit(2)
+
+    exits, code = _run_entry_point(monkeypatch, usage_error)
+    assert exits == [] and code == 2
+
+
+class SchedulingFollower(FakeFollower):
+    """Makes asyncio report an error of its own: a loop callback that raises."""
+
+    def poll(self):
+        if not getattr(self, "_done", False):
+            self._done = True
+            asyncio.get_running_loop().call_soon(lambda: 1 / 0)
+        return GameSession()
+
+
+def test_asyncio_error_reports_go_to_the_helper_log(tmp_path, caplog):
+    s = Scenario(tmp_path, [])
+    s.deps.follower = SchedulingFollower(s.clock)
+    with caplog.at_level(logging.WARNING):
+        s.run(until=10)
+    mine = [r for r in caplog.records if r.name == "srhelper" and r.exc_info
+            and isinstance(r.exc_info[1], ZeroDivisionError)]
+    assert len(mine) == 1
+    assert not [r for r in caplog.records if r.name == "asyncio"]

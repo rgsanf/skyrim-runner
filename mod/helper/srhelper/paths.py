@@ -7,6 +7,7 @@ import subprocess
 import uuid
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Optional
 
 log = logging.getLogger("srhelper")
 
@@ -104,18 +105,52 @@ def release(handle) -> None:
     ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
 
 
+def _ours_or_warning(record: logging.LogRecord) -> bool:
+    """srhelper's own records from INFO up; other libraries' (bleak, asyncio) from WARNING."""
+    ours = record.name == "srhelper" or record.name.startswith("srhelper.")
+    return ours or record.levelno >= logging.WARNING
+
+
 def setup_logging(tracker_dir) -> RotatingFileHandler:
+    """helper.log in tracker_dir, on the root logger so other libraries' warnings land too."""
     tracker_dir = Path(tracker_dir)
     tracker_dir.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(tracker_dir / "helper.log", maxBytes=1_000_000, backupCount=2,
                                   encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
-    root = logging.getLogger("srhelper")
-    root.setLevel(logging.INFO)
-    root.addHandler(handler)
+    handler.addFilter(_ours_or_warning)
+    logging.getLogger("srhelper").setLevel(logging.INFO)
+    logging.getLogger().addHandler(handler)
     return handler
 
 
+def fallback_log_dir() -> Optional[Path]:
+    base = os.environ.get("LOCALAPPDATA")
+    return Path(base) / "SkyrimRunner" if base else None
+
+
+def open_log(tracker_dir) -> Optional[RotatingFileHandler]:
+    """helper.log in tracker_dir; if that fails (Controlled Folder Access, a locked file),
+    %LOCALAPPDATA%/SkyrimRunner/helper.log; if that fails too, no log file at all."""
+    try:
+        return setup_logging(tracker_dir)
+    except Exception as e:
+        first = e
+    fallback = fallback_log_dir()
+    if fallback is not None:
+        try:
+            handler = setup_logging(fallback)
+        except Exception:
+            pass
+        else:
+            log.warning("could not open helper.log in %s (%s: %s), logging here instead",
+                        tracker_dir, type(first).__name__, first)
+            return handler
+    return None
+
+
 def close_logging(handler) -> None:
-    logging.getLogger("srhelper").removeHandler(handler)
+    if handler is None:
+        return
+    logging.getLogger().removeHandler(handler)
     handler.close()
