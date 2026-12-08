@@ -21,8 +21,9 @@ def grup(label, gtype, body):
     return b"GRUP" + struct.pack("<I", 24 + len(body)) + label + struct.pack("<iHHHH", gtype, 0, 0, 0, 0) + body
 
 
-def synthetic_plugin(refrs):
-    tes4 = record(b"TES4", 0, 0, sub(b"HEDR", b"\0" * 12))
+def synthetic_plugin(refrs, masters=()):
+    mast = b"".join(sub(b"MAST", name + b"\0") for name in masters)
+    tes4 = record(b"TES4", 0, 0, sub(b"HEDR", b"\0" * 12) + mast)
     tamriel = grup(struct.pack("<I", 0x3C), 1, b"".join(refrs))
     return tes4 + grup(b"WRLD", 0, tamriel)
 
