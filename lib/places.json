@@ -8,10 +8,10 @@
   { "id": "morthal", "name": "Morthal", "kind": "capital", "x": 836, "y": 505, "box": [808, 473, 864, 537] },
   { "id": "dawnstar", "name": "Dawnstar", "kind": "capital", "x": 1152, "y": 318, "box": [1129, 289, 1174, 348] },
   { "id": "winterhold", "name": "Winterhold", "kind": "capital", "x": 1498, "y": 336, "box": [1472, 299, 1523, 372] },
-  { "id": "riverwood", "name": "Riverwood", "kind": "town", "x": 1090, "y": 993, "box": [1075, 972, 1105, 1014] },
-  { "id": "helgen", "name": "Helgen", "kind": "town", "x": 1070, "y": 1141, "box": [1055, 1122, 1084, 1160] },
-  { "id": "rorikstead", "name": "Rorikstead", "kind": "town", "x": 614, "y": 757, "box": [598, 738, 629, 776] },
-  { "id": "dragon-bridge", "name": "Dragon Bridge", "kind": "town", "x": 520, "y": 418, "box": [506, 398, 534, 438] },
-  { "id": "karthwasten", "name": "Karthwasten", "kind": "town", "x": 395, "y": 615, "box": [379, 596, 410, 633] },
+  { "id": "riverwood", "name": "Riverwood", "kind": "town", "x": 1090, "y": 993, "box": [1076, 972, 1106, 1014] },
+  { "id": "helgen", "name": "Helgen", "kind": "town", "x": 1070, "y": 1141, "box": [1056, 1118, 1086, 1160] },
+  { "id": "rorikstead", "name": "Rorikstead", "kind": "town", "x": 614, "y": 757, "box": [600, 737, 630, 779] },
+  { "id": "dragon-bridge", "name": "Dragon Bridge", "kind": "town", "x": 520, "y": 418, "box": [507, 395, 537, 437] },
+  { "id": "karthwasten", "name": "Karthwasten", "kind": "town", "x": 395, "y": 615, "box": [380, 596, 410, 638] },
   { "id": "shors-stone", "name": "Shor's Stone", "kind": "town", "x": 1729, "y": 1065, "box": [1714, 1044, 1744, 1086] }
 ]

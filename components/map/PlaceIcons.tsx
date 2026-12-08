@@ -14,7 +14,8 @@ interface Props {
 
 /**
  * Each place's printed icon, cut out of the map (public/icons) and laid exactly over the
- * original in a pane above the route lines, so routes pass under the icons.
+ * original in a pane above the route lines, so routes pass under the icons. Every town is the
+ * same printed house, so towns share one icon.
  */
 export function PlaceIcons({ highlightPlaceIds, onPlaceClick }: Props) {
   const lit = new Set(highlightPlaceIds);
@@ -45,7 +46,7 @@ function PlaceIcon({ place, lit, onClick }: { place: Place; lit: boolean; onClic
   return (
     <ImageOverlay
       ref={ref}
-      url={`/icons/${place.id}.png`}
+      url={place.kind === "town" ? "/icons/town.png" : `/icons/${place.id}.png`}
       bounds={boxBounds(place.box)}
       interactive
       className={`place-icon${lit ? " is-lit" : ""}`}
