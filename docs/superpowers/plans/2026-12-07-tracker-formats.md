@@ -7,7 +7,9 @@ How the pieces talk to each other. These definitions are shared by the three tra
 
 Change this file first, and every plan that reads the changed part, before changing a format in code.
 
-All tracker files live under **`TRACKER_DIR` = `%USERPROFILE%\Documents\My Games\Skyrim VR\SKSE\SkyrimRunner\`**.
+All tracker files live under **`TRACKER_DIR` = the Windows known Documents folder (`FOLDERID_Documents`, which OneDrive may redirect) + `\My Games\Skyrim VR\SKSE\SkyrimRunner\`**.
+
+The plugin passes `--dir <TRACKER_DIR>` when it launches the helper, so both sides agree.
 
 ## 1. Game session file: plugin writes, helper reads
 
