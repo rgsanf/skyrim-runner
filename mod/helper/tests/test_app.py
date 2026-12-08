@@ -115,6 +115,8 @@ class FakeLink:
             elif kind == "disconnected":
                 on_disconnect()
                 return
+            elif kind == "error":
+                raise RuntimeError("link blew up")
         await asyncio.Event().wait()  # link stays up, silent
 
 
@@ -165,7 +167,14 @@ class Scenario:
 
         def send(url, k, id, payload):
             self.send_calls.append((self.clock.now() - T0, url, k, id, payload))
-            return self.send_result
+            r = self.send_result
+            if isinstance(r, dict):
+                r = r[id]
+            elif isinstance(r, list):
+                r = r.pop(0) if len(r) > 1 else r[0]
+            if isinstance(r, Exception):
+                raise r
+            return r
 
         def game_running():
             self.game_checks += 1
@@ -441,3 +450,99 @@ def test_the_upload_key_is_never_logged(tmp_path, caplog):
         s.run(until=200)
     assert "TOP-SECRET-KEY" not in caplog.text
     assert "TOP-SECRET-KEY" not in (tmp_path / "outbox" / "rejected").glob("*.reason.txt").__next__().read_text()
+
+
+# ---------------------------------------------------------------- fix round 1
+
+def one_run():
+    return [(0, "connected", None)] + burst(0.5, 30)
+
+
+def test_a_run_is_still_uploaded_when_the_game_log_cannot_be_read(tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise OSError("sessions folder locked")
+
+    monkeypatch.setattr(app_mod, "read_window", boom)
+    s = Scenario(tmp_path, one_run(), pause_end_s=60)
+    s.run(until=200)
+    assert len(s.send_calls) == 1
+    payload = s.send_calls[0][4]
+    assert payload["track"] == [] and payload["fights"] == []
+    assert s.status.texts[-1] == run_saved(payload["distanceMi"])
+
+
+def test_a_run_whose_upload_cannot_be_built_is_saved_for_manual_recovery(tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise ValueError("bad sample")
+
+    monkeypatch.setattr(app_mod, "build_upload", boom)
+    s = Scenario(tmp_path, one_run(), pause_end_s=60)
+    s.run(until=200)
+    files = list((tmp_path / "outbox" / "rejected").glob("*.finished-run.json"))
+    assert len(files) == 1
+    saved = json.loads(files[0].read_text(encoding="utf-8"))
+    assert saved["distance_mi"] > 0 and "samples" in saved
+    assert s.status.texts[-1] == REJECTED
+    assert s.send_calls == []
+
+
+def flaky_add(outbox, times):
+    real = outbox.add
+    left = {"n": times}
+
+    def add(id, payload):
+        if left["n"] > 0:
+            left["n"] -= 1
+            raise OSError("disk full")
+        real(id, payload)
+
+    outbox.add = add
+
+
+def test_outbox_add_failure_still_sends_the_run(tmp_path):
+    s = Scenario(tmp_path, one_run(), pause_end_s=60)
+    flaky_add(s.outbox, 1)
+    s.run(until=200)
+    assert len(s.send_calls) == 1
+    assert s.status.texts[-1].startswith("Skyrim Runner: run saved, ")
+    assert s.outbox.pending() == []
+
+
+def test_outbox_add_failure_keeps_the_run_in_memory_and_retries_it(tmp_path):
+    s = Scenario(tmp_path, one_run(), pause_end_s=60, send_result=["retry", "ok"])
+    flaky_add(s.outbox, 1)
+    s.run(until=400)                               # first try at ~90 s, retry pass at ~390 s
+    assert len(s.send_calls) == 2
+    assert s.send_calls[0][3] == s.send_calls[1][3]
+    assert s.outbox.pending() == []                # re-added, then sent
+
+
+def test_a_raising_item_does_not_stop_the_retry_pass_or_block_exit(tmp_path):
+    a = "a" * 8 + "-0000-4000-8000-" + "0" * 12
+    b = "b" * 8 + "-0000-4000-8000-" + "0" * 12
+    for i in (a, b):
+        Outbox(tmp_path).add(i, {"v": 1, "distanceMi": 1.0})
+    s = Scenario(tmp_path, [], game=False, send_result={a: RuntimeError("boom"), b: "ok"})
+    exit_t = s.run(until=300)
+    assert b in [c[3] for c in s.send_calls]
+    assert [i for i, _ in s.outbox.pending()] == [a]
+    assert exit_t is not None and 60 <= exit_t <= 65
+
+
+def test_the_treadmill_loop_survives_a_failing_disconnect_handler(tmp_path, monkeypatch):
+    class Flaky(app_mod.BeltTracker):
+        failed = False
+
+        def disconnected(self, t):
+            if not Flaky.failed:
+                Flaky.failed = True
+                raise RuntimeError("tracker bug")
+            return super().disconnected(t)
+
+    monkeypatch.setattr(app_mod, "BeltTracker", Flaky)
+    events = ([(0, "connected", None)] + burst(0.5, 10) + [(11, "error", None),
+              (30, "connected", None)] + burst(30.5, 10))
+    s = Scenario(tmp_path, events, pause_end_s=60)
+    s.run(until=200)
+    assert s.status.texts.count(CONNECTED) == 2    # it reconnected after the failure
+    assert len(s.send_calls) == 1

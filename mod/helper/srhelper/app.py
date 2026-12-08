@@ -6,6 +6,8 @@ never logged here.
 
 import argparse
 import asyncio
+import dataclasses
+import json
 import logging
 import time
 import uuid
@@ -17,7 +19,7 @@ from . import paths
 from .belt import BeltTracker, Paused, Resumed, RunEnded, RunStarted
 from .config import Config, load_config
 from .ftms import TreadmillLink
-from .gamelog import SessionFollower, read_window
+from .gamelog import GameSession, SessionFollower, read_window
 from .join import build_upload
 from .outbox import Outbox
 from .status import (
@@ -88,6 +90,7 @@ class App:
         self._next_retry = self.launch
         self._retry_now = False
         self._retry_failed = False
+        self._unsaved: list = []                # (id, payload) the outbox could not store
         # exit
         self._game_running = True
         self._next_game_check = self.launch
@@ -146,7 +149,10 @@ class App:
                 self._link_down()
             except Exception as e:
                 self._log_error("treadmill", e)
-                self._link_down()
+                try:
+                    self._link_down()
+                except Exception as e2:
+                    self._log_error("treadmill disconnect", e2)
                 await self.d.sleep(RECONNECT_S)
 
     def _link_up(self) -> None:
@@ -218,17 +224,53 @@ class App:
 
     # ----- uploads -----
 
+    def _rejected_dir(self) -> Path:
+        return Path(self.d.tracker_dir) / "outbox" / "rejected"
+
+    def _preserve(self, name: str, data) -> None:
+        """Last resort: keep data in outbox/rejected so it can be recovered by hand."""
+        try:
+            d = self._rejected_dir()
+            d.mkdir(parents=True, exist_ok=True)
+            (d / name).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        except Exception as e:
+            self._log_error("saving a run for manual recovery", e)
+
     async def _finish_run(self, run) -> None:
         try:
-            game = read_window(self.d.sessions_dir, run.started_at, run.ended_at)
             run_id = self.d.new_id()
-            payload = build_upload(run, game, run_id, self.d.tz)
+            try:
+                game = read_window(self.d.sessions_dir, run.started_at, run.ended_at)
+            except Exception as e:
+                self._log_error("reading the game log for a run", e)
+                game = GameSession()
+            try:
+                payload = build_upload(run, game, run_id, self.d.tz)
+            except Exception as e:
+                self._log_error("building the upload", e)
+                try:
+                    payload = build_upload(run, GameSession(), run_id, self.d.tz)
+                except Exception as e2:
+                    self._log_error("building the upload without a track", e2)
+                    self._preserve(f"{run_id}.finished-run.json", dataclasses.asdict(run))
+                    self.d.status.say(REJECTED)
+                    return
             if payload is None:
                 log.info("discarding a run with no distance or time (%.1f s)", run.duration_s)
                 return
             async with self._lock:
-                self.d.outbox.add(run_id, payload)
-                await self._upload(run_id, payload, at_run_end=True)
+                added = True
+                try:
+                    self.d.outbox.add(run_id, payload)
+                except Exception as e:
+                    added = False
+                    self._log_error("saving a run to the outbox", e)
+                result = await self._upload(run_id, payload, at_run_end=True)
+                if not added:
+                    if result == "rejected":
+                        self._preserve(f"{run_id}.json", payload)
+                    elif result != "ok":
+                        self._unsaved.append((run_id, payload))
         except Exception as e:
             self._log_error("finishing a run", e)
         finally:
@@ -262,8 +304,27 @@ class App:
         self._retry_now = False
         self._next_retry = now + RETRY_EVERY_S
         async with self._lock:
-            for run_id, payload in self.d.outbox.pending():
-                result = await self._upload(run_id, payload, at_run_end=False)
+            todo = []                               # (id, payload, only_in_memory)
+            for item in list(self._unsaved):
+                try:
+                    self.d.outbox.add(*item)
+                    self._unsaved.remove(item)
+                except Exception as e:
+                    self._retry_failed = True
+                    self._log_error("saving a run to the outbox", e)
+                    todo.append((*item, True))
+            todo += [(i, p, False) for i, p in self.d.outbox.pending()]
+            for run_id, payload, memory_only in todo:
+                try:
+                    result = await self._upload(run_id, payload, at_run_end=False)
+                except Exception as e:
+                    self._retry_failed = True
+                    self._log_error("sending a pending run", e)
+                    continue
+                if memory_only and result in ("ok", "rejected"):
+                    if result == "rejected":
+                        self._preserve(f"{run_id}.json", payload)
+                    self._unsaved = [x for x in self._unsaved if x[0] != run_id]
                 if result in ("retry", "nokey"):
                     self._retry_failed = True
                     break
@@ -285,7 +346,7 @@ class App:
                 self._retry_now = True          # game just closed: try the outbox right away
             self._game_running = running
         ready = (not self._game_running and self.open_runs == 0 and not self._ended
-                 and (self._retry_failed or not self.d.outbox.pending()))
+                 and (self._retry_failed or not (self._unsaved or self.d.outbox.pending())))
         if not ready:
             self._exit_since = None
             return False
