@@ -2,10 +2,12 @@
 
 #include "Events.h"
 #include "Format.h"
+#include "Helper.h"
 #include "LoadSequence.h"
 #include "LogFile.h"
 #include "Sampler.h"
 #include "SessionWriter.h"
+#include "Status.h"
 #include "Volume.h"
 
 #include <ShlObj.h>
@@ -205,6 +207,38 @@ namespace
         }
     }
 
+    // ---- The helper and its status messages --------------------------------------------
+    //
+    // Game thread, at kDataLoaded: creates the launcher and starts the status poller.
+    // The poller's thread does all of the helper-side work (status.json, the mutex
+    // check, CreateProcessW); the game thread only ever shows a notification. Both are
+    // leaked on purpose, like the sampler.
+    void StartHelper()
+    {
+        static bool started = false;
+        if (started) {
+            return;
+        }
+        started = true;
+
+        try {
+            const auto dir = TrackerDir();
+            if (dir.empty()) {
+                spdlog::error("no Documents folder: the helper isn't launched and no status messages show");
+                return;
+            }
+            auto* const launcher = new sr::HelperLauncher(dir);
+            auto* const poller = new sr::StatusPoller(dir, *launcher);
+            if (poller->Start()) {
+                spdlog::info("status poller started (status.json every 2 s, helper check every 60 s)");
+            } else {
+                spdlog::error("status poller did not start: no helper launch and no status messages this session");
+            }
+        } catch (const std::exception& e) {
+            spdlog::error("helper: start failed: {}", e.what());
+        }
+    }
+
     // ---- config.ini, read off the game thread on each load event ----------------------
     //
     // Each load event (kDataLoaded, kPostLoadGame, kNewGame) takes a number and
@@ -323,6 +357,7 @@ namespace
             case SKSE::MessagingInterface::kDataLoaded:
                 spdlog::info("data loaded");
                 StartTracking();
+                StartHelper();
                 OnLoadEvent();
                 break;
             case SKSE::MessagingInterface::kPreLoadGame:

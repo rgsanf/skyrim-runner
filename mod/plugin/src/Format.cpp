@@ -353,6 +353,39 @@ std::wstring HelperPath(std::wstring_view pluginDllPath)
 
 namespace {
 
+// One argument after argv[0], always quoted. Backslashes are literal except in a run
+// that ends at a quote: that run is doubled, plus one more to escape a literal quote.
+void AppendQuotedArg(std::wstring& out, std::wstring_view arg)
+{
+	out.push_back(L'"');
+	std::size_t backslashes = 0;
+	for (const wchar_t c : arg) {
+		if (c == L'\\') {
+			++backslashes;
+			continue;
+		}
+		out.append(c == L'"' ? backslashes * 2 + 1 : backslashes, L'\\');
+		out.push_back(c);
+		backslashes = 0;
+	}
+	out.append(backslashes * 2, L'\\');  // they precede the closing quote
+	out.push_back(L'"');
+}
+
+}  // namespace
+
+std::wstring HelperCommandLine(std::wstring_view exe, std::wstring_view trackerDir)
+{
+	std::wstring out;
+	out.push_back(L'"');
+	out.append(exe);  // a path holds no quotes; argv[0] ends at the next one
+	out.append(L"\" --dir ");
+	AppendQuotedArg(out, trackerDir);
+	return out;
+}
+
+namespace {
+
 std::string_view TrimIni(std::string_view s)
 {
 	constexpr std::string_view ws = " \t\r";

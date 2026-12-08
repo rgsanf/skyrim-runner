@@ -26,6 +26,8 @@ public:
 	// Messaging listener (game thread): false from kPreLoadGame until kPostLoadGame
 	// reports success or kNewGame arrives. Starts false: no game loaded at launch.
 	static void SetGameLoaded(bool loaded) noexcept;
+	// Any thread: the flag above (the status poller holds messages while it's false).
+	static bool GameLoaded() noexcept;
 
 private:
 	void Run(std::stop_token stop) noexcept;

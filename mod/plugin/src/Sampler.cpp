@@ -61,6 +61,11 @@ void Sampler::SetGameLoaded(bool loaded) noexcept
 	g_gameLoaded.store(loaded);
 }
 
+bool Sampler::GameLoaded() noexcept
+{
+	return g_gameLoaded.load();
+}
+
 bool Sampler::Start() noexcept
 {
 	try {

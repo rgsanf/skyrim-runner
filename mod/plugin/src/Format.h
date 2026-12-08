@@ -60,6 +60,12 @@ std::optional<std::pair<std::int64_t, std::string>> ParseStatus(std::string_view
 // <dir of dll>\SkyrimRunner\SkyrimRunnerHelper.exe
 std::wstring HelperPath(std::wstring_view pluginDllPath);
 
+// The helper's command line: "<exe>" --dir "<trackerDir>" (formats: the plugin
+// passes --dir <TRACKER_DIR>). The exe is argv[0], which takes no escapes, so it's
+// only wrapped in quotes. The folder is quoted for CommandLineToArgvW and the C
+// runtime: spaces, tabs, quotes and a trailing backslash come through unchanged.
+std::wstring HelperCommandLine(std::wstring_view exe, std::wstring_view trackerDir);
+
 // One value from config.ini (formats section 3). Section and key match without
 // regard to ASCII case; the delimiter is the first '=' or ':' on the line; spaces
 // and tabs around keys and values are trimmed. Full-line ';' and '#' comments are
