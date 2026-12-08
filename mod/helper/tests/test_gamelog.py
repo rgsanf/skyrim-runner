@@ -1,0 +1,117 @@
+import json
+
+from srhelper.gamelog import (
+    COMBAT, DEAD, LOADING, MOUNTED, ON_MAP_WS, PAUSED, SITTING,
+    GameSession, Sample, SessionFollower, read_session, read_window,
+)
+
+
+def line(k, t, **kw):
+    return json.dumps({"k": k, "t": t, **kw}) + "\n"
+
+
+def s(t, x=0, y=0, f=0, ws=60, z=0):
+    return line("s", t, ws=ws, x=x, y=y, z=z, f=f)
+
+
+def test_constants():
+    assert (PAUSED, LOADING, MOUNTED, SITTING, DEAD, COMBAT) == (1, 2, 4, 8, 16, 32)
+    assert ON_MAP_WS == frozenset({60, 92445, 93108, 93553, 107119, 229087})
+
+
+def test_reads_all_line_kinds(tmp_path):
+    p = tmp_path / "20261207T000000Z.jsonl"
+    p.write_text(
+        line("start", 1000, v=1, plugin="0.1.0")
+        + s(2000, x=5, y=-6, z=7, f=32)
+        + line("hit", 2500)
+        + line("kill", 3000)
+        + line("load", 4000)
+        + line("weird", 4500)
+        + "not json\n"
+        + '{"k":"s","t":5000}\n'
+        + line("end", 6000),
+        encoding="utf-8",
+    )
+    g = read_session(p)
+    assert g.samples == [Sample(2.0, 60, 5, -6, 7, 32)]
+    assert g.hits == [2.5] and g.kills == [3.0] and g.loads == [4.0]
+    assert g.ended is True
+
+
+def test_skips_cut_off_last_line(tmp_path):
+    p = tmp_path / "a.jsonl"
+    p.write_bytes((s(1000) + s(2000)).encode() + b'{"k":"s","t":3000,"ws":6')
+    g = read_session(p)
+    assert [x.t for x in g.samples] == [1.0, 2.0]
+    assert g.ended is False
+
+
+def test_follower_newest_file_incremental(tmp_path):
+    d = tmp_path
+    assert SessionFollower(d).poll() == GameSession([], [], [], [], False)
+    (d / "20261207T000000Z.jsonl").write_text(s(1000))
+    (d / "notes.txt").write_text("zzz")
+    f = SessionFollower(d)
+    assert [x.t for x in f.poll().samples] == [1.0]
+    new = d / "20261207T000000Z.jsonl"
+    with open(new, "ab") as fh:
+        fh.write(s(2000).encode() + s(3000).encode()[:20])
+    assert [x.t for x in f.poll().samples] == [1.0, 2.0]
+    with open(new, "ab") as fh:
+        fh.write(s(3000).encode()[20:])
+    assert [x.t for x in f.poll().samples] == [1.0, 2.0, 3.0]
+    (d / "20261208T000000Z.jsonl").write_text(s(9000))
+    assert [x.t for x in f.poll().samples] == [9.0]
+
+
+def test_in_combat(tmp_path):
+    (tmp_path / "20261207T000000Z.jsonl").write_text(
+        s(1000) + s(2000, f=COMBAT) + s(3000, f=COMBAT) + s(4000)
+    )
+    f = SessionFollower(tmp_path)
+    f.poll()
+    assert not f.in_combat(1.5)
+    assert f.in_combat(2.5)
+    assert f.in_combat(3.9)
+    assert not f.in_combat(4.5)
+    assert not f.in_combat(0.5)
+    (tmp_path / "20261207T000001Z.jsonl").write_text(s(10000, f=COMBAT))
+    f.poll()
+    assert f.in_combat(12.0)
+    assert not f.in_combat(16.0)
+
+
+def test_on_foot_moving_ignores_paused_and_mounted(tmp_path):
+    (tmp_path / "20261207T000000Z.jsonl").write_text(
+        s(1000, x=0)
+        + s(2000, x=10)  # moving 1
+        + s(3000, x=20, f=PAUSED)  # ignored
+        + s(4000, x=30, f=MOUNTED)  # ignored
+        + s(5000, x=30)  # same pos
+        + s(9000, x=40, ws=0)  # moving, dt capped 2, interior ok
+        + s(10000, x=50, f=SITTING)
+        + s(11000, x=60, f=DEAD)
+        + s(12000, x=70, f=LOADING)
+    )
+    f = SessionFollower(tmp_path)
+    f.poll()
+    assert f.on_foot_moving_s(0) == 3.0
+    assert f.on_foot_moving_s(8.0) == 2.0
+
+
+def test_read_window_merges_files(tmp_path):
+    (tmp_path / "20261207T000000Z.jsonl").write_text(
+        s(1000) + s(2000) + line("kill", 2500) + s(3000)
+    )
+    (tmp_path / "20261207T010000Z.jsonl").write_text(
+        s(4000) + line("hit", 4500) + line("load", 4600) + s(5000) + line("end", 6000)
+    )
+    (tmp_path / "x.txt").write_text("")
+    g = read_window(tmp_path, 2.0, 4.8)
+    assert [x.t for x in g.samples] == [2.0, 3.0, 4.0]
+    assert g.kills == [2.5] and g.hits == [4.5] and g.loads == [4.6]
+    assert g.ended is True
+    g2 = read_window(tmp_path, 1.0, 3.0)
+    assert [x.t for x in g2.samples] == [1.0, 2.0, 3.0]
+    assert g2.ended is False
