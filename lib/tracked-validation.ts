@@ -1,0 +1,127 @@
+import { validDate } from "./run-validation";
+import type { TrackedRunUpload, TrackPoint, UploadFight } from "./tracked-types";
+import { UPLOAD_LIMITS } from "./tracked-types";
+
+export type TrackedValidation = { ok: true; value: TrackedRunUpload } | { ok: false; errors: Record<string, string> };
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isInt = (v: unknown): v is number => isNum(v) && Number.isInteger(v);
+
+/** UTC timestamp in whole seconds, e.g. 2026-12-07T18:02:11Z; returns epoch ms or null. */
+function parseUtc(s: unknown): number | null {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)) return null;
+  const ms = Date.parse(s);
+  if (Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 19) + "Z" !== s) return null;
+  return ms;
+}
+
+/** Checks an upload from the helper; unknown fields are dropped. */
+export function validateTrackedUpload(input: unknown): TrackedValidation {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { ok: false, errors: { form: "Expected a run" } };
+  }
+  const i = input as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+
+  if (i.v !== 1) errors.v = "Unsupported upload version";
+  if (!validDate(i.date)) errors.date = "Pick a valid date";
+
+  const start = parseUtc(i.startedAt);
+  const end = parseUtc(i.endedAt);
+  if (start === null) errors.startedAt = "Enter a UTC time like 2026-12-07T18:02:11Z";
+  if (end === null) errors.endedAt = "Enter a UTC time like 2026-12-07T18:02:11Z";
+  else if (start !== null && end < start) errors.endedAt = "Ended before it started";
+
+  if (!isInt(i.durationSec) || i.durationSec < 1 || i.durationSec > 86400) {
+    errors.durationSec = "Enter a time";
+  }
+  if (!isNum(i.distanceMi) || i.distanceMi <= 0 || i.distanceMi > 100) {
+    errors.distanceMi = "Enter a distance between 0 and 100 miles";
+  }
+  if (!isNum(i.inclinePct) || i.inclinePct < 0 || i.inclinePct > 15) {
+    errors.inclinePct = "Incline must be between 0 and 15%";
+  }
+  if (!isNum(i.climbFt) || i.climbFt < 0) errors.climbFt = "Climb must be zero or more feet";
+
+  const optional: [keyof TrackedRunUpload, number, number, string][] = [
+    ["calories", 0, 10000, "Calories must be a whole number up to 10,000"],
+    ["avgHr", 30, 250, "Heart rate must be a whole number from 30 to 250"],
+  ];
+  for (const [key, min, max, msg] of optional) {
+    const v = i[key];
+    if (v === undefined || v === null) continue;
+    if (!isInt(v) || v < min || v > max) errors[key] = msg;
+  }
+
+  // series: one value per stepSec, equal lengths
+  const s = i.series as Record<string, unknown> | null | undefined;
+  if (typeof s !== "object" || s === null || Array.isArray(s)) {
+    errors.series = "Expected a series";
+  } else if (s.stepSec !== 5) {
+    errors.series = "Series step must be 5 seconds";
+  } else if (!Array.isArray(s.speedMph) || !Array.isArray(s.inclinePct) || s.speedMph.length !== s.inclinePct.length) {
+    errors.series = "Series must have equal lengths";
+  } else if (s.speedMph.length > UPLOAD_LIMITS.seriesLength) {
+    errors.series = "Series too long";
+  } else if (!s.speedMph.every((v) => isNum(v) && v >= 0 && v <= 30) || !s.inclinePct.every((v) => isNum(v) && v >= 0 && v <= 15)) {
+    errors.series = "Series values out of range";
+  }
+
+  // track: pieces of [tSec, x, y, z] integer points, tSec non-decreasing within a piece
+  if (!Array.isArray(i.track) || !i.track.every((p) => Array.isArray(p))) {
+    errors.track = "Expected track pieces";
+  } else {
+    const pieces = i.track as unknown[][];
+    const total = pieces.reduce((n, p) => n + p.length, 0);
+    if (total > UPLOAD_LIMITS.trackPoints) errors.track = "Too many points";
+    else {
+      const bad = pieces.some((piece) =>
+        piece.some((pt, k) => {
+          if (!Array.isArray(pt) || pt.length !== 4 || !pt.every(isInt) || pt[0] < 0) return true;
+          const prev = piece[k - 1] as number[] | undefined;
+          return prev !== undefined && pt[0] < prev[0];
+        }),
+      );
+      if (bad) errors.track = "Track points must be [seconds, x, y, z] whole numbers with time not going backwards";
+    }
+  }
+
+  if (!Array.isArray(i.fights)) errors.fights = "Expected fights";
+  else if (i.fights.length > UPLOAD_LIMITS.fights) errors.fights = "Too many fights";
+  else if (!i.fights.every(validFight)) errors.fights = "Fights need whole-number times, position, kills and hits";
+
+  if (Object.keys(errors).length) return { ok: false, errors };
+
+  const series = s as { speedMph: number[]; inclinePct: number[] };
+  const value: TrackedRunUpload = {
+    v: 1,
+    date: i.date as string,
+    startedAt: i.startedAt as string,
+    endedAt: i.endedAt as string,
+    durationSec: i.durationSec as number,
+    distanceMi: i.distanceMi as number,
+    inclinePct: i.inclinePct as number,
+    climbFt: i.climbFt as number,
+    series: { stepSec: 5, speedMph: series.speedMph, inclinePct: series.inclinePct },
+    track: (i.track as number[][][]).map((piece) => piece.map((p) => [p[0], p[1], p[2], p[3]] as TrackPoint)),
+    fights: (i.fights as UploadFight[]).map((f) => ({
+      startSec: f.startSec, endSec: f.endSec, x: f.x, y: f.y, z: f.z, onMap: f.onMap, kills: f.kills, hits: f.hits,
+    })),
+  };
+  if (isInt(i.calories)) value.calories = i.calories;
+  if (isInt(i.avgHr)) value.avgHr = i.avgHr;
+  return { ok: true, value };
+}
+
+function validFight(f: unknown): boolean {
+  if (typeof f !== "object" || f === null) return false;
+  const o = f as Record<string, unknown>;
+  return (
+    [o.startSec, o.endSec, o.x, o.y, o.z, o.kills, o.hits].every(isInt) &&
+    (o.startSec as number) >= 0 &&
+    (o.endSec as number) >= (o.startSec as number) &&
+    (o.kills as number) >= 0 &&
+    (o.hits as number) >= 0 &&
+    typeof o.onMap === "boolean"
+  );
+}

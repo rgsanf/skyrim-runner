@@ -1,3 +1,5 @@
+import type { TrackedInfo } from "./tracked-types";
+
 export type PlaceKind = "capital" | "town";
 
 /** A place with an icon printed on the map. x/y = icon center; box = icon bbox [x0, y0, x1, y1]. */
@@ -55,4 +57,6 @@ export interface Run {
   notes?: string;
   color: string;
   createdAt: string; // ISO timestamp
+  kind?: "manual" | "tracked"; // absent means manual
+  tracked?: TrackedInfo;
 }

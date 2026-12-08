@@ -7,7 +7,7 @@ export type Validation = { ok: true; value: RunInput } | { ok: false; errors: Re
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-function validDate(s: unknown): s is string {
+export function validDate(s: unknown): s is string {
   if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const [y, m, d] = s.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
