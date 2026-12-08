@@ -10,6 +10,7 @@ This mod records your treadmill runs while you play Skyrim VR and posts them to 
 - Skyrim VR 1.4.15
 - SKSE VR 2.0.12
 - Address Library for VR
+- The Microsoft Visual C++ 2015–2022 Redistributable (x64). Most PCs already have it. If the plugin doesn't load, install it from Microsoft.
 - Bluetooth turned on in Windows
 - A Bluetooth treadmill that supports FTMS, with a name that starts with the `name_prefix` in `config.ini` (`HZ_` by default)
 
@@ -23,6 +24,12 @@ The zip puts two files in your game folder:
 
 - `SKSE\Plugins\SkyrimRunner.dll`
 - `SKSE\Plugins\SkyrimRunner\SkyrimRunnerHelper.exe`
+
+## Updating the mod
+
+Close the helper before you update or reinstall the mod in Vortex. The helper keeps running after you quit the game, and Windows can't replace a program while it runs.
+
+The helper closes by itself a minute or two after you quit the game, once the last run is uploaded or saved for later. To close it right away, open Task Manager, go to the Details tab, and end every `SkyrimRunnerHelper.exe` there (there are usually two). The helper has no window or tray icon. A run that was still open is uploaded the next time the helper starts.
 
 ## One-time setup
 
@@ -46,7 +53,7 @@ The zip puts two files in your game folder:
 4. On Vercel, open your project's Settings, then Environment Variables. Add `UPLOAD_TOKEN` with the same key, then redeploy the site.
 5. Only change `url` if your site lives somewhere other than `https://skyrim-runner.vercel.app`.
 
-Keep each comment on its own line starting with `;`. A comment after a value on the same line makes that value unreadable, so the default is used instead.
+Put each comment on its own line, starting with `;`. Never put a comment after a value on the same line: everything after the `=` counts as the value, the comment included. A comment after `upload_key` makes the site reject every upload, and a comment after `god_mode = off` leaves god mode on.
 
 ## Optional game settings
 
@@ -54,12 +61,14 @@ These go in a `[game]` section of the same `config.ini`. Only the plugin reads t
 
 ```
 [game]
-god_mode = off
+god_mode = on
 volume_boost = 4
 ```
 
 - `god_mode`: God mode is on at every game load. Set `god_mode = off` (or `false`, `0` or `no`) to turn it off.
 - `volume_boost`: How much louder Skyrim's own audio is, from 1 to 8. The default is 4. A value of 1 means no boost, and anything outside 1 to 8 is clamped to that range. A limiter keeps loud moments from clipping.
+
+If the plugin can't read a value, it uses the default and says so in `SkyrimRunner.log`.
 
 ## Messages in the headset
 
@@ -82,6 +91,7 @@ Everything is in `Documents\My Games\Skyrim VR\SKSE\SkyrimRunner\`:
 
 - `config.ini`: your settings.
 - `SkyrimRunner.log`: the plugin's log.
+- `SkyrimRunner.1.log`: the plugin's log from the launch before, kept in case that one crashed.
 - `helper.log`: the helper's log. It rotates, and is moved to `%LOCALAPPDATA%\SkyrimRunner\helper.log` if it can't be written here.
 - `status.json`: the latest message for the headset.
 - `sessions\`: what the game recorded. Files older than 30 days are deleted.
@@ -89,7 +99,7 @@ Everything is in `Documents\My Games\Skyrim VR\SKSE\SkyrimRunner\`:
 - `outbox\rejected\`: runs the site refused.
 - `open-run.json`: a checkpoint of a run in progress. If the helper stopped early, the next launch uploads the run.
 
-The plugin checks about once a minute that the helper is running and starts it again if it isn't.
+The plugin checks about once a minute that the helper is running and starts it again if it isn't. If the helper doesn't stay up after 3 starts in a row, the plugin tries only every 10 minutes, until it sees the helper running again.
 
 ## Building the package
 
