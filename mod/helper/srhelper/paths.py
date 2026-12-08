@@ -74,7 +74,8 @@ def game_running() -> bool:
     try:
         out = subprocess.run(
             ["tasklist", "/FI", "IMAGENAME eq SkyrimVR.exe", "/NH"],
-            capture_output=True, text=True, timeout=10, creationflags=CREATE_NO_WINDOW)
+            capture_output=True, text=True, errors="replace", timeout=10,
+            creationflags=CREATE_NO_WINDOW)
         if out.returncode != 0:
             return True
         return "skyrimvr.exe" in out.stdout.lower()

@@ -98,3 +98,15 @@ def test_logging_rotates_at_1mb_three_files_utf8(tmp_path):
         assert "hello \u2713" in (tmp_path / "helper.log").read_text(encoding="utf-8")
     finally:
         paths.close_logging(handler)
+
+
+def test_game_running_survives_undecodable_tasklist_output(monkeypatch):
+    # tasklist writes in the OEM code page; bytes like 0x81 and 0x8d have no cp1252 meaning.
+    raw = b"INFO: Es werden keine Tasks mit den angegebenen Kriterien ausgef\x81hrt \x8d.\r\n"
+
+    def fake(*a, **k):
+        text = raw.decode(k.get("encoding") or "cp1252", k.get("errors") or "strict")
+        return subprocess.CompletedProcess(a, 0, stdout=text, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    assert paths.game_running() is False          # a decode error used to count as "running"
