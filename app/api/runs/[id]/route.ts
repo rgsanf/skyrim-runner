@@ -22,7 +22,8 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     if (existing.kind === "tracked") {
       const t = validateTrackedEdit(body);
       if (!t.ok) return NextResponse.json({ errors: t.errors }, { status: 400 });
-      const { notes: _old, ...rest } = existing;
+      const rest: Run = { ...existing };
+      delete rest.notes;
       const edited: Run = { ...rest, color: t.value.color ?? existing.color, ...(t.value.notes && { notes: t.value.notes }) };
       await store.put(edited);
       return NextResponse.json(edited);

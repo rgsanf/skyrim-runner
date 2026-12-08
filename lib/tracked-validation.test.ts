@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import sample from "../fixtures/tracked-run.sample.json";
 import { validateTrackedUpload } from "./tracked-validation";
 
-const base = () => structuredClone(sample) as Record<string, any>;
+interface Loose {
+  [key: string]: unknown;
+  series: { speedMph: unknown[]; stepSec: unknown };
+  fights: Record<string, unknown>[];
+}
+const base = () => structuredClone(sample) as unknown as Loose;
 const errorsFor = (input: unknown) => {
   const r = validateTrackedUpload(input);
   if (r.ok) throw new Error("expected failure");
