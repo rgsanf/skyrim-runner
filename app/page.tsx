@@ -10,7 +10,7 @@ import { StatsPanel } from "@/components/sidebar/StatsPanel";
 import { WeeklyChart } from "@/components/sidebar/WeeklyChart";
 import { useOwner } from "@/hooks/useOwner";
 import { useRuns } from "@/hooks/useRuns";
-import { appendStop, highlightFor, mapRunsFor } from "@/lib/page-view";
+import { appendStop, focusPointsFor, highlightFor, mapRunsFor } from "@/lib/page-view";
 import { ROAD_NETWORK } from "@/lib/road-network";
 import { routeForStops } from "@/lib/routing";
 import { summarize, weeklyMiles } from "@/lib/stats";
@@ -47,7 +47,7 @@ export default function Home() {
     () => highlightFor(runs, hiddenIds, formOpen ? formStops : null),
     [runs, hiddenIds, formOpen, formStops],
   );
-  const focusRoute = selectedRunId ? (routeById.get(selectedRunId) ?? null) : null;
+  const focusPoints = useMemo(() => focusPointsFor(runs, selectedRunId), [runs, selectedRunId]);
 
   const openCreate = () => {
     setForm({ mode: "create" });
@@ -114,7 +114,7 @@ export default function Home() {
               previewRoute={previewRoute}
               highlightPlaceIds={highlightPlaceIds}
               onPlaceClick={formOpen ? (id) => setFormStops((s) => appendStop(s, id)) : undefined}
-              focusRoute={focusRoute}
+              focusPoints={focusPoints}
             />
           </div>
         </main>

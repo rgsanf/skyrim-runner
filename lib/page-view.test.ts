@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { appendStop, highlightFor, mapRunsFor } from "./page-view";
+import { appendStop, fightLabel, focusPointsFor, highlightFor, mapRunsFor } from "./page-view";
+import { ROAD_NETWORK } from "./road-network";
+import { routeForStops } from "./routing";
 import type { Run } from "./types";
 
 const run = (id: string, stops: string[]): Run => ({
@@ -18,6 +20,39 @@ const r2 = run("r2", ["whiterun", "windhelm"]);
 const r3 = run("r3", ["whiterun", "ivarstead"]);
 const runs = [r1, r2, r3];
 const none = new Set<string>();
+
+const pieces: [number, number][][] = [
+  [
+    [10, 10],
+    [20, 20],
+  ],
+  [
+    [30, 30],
+    [40, 40],
+  ],
+];
+const tracked = (id: string, over: Partial<NonNullable<Run["tracked"]>> = {}): Run => ({
+  ...run(id, []),
+  kind: "tracked",
+  tracked: {
+    startedAt: "2026-12-01T12:00:00Z",
+    endedAt: "2026-12-01T12:30:00Z",
+    climbFt: 0,
+    skyrimClimbFt: 0,
+    inGameMi: 3,
+    storyMi: 3,
+    pathPx: pieces,
+    fights: [
+      { startSec: 10, endSec: 112, px: [10, 12], kills: 2, hits: 9 },
+      { startSec: 200, endSec: 205, px: null, kills: 4, hits: 4 },
+      { startSec: 300, endSec: 305, px: [30, 32], kills: 1, hits: 1 },
+    ],
+    fightSec: 0,
+    kills: 0,
+    hits: 0,
+    ...over,
+  },
+});
 
 describe("appendStop", () => {
   it("appends a place", () => {
@@ -44,7 +79,51 @@ describe("mapRunsFor", () => {
       ["r2", "normal"],
     ]);
     expect(m[0].color).toBe("#9b1c1c");
-    expect(m[0].route.placeIds).toEqual(["whiterun", "riverwood"]);
+    expect(m[0].lines).toHaveLength(1);
+    expect(m[0].fights).toEqual([]);
+  });
+
+  it("manual run maps to one line", () => {
+    const m = mapRunsFor([r1], { hiddenIds: none, selectedRunId: null });
+    expect(m[0].lines).toEqual([routeForStops(ROAD_NETWORK, r1.stops)!.points]);
+    expect(m[0].fights).toEqual([]);
+  });
+
+  it("tracked run maps to its pieces and fight markers", () => {
+    const m = mapRunsFor([tracked("t1")], { hiddenIds: none, selectedRunId: null });
+    expect(m[0].lines).toEqual(pieces);
+    expect(m[0].fights).toEqual([
+      { px: [10, 12], label: "Fight · 1:42 · 2 kills · 9 hits" },
+      { px: [30, 32], label: "Fight · 0:05 · 1 kill · 1 hit" },
+    ]);
+  });
+
+  it("off-map fights are left out", () => {
+    const m = mapRunsFor([tracked("t1")], { hiddenIds: none, selectedRunId: null });
+    expect(m[0].fights).toHaveLength(2);
+  });
+
+  it("does not draw a tracked run with no lines and no on-map fights", () => {
+    const empty = tracked("t2", { pathPx: [], fights: [] });
+    expect(mapRunsFor([empty], { hiddenIds: none, selectedRunId: null })).toEqual([]);
+  });
+
+  it("emphasis rules unchanged for mixed runs", () => {
+    const mixed = [tracked("t1"), r1, tracked("t3")];
+    expect(emphases(mapRunsFor(mixed, { hiddenIds: none, selectedRunId: null }))).toEqual([
+      ["t1", "newest"],
+      ["r1", "normal"],
+      ["t3", "normal"],
+    ]);
+    expect(emphases(mapRunsFor(mixed, { hiddenIds: none, selectedRunId: "r1" }))).toEqual([
+      ["t1", "dim"],
+      ["r1", "selected"],
+      ["t3", "dim"],
+    ]);
+    expect(emphases(mapRunsFor(mixed, { hiddenIds: none, selectedRunId: null, formOpen: true, editingRunId: "t3" }))).toEqual([
+      ["t1", "dim"],
+      ["r1", "dim"],
+    ]);
   });
 
   it("skips hidden runs", () => {
@@ -76,5 +155,36 @@ describe("highlightFor", () => {
 
   it("otherwise lights every stop of the visible runs, once each", () => {
     expect(highlightFor(runs, new Set(["r3"]), null).sort()).toEqual(["riverwood", "whiterun", "windhelm"]);
+  });
+});
+
+describe("fightLabel", () => {
+  const f = (startSec: number, endSec: number, kills: number, hits: number) => ({ startSec, endSec, kills, hits });
+  it("formats duration, kills and hits", () => {
+    expect(fightLabel(f(10, 112, 2, 9))).toBe("Fight · 1:42 · 2 kills · 9 hits");
+  });
+  it("uses singular and zero forms", () => {
+    expect(fightLabel(f(0, 5, 1, 1))).toBe("Fight · 0:05 · 1 kill · 1 hit");
+    expect(fightLabel(f(0, 5, 0, 0))).toBe("Fight · 0:05 · 0 kills · 0 hits");
+  });
+  it("uses h:mm:ss at an hour or more", () => {
+    expect(fightLabel(f(0, 3725, 3, 3))).toBe("Fight · 1:02:05 · 3 kills · 3 hits");
+  });
+});
+
+describe("focusPointsFor", () => {
+  it("is null with no selection or an unknown run", () => {
+    expect(focusPointsFor([r1], null)).toBeNull();
+    expect(focusPointsFor([r1], "nope")).toBeNull();
+  });
+  it("gives a manual run's route points", () => {
+    expect(focusPointsFor([r1], "r1")).toEqual(routeForStops(ROAD_NETWORK, r1.stops)!.points);
+  });
+  it("gives a tracked run's flattened path", () => {
+    expect(focusPointsFor([tracked("t1")], "t1")).toEqual(pieces.flat());
+  });
+  it("is null with fewer than 2 points", () => {
+    expect(focusPointsFor([tracked("t2", { pathPx: [[[1, 1]]] })], "t2")).toBeNull();
+    expect(focusPointsFor([r3], "r3")).toBeNull();
   });
 });

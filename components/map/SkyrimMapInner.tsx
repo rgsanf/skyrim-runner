@@ -5,14 +5,14 @@ import L from "leaflet";
 import { useEffect } from "react";
 import { ImageOverlay, MapContainer, useMap } from "react-leaflet";
 import { containZoom, IMAGE_BOUNDS, pixelToLatLng, ZOOM_SNAP } from "@/lib/coords";
-import type { Route } from "@/lib/routing";
+import { FightMarkers } from "./FightMarkers";
 import { PlaceIcons } from "./PlaceIcons";
 import { RunRoute } from "./RunRoute";
 import type { SkyrimMapProps } from "./types";
 
 const DRAW_ORDER = { dim: 0, normal: 1, newest: 2, selected: 3 } as const;
 
-export default function SkyrimMapInner({ runs, previewRoute, highlightPlaceIds, onPlaceClick, focusRoute }: SkyrimMapProps) {
+export default function SkyrimMapInner({ runs, previewRoute, highlightPlaceIds, onPlaceClick, focusPoints }: SkyrimMapProps) {
   const ordered = [...runs].sort((a, b) => DRAW_ORDER[a.emphasis] - DRAW_ORDER[b.emphasis]);
   return (
     <MapContainer
@@ -28,12 +28,15 @@ export default function SkyrimMapInner({ runs, previewRoute, highlightPlaceIds, 
     >
       <ImageOverlay url="/skyrim-world-map.jpg" bounds={IMAGE_BOUNDS} />
       {ordered.map((r) => (
-        <RunRoute key={r.id} route={r.route} color={r.color} emphasis={r.emphasis} />
+        <RunRoute key={r.id} lines={r.lines} color={r.color} emphasis={r.emphasis} />
       ))}
-      {previewRoute && <RunRoute route={previewRoute} color="#7a5410" emphasis="selected" dashed />}
+      {previewRoute && <RunRoute lines={[previewRoute.points]} color="#7a5410" emphasis="selected" dashed />}
       <PlaceIcons highlightPlaceIds={highlightPlaceIds} onPlaceClick={onPlaceClick} />
+      {ordered.map((r) => (
+        <FightMarkers key={r.id} fights={r.fights} emphasis={r.emphasis} />
+      ))}
       <FitToContainer />
-      <FocusOn route={focusRoute ?? null} />
+      <FocusOn points={focusPoints ?? null} />
     </MapContainer>
   );
 }
@@ -69,12 +72,12 @@ function FitToContainer() {
   return null;
 }
 
-function FocusOn({ route }: { route: Route | null }) {
+function FocusOn({ points }: { points: [number, number][] | null }) {
   const map = useMap();
   useEffect(() => {
-    if (!route || route.points.length < 2) return;
-    const bounds = L.latLngBounds(route.points.map(([x, y]) => pixelToLatLng(x, y)));
+    if (!points || points.length < 2) return;
+    const bounds = L.latLngBounds(points.map(([x, y]) => pixelToLatLng(x, y)));
     map.flyToBounds(bounds, { padding: [60, 60], duration: 0.6 });
-  }, [map, route]);
+  }, [map, points]);
   return null;
 }

@@ -24,8 +24,17 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
   const out: MapRun[] = [];
   runs.forEach((run, i) => {
     if (hiddenIds.has(run.id) || run.id === editingRunId) return;
-    const route = routeForStops(ROAD_NETWORK, run.stops);
-    if (!route) return;
+    let lines: [number, number][][];
+    const fights: MapRun["fights"] = [];
+    if (run.kind === "tracked" && run.tracked) {
+      lines = run.tracked.pathPx;
+      for (const f of run.tracked.fights) if (f.px) fights.push({ px: f.px, label: fightLabel(f) });
+      if (lines.length === 0 && fights.length === 0) return;
+    } else {
+      const route = routeForStops(ROAD_NETWORK, run.stops);
+      if (!route) return;
+      lines = [route.points];
+    }
     const emphasis: MapRun["emphasis"] = formOpen
       ? "dim"
       : selectedRunId
@@ -35,9 +44,34 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
         : i === 0
           ? "newest"
           : "normal";
-    out.push({ id: run.id, color: run.color, route, emphasis });
+    out.push({ id: run.id, color: run.color, emphasis, lines, fights });
   });
   return out;
+}
+
+function clock(totalSec: number): string {
+  const t = Math.max(0, Math.round(totalSec));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = String(t % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
+/** "Fight · 1:42 · 2 kills · 9 hits" */
+export function fightLabel(f: { startSec: number; endSec: number; kills: number; hits: number }): string {
+  const kills = `${f.kills} ${f.kills === 1 ? "kill" : "kills"}`;
+  const hits = `${f.hits} ${f.hits === 1 ? "hit" : "hits"}`;
+  return `Fight · ${clock(f.endSec - f.startSec)} · ${kills} · ${hits}`;
+}
+
+/** The points the map should fit to for the selected run, or null when there is nothing to fit. */
+export function focusPointsFor(runs: Run[], selectedRunId: string | null): [number, number][] | null {
+  if (!selectedRunId) return null;
+  const run = runs.find((r) => r.id === selectedRunId);
+  if (!run) return null;
+  const points =
+    run.kind === "tracked" && run.tracked ? run.tracked.pathPx.flat() : (routeForStops(ROAD_NETWORK, run.stops)?.points ?? []);
+  return points.length >= 2 ? points : null;
 }
 
 /** Places to light up: the form's stops while it's open, otherwise every stop of the visible runs. */
