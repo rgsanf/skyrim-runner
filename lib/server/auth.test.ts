@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPassphrase, signSession, verifySession } from "./auth";
+import { checkPassphrase, checkUploadKey, signSession, verifySession } from "./auth";
 
 describe("owner session token", () => {
   const t = signSession("s3cret", 1_000);
@@ -40,5 +40,20 @@ describe("checkPassphrase", () => {
   it("refuses to work with a short or missing configured passphrase", () => {
     expect(checkPassphrase("short", "short")).toBe(false);
     expect(checkPassphrase("x", undefined)).toBe(false);
+  });
+});
+
+describe("checkUploadKey", () => {
+  const key = "k".repeat(40);
+  it("accepts the right Bearer key", () => expect(checkUploadKey(`Bearer ${key}`, key)).toBe("ok"));
+  it("rejects wrong, missing and non-Bearer headers", () => {
+    expect(checkUploadKey(`Bearer ${"j".repeat(40)}`, key)).toBe("bad");
+    expect(checkUploadKey(null, key)).toBe("bad");
+    expect(checkUploadKey(key, key)).toBe("bad");
+    expect(checkUploadKey(`Basic ${key}`, key)).toBe("bad");
+  });
+  it("is unconfigured for a short or missing expected key", () => {
+    expect(checkUploadKey("Bearer short", "short")).toBe("unconfigured");
+    expect(checkUploadKey(`Bearer ${key}`, undefined)).toBe("unconfigured");
   });
 });

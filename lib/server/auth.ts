@@ -33,6 +33,16 @@ export function checkPassphrase(input: string, expected: string | undefined): bo
   return timingSafeEqual(a, b);
 }
 
+/** Checks "Bearer <key>" against the configured upload key; a key under 32 chars counts as unconfigured. */
+export function checkUploadKey(authHeader: string | null, expected: string | undefined): "ok" | "bad" | "unconfigured" {
+  if (!expected || expected.length < 32) return "unconfigured";
+  const m = /^Bearer (.+)$/.exec(authHeader ?? "");
+  if (!m) return "bad";
+  const a = createHash("sha256").update(m[1]).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b) ? "ok" : "bad";
+}
+
 export function isOwner(req: NextRequest): boolean {
   return verifySession(req.cookies.get(OWNER_COOKIE)?.value, process.env.SESSION_SECRET ?? "", Date.now());
 }

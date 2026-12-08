@@ -14,6 +14,40 @@ export function validDate(s: unknown): s is string {
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
 }
 
+/** Shared rules for the two owner-editable fields; adds to `errors`, returns the cleaned notes. */
+export function checkNotesAndColor(i: Record<string, unknown>, errors: Record<string, string>): { notes?: string } {
+  let notes: string | undefined;
+  if (i.notes !== undefined && i.notes !== null) {
+    if (typeof i.notes !== "string") errors.notes = "Notes must be text";
+    else {
+      notes = i.notes.trim() || undefined;
+      if (notes && notes.length > 1000) errors.notes = "Notes are limited to 1000 characters";
+    }
+  }
+
+  if (i.color !== undefined && i.color !== null && (typeof i.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(i.color))) {
+    errors.color = "Pick a color";
+  }
+  return { notes };
+}
+
+/** Validates the body of an owner edit to a tracked run: only notes and color are taken. */
+export function validateTrackedEdit(
+  input: unknown,
+): { ok: true; value: { notes?: string; color?: string } } | { ok: false; errors: Record<string, string> } {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { ok: false, errors: { form: "Expected a run" } };
+  }
+  const i = input as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+  const { notes } = checkNotesAndColor(i, errors);
+  if (Object.keys(errors).length) return { ok: false, errors };
+  const value: { notes?: string; color?: string } = {};
+  if (notes) value.notes = notes;
+  if (typeof i.color === "string") value.color = i.color;
+  return { ok: true, value };
+}
+
 /** Checks a run submitted by the owner; unknown fields are dropped, blank notes omitted. */
 export function validateRunInput(input: unknown): Validation {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
@@ -53,18 +87,7 @@ export function validateRunInput(input: unknown): Validation {
     if (!isNum(v) || v < min || v > max || (whole && !Number.isInteger(v))) errors[key] = msg;
   }
 
-  let notes: string | undefined;
-  if (i.notes !== undefined && i.notes !== null) {
-    if (typeof i.notes !== "string") errors.notes = "Notes must be text";
-    else {
-      notes = i.notes.trim() || undefined;
-      if (notes && notes.length > 1000) errors.notes = "Notes are limited to 1000 characters";
-    }
-  }
-
-  if (i.color !== undefined && i.color !== null && (typeof i.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(i.color))) {
-    errors.color = "Pick a color";
-  }
+  const { notes } = checkNotesAndColor(i, errors);
 
   if (Object.keys(errors).length) return { ok: false, errors };
 
