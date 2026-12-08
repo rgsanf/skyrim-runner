@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,9 +17,12 @@ COMBAT = 32
 
 ON_MAP_WS = frozenset({60, 92445, 93108, 93553, 107119, 229087})
 
+log = logging.getLogger("srhelper")
+
 _NAME = re.compile(r"^\d{8}T\d{6}Z\.jsonl$")
 _COMBAT_WINDOW_S = 5.0
 _MAX_STEP_S = 2.0
+_MAX_T_MS = 1e14
 _NOT_ON_FOOT = PAUSED | LOADING | MOUNTED | SITTING | DEAD
 
 
@@ -41,16 +46,20 @@ class GameSession:
 
 
 def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def _apply(g: GameSession, raw: bytes) -> None:
     """Fold one raw line into the session; anything unusable is skipped."""
     try:
-        o = json.loads(raw.decode("utf-8", errors="replace"))
-    except ValueError:
+        _apply_line(g, raw)
+    except (ValueError, OverflowError, RecursionError, TypeError):
         return
-    if not isinstance(o, dict) or not _num(o.get("t")):
+
+
+def _apply_line(g: GameSession, raw: bytes) -> None:
+    o = json.loads(raw.decode("utf-8", errors="replace"))
+    if not isinstance(o, dict) or not _num(o.get("t")) or not 0 < o["t"] < _MAX_T_MS:
         return
     t = o["t"] / 1000
     k = o.get("k")
@@ -77,17 +86,21 @@ def read_session(path) -> GameSession:
 
 
 def _session_files(directory) -> list[Path]:
-    d = Path(directory)
-    if not d.is_dir():
+    try:
+        return sorted(p for p in Path(directory).iterdir() if _NAME.match(p.name))
+    except OSError:
         return []
-    return sorted(p for p in d.iterdir() if _NAME.match(p.name))
 
 
 def read_window(directory, start: float, end: float) -> GameSession:
     """Merge all session files, keeping events with start <= t <= end."""
     out = GameSession()
     for p in _session_files(directory):
-        g = read_session(p)
+        try:
+            g = read_session(p)
+        except OSError as e:
+            log.warning("skipping unreadable session file %s: %s", p, e)
+            continue
         in_win = [x for x in g.samples if start <= x.t <= end]
         out.samples += in_win
         out.kills += [t for t in g.kills if start <= t <= end]

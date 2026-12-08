@@ -115,3 +115,61 @@ def test_read_window_merges_files(tmp_path):
     g2 = read_window(tmp_path, 1.0, 3.0)
     assert [x.t for x in g2.samples] == [1.0, 2.0, 3.0]
     assert g2.ended is False
+
+
+BAD_LINES = [
+    '{"k":"s","t":1500,"ws":NaN,"x":1,"y":1,"z":1,"f":0}\n',
+    '{"k":"s","t":1500,"ws":60,"x":Infinity,"y":1,"z":1,"f":0}\n',
+    '{"k":"s","t":1500,"ws":60,"x":-Infinity,"y":1,"z":1,"f":0}\n',
+    '{"k":"s","t":1500,"ws":60,"x":1e999,"y":1,"z":1,"f":0}\n',
+    '{"k":"s","t":' + "9" * 400 + ',"ws":60,"x":1,"y":1,"z":1,"f":0}\n',
+    '{"k":"kill","t":' + "9" * 400 + "}\n",
+    '{"k":"s","t":"1500","ws":60,"x":1,"y":1,"z":1,"f":0}\n',
+    '{"k":"s","t":1500,"x":1,"y":1,"z":1,"f":0}\n',
+    "[" * 10000 + "]" * 10000 + "\n",
+]
+
+
+def _bad_file(path):
+    path.write_text(s(1000) + "".join(BAD_LINES) + s(2000), encoding="utf-8")
+
+
+def test_bad_lines_skipped_read_session(tmp_path):
+    p = tmp_path / "20261207T000000Z.jsonl"
+    _bad_file(p)
+    g = read_session(p)
+    assert [x.t for x in g.samples] == [1.0, 2.0]
+    assert g.kills == []
+
+
+def test_bad_lines_skipped_poll(tmp_path):
+    _bad_file(tmp_path / "20261207T000000Z.jsonl")
+    g = SessionFollower(tmp_path).poll()
+    assert [x.t for x in g.samples] == [1.0, 2.0]
+
+
+def test_bad_lines_skipped_read_window(tmp_path):
+    _bad_file(tmp_path / "20261207T000000Z.jsonl")
+    assert [x.t for x in read_window(tmp_path, 0, 10).samples] == [1.0, 2.0]
+
+
+def test_read_window_skips_unreadable_file(tmp_path, monkeypatch):
+    import srhelper.gamelog as gl
+
+    (tmp_path / "20261207T000000Z.jsonl").write_text(s(1000))
+    (tmp_path / "20261207T010000Z.jsonl").write_text(s(2000))
+    real = gl.read_session
+
+    def flaky(p):
+        if p.name.startswith("20261207T00"):
+            raise PermissionError("locked")
+        return real(p)
+
+    monkeypatch.setattr(gl, "read_session", flaky)
+    assert [x.t for x in read_window(tmp_path, 0, 10).samples] == [2.0]
+
+
+def test_missing_dir(tmp_path):
+    d = tmp_path / "nope"
+    assert SessionFollower(d).poll() == GameSession()
+    assert read_window(d, 0, 10) == GameSession()
