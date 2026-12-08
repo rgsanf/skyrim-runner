@@ -87,7 +87,9 @@ name_prefix = HZ_
 
 `url` is a placeholder for Ryan's real Vercel address, which he sets once.
 
-Optional, read only by the game plugin: a `[game]` section with `god_mode = off` turns off the plugin's god mode. It's on when the section or key is missing. The helper neither writes nor reads it.
+Optional, read only by the game plugin, in a `[game]` section. The helper neither writes nor reads either key.
+- `god_mode = off` turns off the plugin's god mode. It's on when the section or key is missing.
+- `volume_boost = <1..8>` sets how much the plugin amplifies Skyrim's audio (1 = no boost). It's 4 when missing or unreadable, and values outside 1..8 are clamped.
 
 Other files:
 - `outbox\<id>.json`: runs not yet accepted by the site.

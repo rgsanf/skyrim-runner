@@ -120,6 +120,12 @@ can't write a log file cleanly.
   management"): whenever a save is loaded or a new game starts, the plugin makes sure god mode is
   on, the same state as the console's `tgm`. On by default; `god_mode = off` under `[game]` in
   `config.ini` turns it off. Fights are still tracked (hits and kills still happen).
+- **Volume boost** (added 2026-12-08 at Ryan's request: the game's audio "is definitely not loud
+  enough, and can stand being 3, 4, or 5x louder"; the treadmill's noise is part of why): the plugin
+  amplifies Skyrim's own audio past the menu's 100% cap. The default is 4x, and `volume_boost = <1..8>`
+  under `[game]` in `config.ini` changes it (1 = off). Loud peaks must not crackle, so use a limiter
+  or equivalent. Skyrim only, with no system installs. Ryan chose this over a system-wide booster
+  (Equalizer APO), which stays the fallback if Skyrim can't be amplified cleanly.
 - **Calibration dump**: once (and on request), writes the world positions of the map markers for
   every place in `lib/places.json` (and any other named markers useful as control points) so the
   site can map game coordinates onto the paper map.
