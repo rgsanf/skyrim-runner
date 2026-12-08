@@ -11,15 +11,11 @@
 
 namespace xa27 {
 
-// Found in XAudio2_7.dll and XAPOFX1_5.dll (June 2010 xapo.h).
+// The June 2010 xapo.h ids (found in XAudio2_7.dll and XAPOFX1_5.dll).
 // {A90BC001-E897-E897-55E4-9E4700000000}
 inline constexpr GUID IID_IXAPO = { 0xA90BC001, 0xE897, 0xE897, { 0x55, 0xE4, 0x9E, 0x47, 0x00, 0x00, 0x00, 0x00 } };
 // {A90BC001-E897-E897-55E4-9E4700000001}
 inline constexpr GUID IID_IXAPOParameters = { 0xA90BC001, 0xE897, 0xE897, { 0x55, 0xE4, 0x9E, 0x47, 0x00, 0x00, 0x00, 0x01 } };
-// XAPOFX1_5.dll's FXMasteringLimiter, read back from the object's own registration
-// properties (friendly name "FXMasteringLimiter").
-// {A90BC001-E897-E897-7439-435500000001}
-inline constexpr GUID CLSID_FXMasteringLimiter = { 0xA90BC001, 0xE897, 0xE897, { 0x74, 0x39, 0x43, 0x55, 0x00, 0x00, 0x00, 0x01 } };
 // KSDATAFORMAT_SUBTYPE_IEEE_FLOAT {00000003-0000-0010-8000-00AA00389B71}
 inline constexpr GUID SUBTYPE_IEEE_FLOAT = { 0x00000003, 0x0000, 0x0010, { 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71 } };
 
@@ -31,13 +27,6 @@ inline constexpr UINT32 XAPO_FLAG_BITSPERSAMPLE_MUST_MATCH = 0x04;
 inline constexpr UINT32 XAPO_FLAG_BUFFERCOUNT_MUST_MATCH = 0x08;
 inline constexpr UINT32 XAPO_FLAG_INPLACE_SUPPORTED = 0x10;
 inline constexpr UINT32 XAPO_FLAG_INPLACE_REQUIRED = 0x20;
-
-inline constexpr UINT32 FXMASTERINGLIMITER_MIN_RELEASE = 1;
-inline constexpr UINT32 FXMASTERINGLIMITER_MAX_RELEASE = 20;
-inline constexpr UINT32 FXMASTERINGLIMITER_DEFAULT_RELEASE = 6;
-inline constexpr UINT32 FXMASTERINGLIMITER_MIN_LOUDNESS = 1;
-inline constexpr UINT32 FXMASTERINGLIMITER_MAX_LOUDNESS = 1800;
-inline constexpr UINT32 FXMASTERINGLIMITER_DEFAULT_LOUDNESS = 1000;
 
 #pragma pack(push, 1)
 
@@ -100,12 +89,6 @@ struct XAUDIO2_VOICE_DETAILS
 	UINT32 InputSampleRate;
 };
 
-struct FXMASTERINGLIMITER_PARAMETERS
-{
-	UINT32 Release;   // release time (tuning factor, no units), 1..20
-	UINT32 Loudness;  // loudness target (threshold), 1..1800
-};
-
 #pragma pack(pop)
 
 // IXAPO (2.7 interface id; the method order is the same in every version).
@@ -152,9 +135,5 @@ struct __declspec(novtable) IXAudio2Voice
 	virtual void STDMETHODCALLTYPE GetOutputMatrix(IXAudio2Voice* pDestinationVoice, UINT32 SourceChannels, UINT32 DestinationChannels, float* pLevelMatrix) = 0;
 	virtual void STDMETHODCALLTYPE DestroyVoice() = 0;
 };
-
-// XAPOFX1_5.dll's factory. The 2.8+ version adds (pInitData, InitDataByteSize);
-// callers pass nullptr, 0, which is harmless on x64 if the DLL takes only two.
-using CreateFXFn = HRESULT(__cdecl*)(REFCLSID clsid, IUnknown** ppEffect, const void* pInitData, UINT32 InitDataByteSize);
 
 }  // namespace xa27
