@@ -2,7 +2,17 @@ import { validDate } from "./run-validation";
 import type { TrackedRunUpload, TrackPoint, UploadFight } from "./tracked-types";
 import { UPLOAD_LIMITS } from "./tracked-types";
 
-export type TrackedValidation = { ok: true; value: TrackedRunUpload } | { ok: false; errors: Record<string, string> };
+/** `tooLarge` marks a count limit (points, series, fights) being exceeded; the route answers 413. */
+export type TrackedValidation =
+  | { ok: true; value: TrackedRunUpload }
+  | { ok: false; errors: Record<string, string>; tooLarge?: boolean };
+
+/** Game-unit bounds; Tamriel spans roughly +-250,000 in x and y. */
+const XY_MAX = 400_000;
+const Z_MAX = 100_000;
+const MAX_SPAN_SEC = 172_800; // 2 days
+const SPAN_SLACK_SEC = 60;
+const COUNT_MAX = 10_000;
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isInt = (v: unknown): v is number => isNum(v) && Number.isInteger(v);
@@ -22,6 +32,7 @@ export function validateTrackedUpload(input: unknown): TrackedValidation {
   }
   const i = input as Record<string, unknown>;
   const errors: Record<string, string> = {};
+  let tooLarge = false;
 
   if (i.v !== 1) errors.v = "Unsupported upload version";
   if (!validDate(i.date)) errors.date = "Pick a valid date";
@@ -31,6 +42,11 @@ export function validateTrackedUpload(input: unknown): TrackedValidation {
   if (start === null) errors.startedAt = "Enter a UTC time like 2026-12-07T18:02:11Z";
   if (end === null) errors.endedAt = "Enter a UTC time like 2026-12-07T18:02:11Z";
   else if (start !== null && end < start) errors.endedAt = "Ended before it started";
+  else if (start !== null && (end - start > MAX_SPAN_SEC * 1000 || end === start)) {
+    errors.endedAt = "A run must last more than 0 seconds and at most 2 days";
+  }
+  // Latest second a sample or fight may carry; unbounded only when the times already failed.
+  const maxT = start !== null && end !== null && !errors.endedAt ? (end - start) / 1000 + SPAN_SLACK_SEC : Infinity;
 
   if (!isInt(i.durationSec) || i.durationSec < 1 || i.durationSec > 86400) {
     errors.durationSec = "Enter a time";
@@ -63,6 +79,7 @@ export function validateTrackedUpload(input: unknown): TrackedValidation {
     errors.series = "Series must have equal lengths";
   } else if (s.speedMph.length > UPLOAD_LIMITS.seriesLength) {
     errors.series = "Series too long";
+    tooLarge = true;
   } else if (!s.speedMph.every((v) => isNum(v) && v >= 0 && v <= 30) || !s.inclinePct.every((v) => isNum(v) && v >= 0 && v <= 15)) {
     errors.series = "Series values out of range";
   }
@@ -73,24 +90,29 @@ export function validateTrackedUpload(input: unknown): TrackedValidation {
   } else {
     const pieces = i.track as unknown[][];
     const total = pieces.reduce((n, p) => n + p.length, 0);
-    if (total > UPLOAD_LIMITS.trackPoints) errors.track = "Too many points";
-    else {
+    if (total > UPLOAD_LIMITS.trackPoints) {
+      errors.track = "Too many points";
+      tooLarge = true;
+    } else {
       const bad = pieces.some((piece) =>
         piece.some((pt, k) => {
-          if (!Array.isArray(pt) || pt.length !== 4 || !pt.every(isInt) || pt[0] < 0) return true;
+          if (!Array.isArray(pt) || pt.length !== 4 || !pt.every(isInt) || pt[0] < 0 || pt[0] > maxT) return true;
+          if (!inWorld(pt[1], pt[2], pt[3])) return true;
           const prev = piece[k - 1] as number[] | undefined;
           return prev !== undefined && pt[0] < prev[0];
         }),
       );
-      if (bad) errors.track = "Track points must be [seconds, x, y, z] whole numbers with time not going backwards";
+      if (bad) errors.track = "Track points must be [seconds, x, y, z] whole numbers inside the run and the world, with time not going backwards";
     }
   }
 
   if (!Array.isArray(i.fights)) errors.fights = "Expected fights";
-  else if (i.fights.length > UPLOAD_LIMITS.fights) errors.fights = "Too many fights";
-  else if (!i.fights.every(validFight)) errors.fights = "Fights need whole-number times, position, kills and hits";
+  else if (i.fights.length > UPLOAD_LIMITS.fights) {
+    errors.fights = "Too many fights";
+    tooLarge = true;
+  } else if (!i.fights.every((f) => validFight(f, maxT))) errors.fights = "Fights need whole-number times, position, kills and hits";
 
-  if (Object.keys(errors).length) return { ok: false, errors };
+  if (Object.keys(errors).length) return tooLarge ? { ok: false, errors, tooLarge } : { ok: false, errors };
 
   const series = s as { speedMph: number[]; inclinePct: number[] };
   const value: TrackedRunUpload = {
@@ -113,15 +135,23 @@ export function validateTrackedUpload(input: unknown): TrackedValidation {
   return { ok: true, value };
 }
 
-function validFight(f: unknown): boolean {
+const inWorld = (x: number, y: number, z: number) =>
+  Math.abs(x) <= XY_MAX && Math.abs(y) <= XY_MAX && Math.abs(z) <= Z_MAX;
+
+function validFight(f: unknown, maxT: number): boolean {
   if (typeof f !== "object" || f === null) return false;
   const o = f as Record<string, unknown>;
+  if (![o.startSec, o.endSec, o.x, o.y, o.z, o.kills, o.hits].every(isInt)) return false;
+  const [start, end, x, y, z, kills, hits] = [o.startSec, o.endSec, o.x, o.y, o.z, o.kills, o.hits] as number[];
   return (
-    [o.startSec, o.endSec, o.x, o.y, o.z, o.kills, o.hits].every(isInt) &&
-    (o.startSec as number) >= 0 &&
-    (o.endSec as number) >= (o.startSec as number) &&
-    (o.kills as number) >= 0 &&
-    (o.hits as number) >= 0 &&
+    start >= 0 &&
+    end >= start &&
+    end <= maxT &&
+    inWorld(x, y, z) &&
+    kills >= 0 &&
+    kills <= COUNT_MAX &&
+    hits >= 0 &&
+    hits <= COUNT_MAX &&
     typeof o.onMap === "boolean"
   );
 }
