@@ -2,6 +2,15 @@ cmake_minimum_required(VERSION 3.21)
 
 project(SkyrimRunner VERSION 0.1.0 LANGUAGES CXX)
 
+# The plugin's version lives in the project() line above: main.cpp gets it as compile
+# definitions and build-mod.ps1 reads it from that line. vcpkg.json's version-string
+# has to match it.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg.json" SKYRIMRUNNER_VCPKG_JSON)
+string(JSON SKYRIMRUNNER_VCPKG_VERSION GET "${SKYRIMRUNNER_VCPKG_JSON}" "version-string")
+if(NOT SKYRIMRUNNER_VCPKG_VERSION STREQUAL PROJECT_VERSION)
+    message(FATAL_ERROR "vcpkg.json version-string is ${SKYRIMRUNNER_VCPKG_VERSION}, but the project version is ${PROJECT_VERSION}: set both to the same version")
+endif()
+
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -31,6 +40,10 @@ target_link_libraries(SkyrimRunnerFormat PUBLIC ole32)
 add_library(SkyrimRunner SHARED src/main.cpp src/Sampler.cpp src/Events.cpp src/Volume.cpp src/GodMode.cpp src/Helper.cpp src/Status.cpp)
 target_compile_features(SkyrimRunner PRIVATE cxx_std_23)
 target_link_libraries(SkyrimRunner PRIVATE SkyrimRunnerFormat CommonLibSSE::CommonLibSSE)
+target_compile_definitions(SkyrimRunner PRIVATE
+    SKYRIMRUNNER_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+    SKYRIMRUNNER_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+    SKYRIMRUNNER_VERSION_PATCH=${PROJECT_VERSION_PATCH})
 target_precompile_headers(SkyrimRunner PRIVATE src/PCH.h)
 set_target_properties(SkyrimRunner PROPERTIES PREFIX "")
 

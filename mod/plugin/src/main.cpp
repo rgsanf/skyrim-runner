@@ -20,10 +20,18 @@
 
 using namespace std::literals;
 
+// The plugin's version: CMakeLists.txt's project(VERSION), passed in as compile
+// definitions, so it's set in one place.
+#if !defined(SKYRIMRUNNER_VERSION_MAJOR) || !defined(SKYRIMRUNNER_VERSION_MINOR) || !defined(SKYRIMRUNNER_VERSION_PATCH)
+#    error "SKYRIMRUNNER_VERSION_MAJOR, _MINOR and _PATCH come from CMakeLists.txt (project VERSION)"
+#endif
+#define SKYRIMRUNNER_STRINGIZE_(x) #x
+#define SKYRIMRUNNER_STRINGIZE(x) SKYRIMRUNNER_STRINGIZE_(x)
+
 // SKSE VR 2.0.12 loads plugins through SKSEPlugin_Query and SKSEPlugin_Load;
 // SKSEPluginInfo exports both Query and the version block (Skyrim VR 1.4.15).
 SKSEPluginInfo(
-    .Version = REL::Version{ 0, 1, 0, 0 },
+    .Version = REL::Version{ SKYRIMRUNNER_VERSION_MAJOR, SKYRIMRUNNER_VERSION_MINOR, SKYRIMRUNNER_VERSION_PATCH, 0 },
     .Name = "SkyrimRunner"sv,
     .Author = "Ryan Sanford"sv,
     .StructCompatibility = SKSE::StructCompatibility::Independent,
@@ -31,7 +39,9 @@ SKSEPluginInfo(
 
 namespace
 {
-    constexpr auto kPluginVersion = "0.1.0"sv;
+    // "major.minor.patch", as in the session file's start line and the log.
+    constexpr std::string_view kPluginVersion = SKYRIMRUNNER_STRINGIZE(SKYRIMRUNNER_VERSION_MAJOR) "." SKYRIMRUNNER_STRINGIZE(
+        SKYRIMRUNNER_VERSION_MINOR) "." SKYRIMRUNNER_STRINGIZE(SKYRIMRUNNER_VERSION_PATCH);
 
     // Set once at kDataLoaded and never freed: nothing of ours is destroyed at
     // exit, so no destructor can join a thread or wait on a lock then.
