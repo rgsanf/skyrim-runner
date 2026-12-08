@@ -1,0 +1,28 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "vr",
+      "displayName": "Skyrim VR (MSVC, Visual Studio 2022)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
+        "VCPKG_HOST_TRIPLET": "x64-windows-static-md",
+        "CMAKE_POLICY_VERSION_MINIMUM": "3.5",
+        "ENABLE_SKYRIM_VR": "ON",
+        "ENABLE_SKYRIM_SE": "OFF",
+        "ENABLE_SKYRIM_AE": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "vr-release",
+      "configurePreset": "vr",
+      "configuration": "Release"
+    }
+  ]
+}

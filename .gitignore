@@ -53,3 +53,8 @@ __pycache__/
 mod/helper/.venv/
 mod/helper/build/
 mod/helper/dist/
+
+# game plugin
+mod/plugin/build/
+vcpkg_installed/
+mod/dist/
