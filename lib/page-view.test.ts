@@ -100,7 +100,10 @@ describe("mapRunsFor", () => {
 
   it("off-map fights are left out", () => {
     const m = mapRunsFor([tracked("t1")], { hiddenIds: none, selectedRunId: null });
-    expect(m[0].fights).toHaveLength(2);
+    expect(m[0].fights).toEqual([
+      { px: [10, 12], label: "Fight · 1:42 · 2 kills · 9 hits" },
+      { px: [30, 32], label: "Fight · 0:05 · 1 kill · 1 hit" },
+    ]);
   });
 
   it("does not draw a tracked run with no lines and no on-map fights", () => {
