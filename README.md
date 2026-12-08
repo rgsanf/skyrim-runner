@@ -3,7 +3,7 @@
 A run log for treadmill runs taken through Skyrim VR. Each run goes from town to town
 (two stops or more), and its route is drawn along the printed roads of the in-game
 "Province of Skyrim" paper map, with the towns' own map icons as markers. Alongside the map: totals, miles
-per week, holds visited, and "Skyrim miles" (how far the route would be on the
+per week, holds visited, and "story miles" (how far the route would be on the
 province's roads).
 
 Anyone with the link can look. Only the owner, signed in with a passphrase, can log,
@@ -53,6 +53,37 @@ Without a database on Vercel, the runs API answers `503 Database not configured`
 rather than writing to Vercel's temporary disk. If `ADMIN_PASSPHRASE` is missing or shorter than 12
 characters, or `SESSION_SECRET` is missing, sign-in answers `500 Owner login not configured`.
 
+## Tracked runs
+
+A tracked run is uploaded by a helper on the PC instead of being typed in. It carries the
+path you walked in-game, its fights, and speed and incline over time. The map draws the
+path and a crossed-swords marker at each fight, and the run list shows the numbers, the
+fights and a height profile under the selected run. The owner can edit only its notes and
+color.
+
+- `UPLOAD_TOKEN`: the key the helper sends, at least 32 characters. Generate one with
+  `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Set it in
+  Vercel under **Settings -> Environment Variables** (and in `.env.local` to try it locally),
+  and put the same value in the helper's `config.ini` as `upload_key`.
+- `PUT /api/tracked-runs/:id` uploads a run. Send `Authorization: Bearer <UPLOAD_TOKEN>`; the id
+  is a lowercase UUID v4 chosen by the helper, so uploading the same id again replaces the run
+  rather than adding a second one. `fixtures/tracked-run.sample.json` is a sample body.
+- `GET /api/runs/:id/detail` returns the heavy data for one run (path points, fights, height
+  series). `GET /api/runs` stays small and leaves it out.
+- The body format and its limits are in `docs/superpowers/plans/2026-12-07-tracker-formats.md`
+  (section 4).
+
+```bash
+curl -X PUT http://localhost:3000/api/tracked-runs/<uuid>   -H "Authorization: Bearer $UPLOAD_TOKEN" -H "Content-Type: application/json"   --data-binary @fixtures/tracked-run.sample.json
+```
+
+**Story miles vs in-game miles.** In-game miles are the real distance you moved in the game's
+world units. Story miles are the length of the path as drawn on the printed map, times the
+same miles-per-pixel factor used for logged routes, so they are how far the trip would be on
+the province's roads (the map is not to scale with the game world, so the two differ). The
+path is placed on the map using the markers in `lib/game-markers.json`; see "Re-extracting
+map markers" under "Re-tracing roads or icons" below to regenerate them.
+
 ## How it works
 
 | Piece | Where |
@@ -65,7 +96,7 @@ characters, or `SESSION_SECRET` is missing, sign-in answers `500 Owner login not
 | Skyrim miles: one miles-per-pixel factor fitted to 36 known capital-to-capital road distances | `lib/skyrim-miles.ts` |
 | Totals, holds visited, miles per week | `lib/stats.ts` |
 | Run validation (shared by the form and the API) | `lib/run-validation.ts` |
-| API: `GET/POST /api/runs`, `PUT/DELETE /api/runs/:id`, `POST /api/login`, `POST /api/logout`, `GET /api/session` | `app/api/` |
+| API: `GET/POST /api/runs`, `PUT/DELETE /api/runs/:id`, `GET /api/runs/:id/detail`, `PUT /api/tracked-runs/:id`, `POST /api/login`, `POST /api/logout`, `GET /api/session` | `app/api/` |
 | Storage: Upstash Redis hash `runs`, or a JSON file locally | `lib/server/run-store*.ts` |
 
 Stops are the 9 hold capitals and 6 towns that have a printed icon and a printed road. Ivarstead
