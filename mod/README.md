@@ -97,6 +97,7 @@ Everything is in `Documents\My Games\Skyrim VR\SKSE\SkyrimRunner\`:
 - `sessions\`: what the game recorded. Files older than 30 days are deleted.
 - `outbox\`: runs the site hasn't accepted yet. They are retried.
 - `outbox\rejected\`: runs the site refused.
+- `archive\`: a copy of every run the helper built (`<run id>.json`, the same data it uploads), written before the first upload attempt and kept forever. Nothing deletes these files.
 - `open-run.json`: a checkpoint of a run in progress. If the helper stopped early, the next launch uploads the run.
 
 The plugin checks about once a minute that the helper is running and starts it again if it isn't. If the helper doesn't stay up after 3 starts in a row, the plugin tries only every 10 minutes, until it sees the helper running again.

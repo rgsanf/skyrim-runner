@@ -9,6 +9,8 @@ import dataclasses
 import hashlib
 import json
 import logging
+import os
+import re
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -22,6 +24,10 @@ RETRY_EVERY_S = 300
 REJECT_REASON = "site rejected the run (HTTP 400 or 413), see helper.log"
 KEY_REFUSED = ("upload key refused (HTTP 401); runs stay in the outbox until the key in "
                "config.ini changes")
+
+# Run ids are uuid4 strings from the helper's own generator (checkpoint recovery accepts only that
+# shape too); anything else is refused here so an id can never name a path outside archive/.
+_SAFE_ID = re.compile(r"[0-9A-Za-z_-]{1,64}")
 
 
 def _key_hash(key: str) -> str:
@@ -56,6 +62,20 @@ class Uploads:
         except Exception as e:
             self._log_error("saving a run for manual recovery", e)
             return False
+
+    def _archive(self, run_id: str, payload: dict) -> None:
+        """Keep a permanent copy of the upload in archive/<run id>.json. Never raises: the
+        archive must not cost a run."""
+        try:
+            if not _SAFE_ID.fullmatch(run_id):
+                raise ValueError("run id is not a safe file name")
+            d = Path(self.d.tracker_dir) / "archive"
+            d.mkdir(parents=True, exist_ok=True)
+            tmp = d / f"{run_id}.json.tmp"
+            tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, d / f"{run_id}.json")
+        except Exception as e:
+            self._log_error("archiving a run", e)
 
     def _settle_unstored(self, run_id: str, payload: dict, result: str) -> bool:
         """For a run the outbox couldn't store: True once it needs no more tries (sent, or
@@ -95,6 +115,7 @@ class Uploads:
                 log.info("discarding a run with no distance or time (%.1f s)", run.duration_s)
                 self._ckpt.release(run_id)
                 return
+            self._archive(run_id, payload)
             async with self._lock:
                 added = True
                 try:
