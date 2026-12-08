@@ -1,5 +1,8 @@
 #include "GodMode.h"
 
+#include "GodModeGuard.h"
+
+#include <cstdint>
 #include <exception>
 #include <format>
 #include <string>
@@ -26,8 +29,9 @@ namespace {
 // kProtectedByGodMode actor values can't drop while it's on), so a flag set
 // between frames takes effect from the next hit.
 
-// The flag, or nullptr with why set.
-bool* GodModeFlag(std::string& why)
+// The flag's byte, or nullptr with why set. A bool holding anything but 0 or 1 can't
+// be read as a bool safely, so it's read (and written) as a byte.
+std::uint8_t* GodModeFlag(std::string& why)
 {
 	if (!REL::Module::IsVR()) {
 		why = "not Skyrim VR";
@@ -45,8 +49,10 @@ bool* GodModeFlag(std::string& why)
 		why = "the flag's address isn't in SkyrimVR.exe's data section";
 		return nullptr;
 	}
-	return flag.get();
+	return reinterpret_cast<std::uint8_t*>(flag.get());
 }
+
+GodModeGuard g_guard;  // game thread only: EnsureGodMode
 
 void LogNotOn(const char* why) noexcept
 {
@@ -70,17 +76,31 @@ void EnsureGodMode(bool wanted) noexcept
 			return;
 		}
 		std::string why;
-		bool* const flag = GodModeFlag(why);
+		std::uint8_t* const flag = GodModeFlag(why);
 		if (!flag) {
 			LogNotOn(why.c_str());
 			return;
 		}
-		if (*flag) {
+		const std::uint8_t byte = *flag;
+		switch (g_guard.Check(byte)) {
+		case GodModeStep::TurnOn:
+			*flag = 1;
+			spdlog::info("god mode on");
+			return;
+		case GodModeStep::AlreadyOn:
 			spdlog::info("god mode already on");
 			return;
+		case GodModeStep::Refuse: {
+			const auto refused = std::format(
+				"the flag's byte reads 0x{:02X}, not 0 or 1, so its address may be wrong; it isn't written this "
+				"session (logged once)",
+				byte);
+			LogNotOn(refused.c_str());
+			return;
 		}
-		*flag = true;
-		spdlog::info("god mode on");
+		case GodModeStep::Refused:
+			return;  // logged at the first refusal
+		}
 	} catch (const std::exception& e) {
 		LogNotOn(e.what());
 	} catch (...) {

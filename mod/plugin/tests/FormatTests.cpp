@@ -9,6 +9,7 @@
 #include <string>
 
 #include "Format.h"
+#include "GodModeGuard.h"
 #include "LoadSequence.h"
 
 using namespace fmt_;
@@ -422,6 +423,35 @@ TEST_CASE("GodModeWanted: a missing key, a commented-out key or one outside [gam
 	CHECK(GodModeWanted("god_mode = off\n[game]\nvolume_boost = 4\n"));
 	CHECK(GodModeWanted("[game]\nvolume_boost = 4\n[site]\ngod_mode = off\n"));
 	CHECK_FALSE(GodModeWanted("[game]\ngod_mode = off\n[game]\ngod_mode = on\n"));  // the first one wins
+}
+
+// ---- GodModeGuard: the flag's byte before it's written ----------------------------
+
+TEST_CASE("GodModeGuard: 0 is turned on, 1 is already on, every time")
+{
+	sr::GodModeGuard guard;
+	for (int i = 0; i < 3; ++i) {
+		CHECK(guard.Check(0) == sr::GodModeStep::TurnOn);
+		CHECK(guard.Check(1) == sr::GodModeStep::AlreadyOn);
+	}
+}
+
+TEST_CASE("GodModeGuard: any byte but 0 or 1 is refused")
+{
+	for (int byte = 2; byte <= 255; ++byte) {
+		sr::GodModeGuard guard;
+		CHECK(guard.Check(static_cast<std::uint8_t>(byte)) == sr::GodModeStep::Refuse);
+	}
+}
+
+TEST_CASE("GodModeGuard: after one refusal the flag is never written this session, and the refusal is logged once")
+{
+	sr::GodModeGuard guard;
+	CHECK(guard.Check(0) == sr::GodModeStep::TurnOn);
+	CHECK(guard.Check(0x80) == sr::GodModeStep::Refuse);
+	CHECK(guard.Check(0) == sr::GodModeStep::Refused);  // the address is suspect: a 0 there isn't written either
+	CHECK(guard.Check(1) == sr::GodModeStep::Refused);
+	CHECK(guard.Check(0x80) == sr::GodModeStep::Refused);
 }
 
 // ---- Load events: one off-thread read of config.ini, applied in order ------------

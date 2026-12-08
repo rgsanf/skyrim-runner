@@ -13,7 +13,9 @@ namespace sr {
 // Wanted and off: sets the flag and logs "god mode on". Wanted and already on:
 // logs "god mode already on". Not wanted: leaves god mode as it is (never turns
 // it off) and logs one line. When it can't act, logs one line saying why and
-// leaves the game alone. Never throws.
+// leaves the game alone. If the flag's byte is ever anything but 0 or 1, the
+// address is refused (GodModeGuard): logged once, never written this session.
+// Never throws.
 void EnsureGodMode(bool wanted) noexcept;
 
 }  // namespace sr
