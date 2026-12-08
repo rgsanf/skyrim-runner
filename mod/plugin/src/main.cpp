@@ -339,7 +339,11 @@ namespace
             if (!ini) {
                 spdlog::info("config.ini missing or unreadable: using the defaults");
             }
-            const auto settings = fmt_::ParseGameSettings(ini ? *ini : std::string_view{});
+            const std::string_view text = ini ? std::string_view(*ini) : std::string_view{};
+            const auto settings = fmt_::ParseGameSettings(text);
+            for (const auto& warning : fmt_::GameSettingsWarnings(text)) {
+                spdlog::warn("{}", warning);  // a value set but not understood: the default applies
+            }
             const auto* const tasks = SKSE::GetTaskInterface();
             if (!tasks) {
                 LogConfigError("no SKSE task interface; this load event's settings were not applied");

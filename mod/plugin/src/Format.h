@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace fmt_ {
 
@@ -86,7 +87,8 @@ float VolumeBoost(std::string_view configIni);
 std::string VolumeBoostLogLine(float gain, std::string_view route);
 
 // god_mode under [game]: false only for off, false, 0 or no (ASCII case ignored).
-// A missing section or key, an empty value or any other value means true.
+// A missing section or key, an empty value or any other value means true (a value
+// that isn't on, true, 1 or yes either is listed by GameSettingsWarnings).
 bool GodModeWanted(std::string_view configIni);
 
 // Every [game] setting the plugin applies on a load event, parsed from one read
@@ -98,5 +100,14 @@ struct GameSettings
 	bool godMode{ true };
 };
 GameSettings ParseGameSettings(std::string_view configIni);
+
+// The [game] values that are set but not understood, as log lines for the config
+// worker, volume_boost first:
+//   config: volume_boost "6 ; louder" not understood, using 4x
+//   config: god_mode "off ; no god mode" not understood, using on
+// The value is shown trimmed, as read. A missing or empty value just means the
+// default and isn't listed; nor is a volume_boost that's only clamped. god_mode is
+// understood as off, false, 0 or no, and on, true, 1 or yes (ASCII case ignored).
+std::vector<std::string> GameSettingsWarnings(std::string_view configIni);
 
 }  // namespace fmt_

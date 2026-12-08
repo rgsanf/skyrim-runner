@@ -7,6 +7,7 @@
 #include <limits>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "Format.h"
 #include "GodModeGuard.h"
@@ -423,6 +424,50 @@ TEST_CASE("GodModeWanted: a missing key, a commented-out key or one outside [gam
 	CHECK(GodModeWanted("god_mode = off\n[game]\nvolume_boost = 4\n"));
 	CHECK(GodModeWanted("[game]\nvolume_boost = 4\n[site]\ngod_mode = off\n"));
 	CHECK_FALSE(GodModeWanted("[game]\ngod_mode = off\n[game]\ngod_mode = on\n"));  // the first one wins
+}
+
+// ---- GameSettingsWarnings: set but not understood ---------------------------------
+
+namespace {
+using Lines = std::vector<std::string>;
+}
+
+TEST_CASE("GameSettingsWarnings: the brief's line for volume_boost, and the same idea for god_mode")
+{
+	CHECK(GameSettingsWarnings("[game]\nvolume_boost = 6 ; louder\n") ==
+		Lines{ R"(config: volume_boost "6 ; louder" not understood, using 4x)" });
+	CHECK(GameSettingsWarnings("[game]\r\ngod_mode = off ; no god mode\r\n") ==
+		Lines{ R"(config: god_mode "off ; no god mode" not understood, using on)" });
+}
+
+TEST_CASE("GameSettingsWarnings: both, volume_boost first, each as written (trimmed)")
+{
+	CHECK(GameSettingsWarnings("[game]\ngod_mode = sure\nvolume_boost = \tloud \n") ==
+		Lines{ R"(config: volume_boost "loud" not understood, using 4x)",
+			R"(config: god_mode "sure" not understood, using on)" });
+}
+
+TEST_CASE("GameSettingsWarnings: every volume_boost the parser ignores is listed")
+{
+	for (const std::string_view v : { "loud", "4x", "4,5", "nan", "inf", "-inf", "1e400", "5 ; louder", "0x4" }) {
+		const std::string ini = "[game]\nvolume_boost = " + std::string(v) + "\n";
+		CHECK(VolumeBoost(ini) == kDefaultVolumeBoost);
+		CHECK(GameSettingsWarnings(ini) ==
+			Lines{ "config: volume_boost \"" + std::string(v) + "\" not understood, using 4x" });
+	}
+}
+
+TEST_CASE("GameSettingsWarnings: understood, missing or empty values list nothing")
+{
+	CHECK(GameSettingsWarnings("").empty());
+	CHECK(GameSettingsWarnings("garbage").empty());
+	CHECK(GameSettingsWarnings("[game]\nvolume_boost =\ngod_mode =\n").empty());
+	for (const std::string_view v : { "1", "3", "4.5", "8", "20", "0.5", "-3", "1e1" })  // clamped, but understood
+		CHECK(GameSettingsWarnings("[game]\nvolume_boost = " + std::string(v) + "\n").empty());
+	for (const std::string_view v : { "on", "off", "true", "false", "1", "0", "yes", "no", "ON", "Off", "No", "TRUE" })
+		CHECK(GameSettingsWarnings("[game]\ngod_mode = " + std::string(v) + "\n").empty());
+	CHECK(GameSettingsWarnings("[site]\nvolume_boost = loud\ngod_mode = maybe\n").empty());  // not [game]
+	CHECK(GameSettingsWarnings("[game]\n; volume_boost = loud\n").empty());
 }
 
 // ---- GodModeGuard: the flag's byte before it's written ----------------------------

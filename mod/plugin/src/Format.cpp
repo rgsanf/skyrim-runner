@@ -1,11 +1,13 @@
 #include "Format.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <format>
 
 namespace fmt_ {
 
@@ -443,17 +445,28 @@ std::optional<std::string> IniValue(std::string_view ini, std::string_view secti
 	return std::nullopt;
 }
 
+namespace {
+
+// A volume_boost value: the whole of it a finite decimal number (no locale), clamped
+// to [1, 8]. nullopt if it isn't one.
+std::optional<float> ParseVolumeBoost(std::string_view value)
+{
+	double v = 0.0;
+	const char* const end = value.data() + value.size();
+	const auto [ptr, ec] = std::from_chars(value.data(), end, v);
+	if (ec != std::errc{} || ptr != end || !std::isfinite(v))
+		return std::nullopt;
+	return static_cast<float>(std::clamp(v, 1.0, 8.0));
+}
+
+}  // namespace
+
 float VolumeBoost(std::string_view configIni)
 {
 	const auto value = IniValue(configIni, "game", "volume_boost");
 	if (!value || value->empty())
 		return kDefaultVolumeBoost;
-	double v = 0.0;
-	const char* const end = value->data() + value->size();
-	const auto [ptr, ec] = std::from_chars(value->data(), end, v);
-	if (ec != std::errc{} || ptr != end || !std::isfinite(v))
-		return kDefaultVolumeBoost;
-	return static_cast<float>(std::clamp(v, 1.0, 8.0));
+	return ParseVolumeBoost(*value).value_or(kDefaultVolumeBoost);
 }
 
 std::string VolumeBoostLogLine(float gain, std::string_view route)
@@ -469,21 +482,39 @@ std::string VolumeBoostLogLine(float gain, std::string_view route)
 	return out;
 }
 
+namespace {
+
+bool AnyNoCase(std::string_view value, std::span<const std::string_view> words)
+{
+	return std::ranges::any_of(words, [value](std::string_view w) { return EqualsNoCase(value, w); });
+}
+
+// god_mode's words (ASCII case ignored). Anything else means on, and is logged.
+constexpr std::array<std::string_view, 4> kGodModeOff{ "off", "false", "0", "no" };
+constexpr std::array<std::string_view, 4> kGodModeOn{ "on", "true", "1", "yes" };
+
+}  // namespace
+
 bool GodModeWanted(std::string_view configIni)
 {
 	const auto value = IniValue(configIni, "game", "god_mode");
-	if (!value)
-		return true;
-	for (const std::string_view off : { "off", "false", "0", "no" }) {
-		if (EqualsNoCase(*value, off))
-			return false;
-	}
-	return true;
+	return !value || !AnyNoCase(*value, kGodModeOff);
 }
 
 GameSettings ParseGameSettings(std::string_view configIni)
 {
 	return GameSettings{ .volumeBoost = VolumeBoost(configIni), .godMode = GodModeWanted(configIni) };
+}
+
+std::vector<std::string> GameSettingsWarnings(std::string_view configIni)
+{
+	std::vector<std::string> out;
+	if (const auto v = IniValue(configIni, "game", "volume_boost"); v && !v->empty() && !ParseVolumeBoost(*v))
+		out.push_back(std::format("config: volume_boost \"{}\" not understood, using {}x", *v, kDefaultVolumeBoost));
+	if (const auto v = IniValue(configIni, "game", "god_mode");
+		v && !v->empty() && !AnyNoCase(*v, kGodModeOff) && !AnyNoCase(*v, kGodModeOn))
+		out.push_back(std::format("config: god_mode \"{}\" not understood, using on", *v));
+	return out;
 }
 
 }  // namespace fmt_
