@@ -113,3 +113,38 @@ def test_key_not_logged_on_network_error(caplog):
     with caplog.at_level(logging.DEBUG, logger="srhelper"):
         send("http://127.0.0.1:1", KEY, "abc", {"v": 1})
     assert KEY not in caplog.text
+
+
+def test_schemeless_url_is_retry_not_raise(caplog):
+    with caplog.at_level(logging.DEBUG, logger="srhelper"):
+        assert send("skyrim-runner.vercel.app", KEY, "abc", {"v": 1}) == "retry"
+    assert KEY not in caplog.text
+    assert "config.ini" in caplog.text
+
+
+@pytest.mark.parametrize("key", ["bad\nkey", "k\u00e9y\u4e2d"])
+def test_bad_key_is_retry_not_raise(server, caplog, key):
+    with caplog.at_level(logging.DEBUG, logger="srhelper"):
+        assert send(server["url"], key, "abc", {"v": 1}) == "retry"
+    assert key not in caplog.text
+    assert server["seen"] == []
+
+
+def test_malformed_status_line_is_retry():
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    port = srv.getsockname()[1]
+
+    def serve():
+        c, _ = srv.accept()
+        c.recv(65536)
+        c.sendall(b"GARBAGE\r\n\r\n")
+        c.close()
+
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    try:
+        assert send(f"http://127.0.0.1:{port}", KEY, "abc", {"v": 1}) == "retry"
+    finally:
+        srv.close()

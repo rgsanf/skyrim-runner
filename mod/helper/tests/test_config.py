@@ -38,3 +38,9 @@ def test_malformed_file_logged_and_not_overwritten(tmp_path, caplog):
     assert cfg == Config("https://skyrim-runner.vercel.app", "", "HZ_")
     assert p.read_text(encoding="utf-8") == text
     assert "config" in caplog.text.lower()
+
+
+def test_bom_prefixed_file_loads_key(tmp_path):
+    (tmp_path / "config.ini").write_bytes(
+        b"\xef\xbb\xbf[site]\nurl = https://x.example\nupload_key = abc\n")
+    assert load_config(tmp_path) == Config("https://x.example", "abc", "HZ_")

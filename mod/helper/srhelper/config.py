@@ -39,7 +39,7 @@ def load_config(dir) -> Config:
         return defaults
     parser = configparser.ConfigParser(interpolation=None)
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             parser.read_file(f)
     except (configparser.Error, OSError, UnicodeDecodeError) as e:
         log.warning("config.ini is unreadable, using defaults: %s", e)
