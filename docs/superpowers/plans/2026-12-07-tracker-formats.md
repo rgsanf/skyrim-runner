@@ -37,7 +37,7 @@ Sample flags `f` (bitmask):
 | 16 | DEAD |
 | 32 | COMBAT: the player is in combat |
 
-The Tamriel worldspace is form ID **60** (0x3C). Only samples with `ws == 60` are on the paper map.
+**On-map worldspaces** (`ON_MAP_WS`): Tamriel **60** (0x3C) and the five walled-city worldspaces, which are child worldspaces using Tamriel's coordinates: **92445** (0x1691D), **93108** (0x16BB4), **93553** (0x16D71), **107119** (0x1A26F), **229087** (0x37EDF). Only samples whose `ws` is in `ON_MAP_WS` are drawn on the paper map. (Found during site Task 2: the capitals' map markers live in these city worldspaces.)
 
 The helper deletes session files older than 30 days.
 
@@ -113,7 +113,7 @@ Content-Type: application/json
   "series": { "stepSec": 5, "speedMph": [5.0, 5.0], "inclinePct": [0, 0.5] },
       // one value per 5 s from startedAt; speed 0 while paused; equal lengths
   "track": [[[0, 19784, -8123, -2510], [1, 19821, -7930, -2504]]],
-      // pieces of on-map samples (ws 60, not paused/loading/mounted/sitting/dead);
+      // pieces of on-map samples (ws in ON_MAP_WS, not paused/loading/mounted/sitting/dead);
       // each point [tSec from startedAt, x, y, z], all integers, tSec non-decreasing
   "fights": [{ "startSec": 600, "endSec": 702, "x": 19821, "y": -7930, "z": -2504,
                "onMap": true, "kills": 2, "hits": 9 }]

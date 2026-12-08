@@ -142,8 +142,8 @@
   - `@dataclass GameSession(samples: list[Sample], kills: list[float], hits: list[float], loads: list[float], ended: bool)`.
   - `Sample(t: float, ws: int, x: int, y: int, z: int, f: int)`, with `t` in epoch seconds.
   - `read_session(path) -> GameSession`.
-  - `class SessionFollower(dir)`: `poll() -> GameSession` for the newest file, read incrementally; `in_combat(t) -> bool`; `on_foot_moving_s(since: float) -> float` (seconds of unpaused Tamriel/interior samples whose position changes).
-- Constants: `PAUSED=1, LOADING=2, MOUNTED=4, SITTING=8, DEAD=16, COMBAT=32, TAMRIEL=60`.
+  - `class SessionFollower(dir)`: `poll() -> GameSession` for the newest file, read incrementally; `in_combat(t) -> bool`; `on_foot_moving_s(since: float) -> float` (seconds of unpaused samples, in any worldspace or interior, whose position changes).
+- Constants: `PAUSED=1, LOADING=2, MOUNTED=4, SITTING=8, DEAD=16, COMBAT=32`, and `ON_MAP_WS` = the set in formats §1.
 
 - [ ] **Step 1: Write failing tests** (synthetic files written in `tmp_path`):
   - `reads all line kinds`;
@@ -163,7 +163,7 @@
 **Interfaces:**
 - Consumes: `FinishedRun`, `GameSession`.
 - Produces: `build_upload(run: FinishedRun, game: GameSession, run_id: str, tz) -> dict`, exactly formats §4.
-  - **Track:** samples in `[started_at, ended_at]` with `ws==60` and no PAUSED/LOADING/MOUNTED/SITTING/DEAD flag. A new piece starts:
+  - **Track:** samples in `[started_at, ended_at]` with `ws in ON_MAP_WS` and no PAUSED/LOADING/MOUNTED/SITTING/DEAD flag. A new piece starts:
     - after a `load` event;
     - when two samples are more than 5 s apart;
     - after an excluded stretch;
