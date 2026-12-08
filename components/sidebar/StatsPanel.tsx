@@ -19,7 +19,11 @@ export function StatsPanel({ summary }: { summary: Summary }) {
       <Tile label="Time" value={formatDuration(summary.durationSec)} />
       <Tile label="Avg pace" value={summary.paceSecPerMi === null ? "—" : formatPace(summary.paceSecPerMi)} />
       <Tile label="Holds visited" value={`${summary.holdsVisited} / ${CAPITAL_IDS.length}`} />
-      <Tile label="Skyrim miles" value={summary.skyrimMi.toFixed(1)} className="col-span-2" />
+      <Tile label="Story miles" value={summary.skyrimMi.toFixed(1)} />
+      <Tile label="In-game miles" value={summary.inGameMi.toFixed(1)} />
+      <Tile label="Fights" value={String(summary.fights)} />
+      <Tile label="Fight time" value={formatDuration(summary.fightSec)} />
+      <Tile label="Kills" value={String(summary.kills)} className="col-span-2" />
     </section>
   );
 }

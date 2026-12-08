@@ -11,6 +11,10 @@ export interface Summary {
   paceSecPerMi: number | null;
   skyrimMi: number;
   holdsVisited: number;
+  inGameMi: number;
+  fights: number;
+  fightSec: number;
+  kills: number;
 }
 
 export function summarize(runs: Run[]): Summary {
@@ -19,9 +23,24 @@ export function summarize(runs: Run[]): Summary {
   let distanceMi = 0;
   let durationSec = 0;
   let skyrimMi = 0;
+  let inGameMi = 0;
+  let fights = 0;
+  let fightSec = 0;
+  let kills = 0;
   for (const run of runs) {
     distanceMi += run.distanceMi;
     durationSec += run.durationSec;
+    if (run.kind === "tracked" && run.tracked) {
+      // stops are towns the run passed, not a planned route: use the derived figures
+      const t = run.tracked;
+      skyrimMi += t.storyMi;
+      inGameMi += t.inGameMi;
+      fights += t.fights.length;
+      fightSec += t.fightSec;
+      kills += t.kills;
+      for (const id of run.stops) if (capitals.has(id)) visited.add(id);
+      continue;
+    }
     const route = routeForStops(ROAD_NETWORK, run.stops);
     if (!route) continue; // a stop that no longer exists: still counts toward distance and time
     skyrimMi += skyrimMiles(route.lengthPx);
@@ -34,6 +53,10 @@ export function summarize(runs: Run[]): Summary {
     paceSecPerMi: distanceMi > 0 ? durationSec / distanceMi : null,
     skyrimMi,
     holdsVisited: visited.size,
+    inGameMi,
+    fights,
+    fightSec,
+    kills,
   };
 }
 
