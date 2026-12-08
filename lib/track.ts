@@ -49,20 +49,35 @@ interface Candidate {
   d: number;
 }
 
+function nearestOnEdge(p: Pt, pts: Pt[]): { pt: Pt; d: number } {
+  let best = { pt: pts[0], d: Infinity };
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const r = projectOnSegment(p, pts[k], pts[k + 1]);
+    if (r.d < best.d) best = r;
+  }
+  return best;
+}
+
 /**
  * Direction-aware map matching. A point is a candidate for a road edge when it is within tolPx of
- * the edge and the path's local direction (previous -> next point) is within 30 degrees of the road
- * direction there (either way). Runs of at least minRun consecutive candidates that all match one
- * edge, and whose projections span at least 8 px along it, snap onto that edge; everything else
- * keeps its position. The wide tolerance absorbs the drift of the game-to-map fit.
+ * the edge and the path's local direction (nearest distinct neighbours either side) is within 30
+ * degrees of the road direction there (either way). Within a run of consecutive candidates, the
+ * edge most points match (ties: smaller mean distance) takes its stretches of at least minRun points
+ * that span at least 8 px along it; the leftover stretches repeat the selection, so a path going
+ * straight through a junction snaps onto both edges. Short gaps (< minRun points) between snapped
+ * stretches are projected onto the nearer neighbouring edge when within tolPx. All else is untouched.
+ * The wide tolerance absorbs the drift of the game-to-map fit.
  */
 export function snapToRoads(piece: Pt[], net: RoadNetwork, tolPx = 30, minRun = 3): Pt[] {
   const boxes = edgeBoxes(net);
+  const n = piece.length;
   const cands: Candidate[][] = piece.map((p, i) => {
-    const prev = piece[Math.max(0, i - 1)];
-    const next = piece[Math.min(piece.length - 1, i + 1)];
-    const dx = next[0] - prev[0];
-    const dy = next[1] - prev[1];
+    let lo = i;
+    while (lo > 0 && piece[lo][0] === p[0] && piece[lo][1] === p[1]) lo--;
+    let hi = i;
+    while (hi < n - 1 && piece[hi][0] === p[0] && piece[hi][1] === p[1]) hi++;
+    const dx = piece[hi][0] - piece[lo][0];
+    const dy = piece[hi][1] - piece[lo][1];
     const dl = Math.hypot(dx, dy);
     if (dl === 0) return [];
     const out: Candidate[] = [];
@@ -76,6 +91,9 @@ export function snapToRoads(piece: Pt[], net: RoadNetwork, tolPx = 30, minRun = 
         const sl = Math.hypot(c[0] - a[0], c[1] - a[1]);
         if (sl === 0) continue;
         if (Math.abs((dx * (c[0] - a[0]) + dy * (c[1] - a[1])) / (dl * sl)) < COS_MAX_TURN) continue;
+        // Beyond an end of the polyline the edge doesn't cover the point; the next edge will.
+        const t = ((p[0] - a[0]) * (c[0] - a[0]) + (p[1] - a[1]) * (c[1] - a[1])) / (sl * sl);
+        if ((k === 0 && t < 0) || (k === e.points.length - 2 && t > 1)) continue;
         const r = projectOnSegment(p, a, c);
         if (r.d <= tolPx && (!best || r.d < best.d)) best = { edge: ei, pt: r.pt, d: r.d };
       }
@@ -85,17 +103,12 @@ export function snapToRoads(piece: Pt[], net: RoadNetwork, tolPx = 30, minRun = 
   });
 
   const out = piece.map((p) => [p[0], p[1]] as Pt);
-  let i = 0;
-  while (i < piece.length) {
-    if (!cands[i].length) {
-      i++;
-      continue;
-    }
-    let j = i;
-    while (j < piece.length && cands[j].length) j++;
-    // Pick the edge most of the run matches; ties go to the smaller mean distance.
+  const snapEdge = new Array<number>(n).fill(-1);
+  const hit = (q: number, edge: number) => cands[q].find((c) => c.edge === edge);
+
+  const solve = (lo: number, hi: number) => {
     const stats = new Map<number, { n: number; sum: number }>();
-    for (let k = i; k < j; k++) {
+    for (let k = lo; k < hi; k++) {
       for (const c of cands[k]) {
         const st = stats.get(c.edge) ?? { n: 0, sum: 0 };
         st.n++;
@@ -103,35 +116,78 @@ export function snapToRoads(piece: Pt[], net: RoadNetwork, tolPx = 30, minRun = 
         stats.set(c.edge, st);
       }
     }
-    let edge = -1;
-    let bestN = 0;
-    let bestMean = Infinity;
-    for (const [e, st] of stats) {
-      const mean = st.sum / st.n;
-      if (st.n > bestN || (st.n === bestN && mean < bestMean)) {
-        edge = e;
-        bestN = st.n;
-        bestMean = mean;
+    const order = [...stats.entries()].sort((x, y) => y[1].n - x[1].n || x[1].sum / x[1].n - y[1].sum / y[1].n);
+    for (const [edge] of order) {
+      let snapped = false;
+      let k = lo;
+      while (k < hi) {
+        if (!hit(k, edge)) {
+          k++;
+          continue;
+        }
+        let m = k;
+        while (m < hi && hit(m, edge)) m++;
+        const a = hit(k, edge)!.pt;
+        const b = hit(m - 1, edge)!.pt;
+        if (m - k >= minRun && Math.hypot(b[0] - a[0], b[1] - a[1]) >= MIN_SPAN_PX) {
+          for (let q = k; q < m; q++) {
+            out[q] = hit(q, edge)!.pt;
+            snapEdge[q] = edge;
+          }
+          snapped = true;
+        }
+        k = m;
       }
+      if (!snapped) continue;
+      // Leftover stretches of candidates choose their own edge.
+      let q = lo;
+      while (q < hi) {
+        if (snapEdge[q] >= 0 || !cands[q].length) {
+          q++;
+          continue;
+        }
+        let r = q;
+        while (r < hi && snapEdge[r] < 0 && cands[r].length) r++;
+        solve(q, r);
+        q = r;
+      }
+      return;
     }
-    // Snap each stretch of consecutive points matching the chosen edge that is long enough.
-    let k = i;
-    while (k < j) {
-      const hit = (q: number) => cands[q].find((c) => c.edge === edge);
-      if (!hit(k)) {
-        k++;
-        continue;
-      }
-      let m = k;
-      while (m < j && hit(m)) m++;
-      const a = hit(k)!.pt;
-      const b = hit(m - 1)!.pt;
-      if (m - k >= minRun && Math.hypot(b[0] - a[0], b[1] - a[1]) >= MIN_SPAN_PX) {
-        for (let q = k; q < m; q++) out[q] = hit(q)!.pt;
-      }
-      k = m;
+  };
+
+  let i = 0;
+  while (i < n) {
+    if (!cands[i].length) {
+      i++;
+      continue;
     }
+    let j = i;
+    while (j < n && cands[j].length) j++;
+    solve(i, j);
     i = j;
+  }
+
+  // Short gaps between two snapped stretches follow the nearer neighbouring edge.
+  let g = 0;
+  while (g < n) {
+    if (snapEdge[g] >= 0) {
+      g++;
+      continue;
+    }
+    let h = g;
+    while (h < n && snapEdge[h] < 0) h++;
+    if (g > 0 && h < n && h - g < minRun) {
+      const edges = [snapEdge[g - 1], snapEdge[h]];
+      for (let q = g; q < h; q++) {
+        let best: { pt: Pt; d: number } | null = null;
+        for (const e of edges) {
+          const r = nearestOnEdge(piece[q], net.edges[e].points);
+          if (!best || r.d < best.d) best = r;
+        }
+        if (best && best.d <= tolPx) out[q] = best.pt;
+      }
+    }
+    g = h;
   }
   return out;
 }

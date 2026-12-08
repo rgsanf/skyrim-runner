@@ -53,6 +53,31 @@ describe("snapToRoads", () => {
     near(snapToRoads(piece, net), piece);
   });
 
+  it("snaps straight through a junction onto both edges", () => {
+    const j: RoadNetwork = {
+      nodes: [],
+      edges: [
+        { a: "a", b: "m", points: [[0, 0], [100, 0]] },
+        { a: "m", b: "c", points: [[100, 0], [200, 0]] },
+      ],
+    };
+    const piece: [number, number][] = Array.from({ length: 41 }, (_, i) => [i * 5, 15]);
+    near(snapToRoads(piece, j), piece.map((p) => [p[0], 0]));
+  });
+
+  it("snaps a road-following path with stationary points", () => {
+    const piece: [number, number][] = [10, 20, 30, 40, 40, 40, 40, 50, 60, 70].map((x) => [x, 12]);
+    near(snapToRoads(piece, net), piece.map((p) => [p[0], 0]));
+  });
+
+  it("fills a short direction wobble between snapped stretches", () => {
+    const piece: [number, number][] = [
+      [0, 10], [20, 10], [40, 10], [42, 18], [48, 18], [70, 10], [85, 10], [100, 10],
+    ];
+    const out = snapToRoads(piece, net);
+    out.forEach((p) => expect(Math.abs(p[1])).toBeLessThan(0.01));
+  });
+
   it("one run sticks to one road", () => {
     const two: RoadNetwork = {
       nodes: [],
