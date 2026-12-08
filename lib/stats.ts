@@ -1,5 +1,4 @@
 import type { Run } from "./types";
-import { CAPITAL_IDS } from "./places";
 import { ROAD_NETWORK } from "./road-network";
 import { routeForStops } from "./routing";
 import { skyrimMiles } from "./skyrim-miles";
@@ -8,9 +7,7 @@ export interface Summary {
   runs: number;
   distanceMi: number;
   durationSec: number;
-  paceSecPerMi: number | null;
   skyrimMi: number;
-  holdsVisited: number;
   inGameMi: number;
   fights: number;
   fightSec: number;
@@ -18,8 +15,6 @@ export interface Summary {
 }
 
 export function summarize(runs: Run[]): Summary {
-  const capitals = new Set(CAPITAL_IDS);
-  const visited = new Set<string>();
   let distanceMi = 0;
   let durationSec = 0;
   let skyrimMi = 0;
@@ -38,21 +33,17 @@ export function summarize(runs: Run[]): Summary {
       fights += t.fights.length;
       fightSec += t.fightSec;
       kills += t.kills;
-      for (const id of run.stops) if (capitals.has(id)) visited.add(id);
       continue;
     }
     const route = routeForStops(ROAD_NETWORK, run.stops);
     if (!route) continue; // a stop that no longer exists: still counts toward distance and time
     skyrimMi += skyrimMiles(route.lengthPx);
-    for (const id of route.placeIds) if (capitals.has(id)) visited.add(id);
   }
   return {
     runs: runs.length,
     distanceMi,
     durationSec,
-    paceSecPerMi: distanceMi > 0 ? durationSec / distanceMi : null,
     skyrimMi,
-    holdsVisited: visited.size,
     inGameMi,
     fights,
     fightSec,

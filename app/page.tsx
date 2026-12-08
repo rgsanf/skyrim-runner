@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { RunForm } from "@/components/forms/RunForm";
-import { AppHeader } from "@/components/layout/AppHeader";
 import { SkyrimMap } from "@/components/map/SkyrimMap";
+import { Button } from "@/components/ui/button";
 import { OwnerSignIn } from "@/components/sidebar/OwnerSignIn";
 import { RunDetails } from "@/components/sidebar/RunDetails";
 import { RunList } from "@/components/sidebar/RunList";
@@ -108,7 +108,6 @@ export default function Home() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-sky-bg text-sky-parchment md:h-dvh">
-      <AppHeader summary={summary} showLogRun={isOwner && !formOpen} onLogRun={openCreate} />
       <div className="flex flex-1 flex-col md:min-h-0 md:flex-row">
         <main className="relative aspect-[4/3] w-full shrink-0 md:aspect-auto md:w-auto md:flex-1">
           <div className="absolute inset-0">
@@ -134,6 +133,13 @@ export default function Home() {
             />
           ) : (
             <>
+              {isOwner && (
+                <div className="px-4 pt-4">
+                  <Button onClick={openCreate} className="w-full font-cinzel uppercase tracking-[0.12em]">
+                    + Log Run
+                  </Button>
+                </div>
+              )}
               <StatsPanel summary={summary} />
               {weeks && <WeeklyChart weeks={weeks} />}
               <RunList

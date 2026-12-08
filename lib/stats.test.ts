@@ -22,23 +22,17 @@ function run(over: Partial<Run>): Run {
 }
 
 describe("summarize", () => {
-  it("totals runs, distance and time, and works out pace", () => {
+  it("totals runs, distance and time", () => {
     const s = summarize([
       run({ distanceMi: 3, durationSec: 1800, stops: ["whiterun", "riverwood"] }),
       run({ distanceMi: 2, durationSec: 1200, stops: ["whiterun", "windhelm"] }),
     ]);
-    expect(s).toMatchObject({ runs: 2, distanceMi: 5, durationSec: 3000, paceSecPerMi: 600, holdsVisited: 2 });
+    expect(s).toMatchObject({ runs: 2, distanceMi: 5, durationSec: 3000 });
     expect(s.skyrimMi).toBeGreaterThan(0);
   });
 
-  it("counts capitals passed through on the way, not just stops", () => {
-    // Dragon Bridge (a town) -> Dawnstar runs along the road past Morthal
-    const s = summarize([run({ stops: ["dragon-bridge", "dawnstar"] })]);
-    expect(s.holdsVisited).toBe(2);
-  });
-
-  it("has no pace with no runs", () => {
-    expect(summarize([])).toMatchObject({ runs: 0, distanceMi: 0, paceSecPerMi: null, skyrimMi: 0, holdsVisited: 0 });
+  it("is all zeros with no runs", () => {
+    expect(summarize([])).toMatchObject({ runs: 0, distanceMi: 0, durationSec: 0, skyrimMi: 0 });
   });
 
   it("still counts a run whose stop no longer exists", () => {
@@ -78,7 +72,6 @@ describe("summarize", () => {
     expect(s.durationSec).toBe(3000);
     expect(s.skyrimMi).toBeCloseTo(skyrimMiles(route.lengthPx) + 12, 6);
     expect(s.inGameMi).toBeCloseTo(0.6, 6);
-    expect(s.holdsVisited).toBe(2);
     expect(s.fights).toBe(2);
     expect(s.fightSec).toBe(300);
     expect(s.kills).toBe(3);
@@ -86,7 +79,7 @@ describe("summarize", () => {
 
   it("an off-map tracked run counts distance only", () => {
     const s = summarize([run({ kind: "tracked", stops: [], distanceMi: 2.5, durationSec: 900, tracked: tracked({}) })]);
-    expect(s).toMatchObject({ distanceMi: 2.5, durationSec: 900, skyrimMi: 0, inGameMi: 0, holdsVisited: 0, fights: 0, fightSec: 0, kills: 0 });
+    expect(s).toMatchObject({ distanceMi: 2.5, durationSec: 900, skyrimMi: 0, inGameMi: 0, fights: 0, fightSec: 0, kills: 0 });
   });
 });
 

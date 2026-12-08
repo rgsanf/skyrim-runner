@@ -1,5 +1,4 @@
-import { CAPITAL_IDS } from "@/lib/places";
-import { formatDuration, formatPace } from "@/lib/run-metrics";
+import { formatDuration } from "@/lib/run-metrics";
 import type { Summary } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 
@@ -17,8 +16,6 @@ export function StatsPanel({ summary }: { summary: Summary }) {
     <section className="grid grid-cols-2 gap-2 px-4 pt-4">
       <Tile label="Miles run" value={summary.distanceMi.toFixed(1)} />
       <Tile label="Time" value={formatDuration(summary.durationSec)} />
-      <Tile label="Avg pace" value={summary.paceSecPerMi === null ? "—" : formatPace(summary.paceSecPerMi)} />
-      <Tile label="Holds visited" value={`${summary.holdsVisited} / ${CAPITAL_IDS.length}`} />
       <Tile label="Story miles" value={summary.skyrimMi.toFixed(1)} />
       <Tile label="In-game miles" value={summary.inGameMi.toFixed(1)} />
       <Tile label="Fights" value={String(summary.fights)} />
