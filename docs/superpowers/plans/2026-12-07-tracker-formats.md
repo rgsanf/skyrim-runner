@@ -94,7 +94,7 @@ Optional, read only by the game plugin, in a `[game]` section. The helper neithe
 Other files:
 - `outbox\<id>.json`: runs not yet accepted by the site.
 - `outbox\rejected\`: runs the site refused.
-- `open-run.json`: a checkpoint of the run in progress, written atomically on every pause and every 60 s while a run is open, and deleted once the run is in `outbox\` (or `rejected\`). If the helper stopped early, the next launch uploads it like a normal run end. A malformed one is moved to `outboxejected\open-run.<time>.json`.
+- `open-run.json`: a checkpoint of the run in progress, written atomically on every pause and every 60 s while a run is open, and deleted once the run is in `outbox\` (or `rejected\`). If the helper stopped early, the next launch uploads it like a normal run end. A malformed one is moved to `outbox\rejected\open-run.<time>.json`.
 - `helper.log`: rotating, 1 MB × 3 files. If it can't be opened there, the helper logs to `%LOCALAPPDATA%\SkyrimRunner\helper.log` instead.
 
 ## 4. Upload API: helper calls, site implements
