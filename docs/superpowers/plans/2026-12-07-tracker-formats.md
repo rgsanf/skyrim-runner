@@ -94,7 +94,8 @@ Optional, read only by the game plugin, in a `[game]` section. The helper neithe
 Other files:
 - `outbox\<id>.json`: runs not yet accepted by the site.
 - `outbox\rejected\`: runs the site refused.
-- `helper.log`: rotating, 1 MB × 3 files.
+- `open-run.json`: a checkpoint of the run in progress, written atomically on every pause and every 60 s while a run is open, and deleted once the run is in `outbox\` (or `rejected\`). If the helper stopped early, the next launch uploads it like a normal run end. A malformed one is moved to `outboxejected\open-run.<time>.json`.
+- `helper.log`: rotating, 1 MB × 3 files. If it can't be opened there, the helper logs to `%LOCALAPPDATA%\SkyrimRunner\helper.log` instead.
 
 ## 4. Upload API: helper calls, site implements
 
@@ -104,7 +105,7 @@ Authorization: Bearer {upload_key}
 Content-Type: application/json
 ```
 
-`id` is a lowercase UUID v4 chosen by the helper when the run ends. A retry reuses it, so the call is idempotent. Body, **TrackedRunUpload v1**:
+`id` is a lowercase UUID v4 chosen by the helper when the run starts, and kept in `open-run.json` with the run. A retry reuses it, so the call is idempotent. Body, **TrackedRunUpload v1**:
 
 ```jsonc
 {

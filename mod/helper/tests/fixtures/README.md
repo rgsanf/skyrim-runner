@@ -36,6 +36,8 @@ What Ryan did. Speeds are what the console reported (6.43 km/h = 4 mph, 8.04 km/
 
 ## Expected totals, whole file as one run
 
+These are the belt tracker's totals on its own (`BeltTracker`, `test_belt.py`). The app splits this recording into **two runs** (0.46 mi / 360 s, then 0.04 mi / 59 s), because the console was powered off 156 s after the belt stopped (397.2 to 553.2) and stayed off for more than 60 s, which ends the run.
+
 The silence from 397.2 to 661.8 is 264.6 s, under the 300 s pause limit, so with `pause_end_s = 300` the whole file is **one run with three pauses**, the last one spanning a power cycle and a counter reset.
 
 | Value | Expected | From |
