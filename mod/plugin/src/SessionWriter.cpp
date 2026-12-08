@@ -148,6 +148,7 @@ void SessionWriter::Tick(std::int64_t now) noexcept
 
 		ReportDrops(now, dropped);
 		ReportGameThreadExceptions(now);
+		ReportEventCounts(now);
 	} catch (const std::exception& e) {
 		_batch.clear();  // never carry entries into the next tick: they'd be written twice
 		ReportTickError(now, e.what());
@@ -236,6 +237,16 @@ void SessionWriter::ReportGameThreadExceptions(std::int64_t now)
 									"the last report; those samples or events were skipped",
 							_gameExceptionsUnreported));
 	_gameExceptionsUnreported = 0;
+}
+
+// The counts since the last line, so each line holds that minute's (or longer) deltas.
+void SessionWriter::ReportEventCounts(std::int64_t now)
+{
+	_eventCountsUnreported += _eventCounts.Take();
+	if (!_eventCountsUnreported.Any() || !_eventCountLog.Allow(now))
+		return;
+	Log(LogLevel::Info, EventCountsLine(_eventCountsUnreported));
+	_eventCountsUnreported = {};
 }
 
 void SessionWriter::ReportTickError(std::int64_t now, const char* what) noexcept

@@ -380,6 +380,35 @@ TEST_CASE("SessionWriter: exceptions caught on the game thread are counted and r
 	CHECK(logs.Count("game thread") == 2);  // nothing new to report
 }
 
+TEST_CASE("SessionWriter: the sinks' event counts are logged at most once a minute, and only when not 0")
+{
+	TempDir tmp;
+	Logs logs;
+	SessionWriter w(tmp.path / "sessions", kStart, "0.1.0", logs.Fn());
+	w.Tick(0);
+	CHECK(logs.Count("events:") == 0);
+	auto count = [&](EventCount kind, int n) {
+		for (int i = 0; i < n; ++i)
+			w.CountEvent(kind);
+	};
+	count(EventCount::HitSeen, 14);
+	count(EventCount::HitByPlayer, 9);
+	count(EventCount::HitRecorded, 9);
+	count(EventCount::DeathDying, 2);
+	count(EventCount::DeathDead, 2);
+	count(EventCount::KillRecorded, 2);
+	w.Tick(1000);
+	CHECK(logs.Count("events: hit seen 14, by player 9, recorded 9; death dying 2, dead 2, kills 2") == 1);
+	count(EventCount::HitSeen, 1);
+	w.Tick(2000);
+	CHECK(logs.Count("events:") == 1);  // throttled: the new count waits
+	count(EventCount::DeathDead, 1);
+	w.Tick(61000);
+	CHECK(logs.Count("events: hit seen 1, by player 0, recorded 0; death dying 0, dead 1, kills 0") == 1);
+	w.Tick(200000);
+	CHECK(logs.Count("events:") == 2);  // nothing new: no line
+}
+
 TEST_CASE("SessionWriter: the writer thread writes within a second and stops after the end line")
 {
 	TempDir tmp;

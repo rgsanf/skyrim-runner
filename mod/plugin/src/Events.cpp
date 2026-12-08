@@ -1,5 +1,6 @@
 #include "Events.h"
 
+#include "KillTracker.h"
 #include "SessionWriter.h"
 
 namespace sr {
@@ -15,15 +16,24 @@ public:
 	explicit Sinks(SessionWriter& writer) noexcept : _writer(writer) {}
 
 	// Every death sends two events: dying (dead == false) at the killing blow, then
-	// dead (dead == true) once the actor has finished dying. Only the first counts, so
-	// a kill is counted once, at the moment it happened.
+	// dead (dead == true) once the actor has finished dying. A kill by the player is
+	// recorded at the dying event, or at the dead event if its dying event wasn't
+	// recorded (KillTracker), so it's one kill line, at the killing blow when it can be.
+	// Every event is counted for the writer's "events:" log line.
 	RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent* e, RE::BSTEventSource<RE::TESDeathEvent>*) override
 	{
 		try {
-			if (e && !e->dead) {
+			if (e) {
+				_writer.CountEvent(e->dead ? EventCount::DeathDead : EventCount::DeathDying);
 				const RE::TESObjectREFR* const player = RE::PlayerCharacter::GetSingleton();
-				if (player && e->actorKiller.get() == player && e->actorDying.get() != player)
-					_writer.PushEvent(EventKind::Kill, UnixNowMs());
+				const RE::TESObjectREFR* const victim = e->actorDying.get();
+				if (player && victim && victim != player) {
+					const bool byPlayer = e->actorKiller.get() == player;
+					if (_kills.OnDeath(victim->GetFormID(), e->dead, byPlayer)) {
+						_writer.PushEvent(EventKind::Kill, UnixNowMs());
+						_writer.CountEvent(EventCount::KillRecorded);
+					}
+				}
 			}
 		} catch (...) {
 			_writer.NoteGameThreadException();  // no logging in a sink: the writer reports it
@@ -31,15 +41,22 @@ public:
 		return RE::BSEventNotifyControl::kContinue;
 	}
 
+	// Counts every hit event, those the player caused, and those recorded (the target
+	// is another actor), for the writer's "events:" log line.
 	RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent* e, RE::BSTEventSource<RE::TESHitEvent>*) override
 	{
 		try {
 			if (e) {
+				_writer.CountEvent(EventCount::HitSeen);
 				const RE::TESObjectREFR* const player = RE::PlayerCharacter::GetSingleton();
-				const RE::TESObjectREFR* const target = e->target.get();
-				if (player && target && e->cause.get() == player && target != player &&
-					target->Is(RE::FormType::ActorCharacter))
-					_writer.PushEvent(EventKind::Hit, UnixNowMs());
+				if (player && e->cause.get() == player) {
+					_writer.CountEvent(EventCount::HitByPlayer);
+					const RE::TESObjectREFR* const target = e->target.get();
+					if (target && target != player && target->Is(RE::FormType::ActorCharacter)) {
+						_writer.PushEvent(EventKind::Hit, UnixNowMs());
+						_writer.CountEvent(EventCount::HitRecorded);
+					}
+				}
 			}
 		} catch (...) {
 			_writer.NoteGameThreadException();  // no logging in a sink: the writer reports it
@@ -60,6 +77,7 @@ public:
 
 private:
 	SessionWriter& _writer;
+	KillTracker _kills;  // the death sink only
 };
 
 }  // namespace

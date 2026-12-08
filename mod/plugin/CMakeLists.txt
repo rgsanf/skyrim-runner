@@ -39,7 +39,7 @@ option(SKYRIMRUNNER_TESTS "Build the SkyrimRunnerTests exe" ON)
 if(SKYRIMRUNNER_TESTS)
     find_package(doctest CONFIG REQUIRED)
     enable_testing()
-    add_executable(SkyrimRunnerTests tests/FormatTests.cpp tests/WriterTests.cpp tests/BoostXapoTests.cpp tests/PeakLimiterTests.cpp tests/HelperTests.cpp)
+    add_executable(SkyrimRunnerTests tests/FormatTests.cpp tests/WriterTests.cpp tests/BoostXapoTests.cpp tests/PeakLimiterTests.cpp tests/HelperTests.cpp tests/EventTests.cpp)
     # shell32: CommandLineToArgvW, which checks the helper's command line.
     target_link_libraries(SkyrimRunnerTests PRIVATE SkyrimRunnerFormat doctest::doctest shell32)
     if(MSVC)

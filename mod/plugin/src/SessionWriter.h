@@ -5,7 +5,7 @@
 // Threads:
 // - The game thread and event sinks call PushSample/PushEvent: a short critical
 //   section that copies one small struct into a preallocated ring. No formatting,
-//   no I/O, no allocation.
+//   no I/O, no allocation. The sinks' CountEvent is one relaxed atomic add.
 // - The writer thread calls Tick every 500 ms: it opens the file, formats, appends
 //   and hands the bytes to Windows (WriteFile, no user-mode buffer), so every line
 //   is out of the game process within a second.
@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "BoundedQueue.h"
+#include "EventStats.h"
 #include "Format.h"
 #include "Throttle.h"
 
@@ -105,6 +106,10 @@ public:
 	// at most once a minute. Never throws, never blocks.
 	void NoteGameThreadException() noexcept { _gameThreadExceptions.fetch_add(1, std::memory_order_relaxed); }
 
+	// The hit and death sinks: counts one thing they saw (EventStats.h). Lock-free;
+	// the writer logs the counts at most once a minute, only when they aren't all 0.
+	void CountEvent(EventCount kind) noexcept { _eventCounts.Add(kind); }
+
 	// One round of the writer's work. Only the writer thread calls it (tests call it
 	// directly). steadyMs times the open retry and the log throttles.
 	void Tick(std::int64_t steadyMs) noexcept;
@@ -135,6 +140,7 @@ private:
 	void WriteOut(std::int64_t now);
 	void ReportDrops(std::int64_t now, std::uint64_t dropped);
 	void ReportGameThreadExceptions(std::int64_t now);
+	void ReportEventCounts(std::int64_t now);
 	void ReportTickError(std::int64_t now, const char* what) noexcept;
 	void Log(LogLevel level, std::string_view msg) noexcept;
 	void Run(std::stop_token stop) noexcept;
@@ -149,6 +155,7 @@ private:
 	std::mutex _mutex;
 	BoundedQueue<Entry> _queue;
 	std::atomic<std::uint64_t> _gameThreadExceptions{ 0 };  // lock-free, see NoteGameThreadException
+	EventCounters _eventCounts;                              // lock-free, see CountEvent
 
 	// Shared with the exit path: atomics only.
 	FileGate _gate;
@@ -165,11 +172,13 @@ private:
 	bool _writeFailing{ false };
 	std::uint64_t _dropped{ 0 };
 	std::uint64_t _gameExceptionsUnreported{ 0 };
+	EventCounts _eventCountsUnreported{};
 	Throttle _openLog{ kRetryMs };
 	Throttle _writeLog{ kRetryMs };
 	Throttle _gameExceptionLog{ kRetryMs };
 	Throttle _tickErrorLog{ kRetryMs };
 	Throttle _dropLog{ kRetryMs };
+	Throttle _eventCountLog{ kRetryMs };
 
 	std::jthread _thread;  // the destructor (tests only) stops and joins it before closing the file
 };
