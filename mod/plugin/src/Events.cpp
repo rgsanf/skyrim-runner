@@ -26,6 +26,7 @@ public:
 					_writer.PushEvent(EventKind::Kill, UnixNowMs());
 			}
 		} catch (...) {
+			_writer.NoteGameThreadException();  // no logging in a sink: the writer reports it
 		}
 		return RE::BSEventNotifyControl::kContinue;
 	}
@@ -41,6 +42,7 @@ public:
 					_writer.PushEvent(EventKind::Hit, UnixNowMs());
 			}
 		} catch (...) {
+			_writer.NoteGameThreadException();  // no logging in a sink: the writer reports it
 		}
 		return RE::BSEventNotifyControl::kContinue;
 	}
@@ -51,6 +53,7 @@ public:
 			if (e && e->opening && e->menuName == RE::LoadingMenu::MENU_NAME)
 				_writer.PushEvent(EventKind::Load, UnixNowMs());
 		} catch (...) {
+			_writer.NoteGameThreadException();  // no logging in a sink: the writer reports it
 		}
 		return RE::BSEventNotifyControl::kContinue;
 	}

@@ -61,6 +61,24 @@ private:
 	std::atomic<int> _state{ kIdle };
 };
 
+// Appends format(entry) and a newline to out for each entry, oldest first, and
+// leaves batch empty on every path, a throw included, so no entry is ever formatted
+// twice. Each line goes in whole or not at all.
+template <class T, class Format>
+void FormatBatch(std::vector<T>& batch, std::string& out, Format&& format)
+{
+	struct ClearOnExit
+	{
+		std::vector<T>& v;
+		~ClearOnExit() { v.clear(); }
+	} clear{ batch };
+	for (const auto& e : batch) {
+		std::string line = format(e);
+		line.push_back('\n');
+		out += line;  // strong guarantee: out is unchanged if this throws
+	}
+}
+
 class SessionWriter
 {
 public:
@@ -81,6 +99,11 @@ public:
 	// Any thread. Never throws.
 	void PushSample(std::int64_t tMs, const fmt_::PlayerState& s) noexcept;
 	void PushEvent(EventKind k, std::int64_t tMs) noexcept;
+
+	// Game thread (the sample task and the event sinks): counts an exception they
+	// caught. They may not log or touch a file there, so the writer reports the count
+	// at most once a minute. Never throws, never blocks.
+	void NoteGameThreadException() noexcept { _gameThreadExceptions.fetch_add(1, std::memory_order_relaxed); }
 
 	// One round of the writer's work. Only the writer thread calls it (tests call it
 	// directly). steadyMs times the open retry and the log throttles.
@@ -111,6 +134,8 @@ private:
 	void TryOpen(std::int64_t now);
 	void WriteOut(std::int64_t now);
 	void ReportDrops(std::int64_t now, std::uint64_t dropped);
+	void ReportGameThreadExceptions(std::int64_t now);
+	void ReportTickError(std::int64_t now, const char* what) noexcept;
 	void Log(LogLevel level, std::string_view msg) noexcept;
 	void Run(std::stop_token stop) noexcept;
 
@@ -123,6 +148,7 @@ private:
 	// Shared with the game thread: guarded by _mutex.
 	std::mutex _mutex;
 	BoundedQueue<Entry> _queue;
+	std::atomic<std::uint64_t> _gameThreadExceptions{ 0 };  // lock-free, see NoteGameThreadException
 
 	// Shared with the exit path: atomics only.
 	FileGate _gate;
@@ -138,8 +164,11 @@ private:
 	std::int64_t _lastOpenTry{ 0 };
 	bool _writeFailing{ false };
 	std::uint64_t _dropped{ 0 };
+	std::uint64_t _gameExceptionsUnreported{ 0 };
 	Throttle _openLog{ kRetryMs };
 	Throttle _writeLog{ kRetryMs };
+	Throttle _gameExceptionLog{ kRetryMs };
+	Throttle _tickErrorLog{ kRetryMs };
 	Throttle _dropLog{ kRetryMs };
 
 	std::jthread _thread;  // the destructor (tests only) stops and joins it before closing the file

@@ -3,6 +3,8 @@
 #include <stop_token>
 #include <thread>
 
+#include "Throttle.h"
+
 namespace sr {
 
 class SessionWriter;
@@ -28,12 +30,14 @@ public:
 private:
 	void Run(std::stop_token stop) noexcept;
 	void QueueSample() noexcept;
+	void ReportQueueError(const char* what) noexcept;
 	void SampleOnGameThread() noexcept;
 
 	SessionWriter& _writer;
 	std::atomic<bool> _pending{ false };  // a task is queued and hasn't run yet
 	std::atomic<bool> _taskRan{ false };  // for one log line once the first task runs
 	bool _loggedTaskRan{ false };         // sampler thread only
+	Throttle _queueErrorLog{ 60000 };     // sampler thread only
 	std::jthread _thread;                 // never joined: the plugin never destroys its Sampler
 };
 

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <format>
 #include <span>
 #include <system_error>
@@ -112,6 +113,7 @@ void SessionWriter::Push(const Entry& e) noexcept
 		std::lock_guard lock(_mutex);
 		_queue.Push(e);
 	} catch (...) {
+		NoteGameThreadException();  // the callers are the game thread and the sinks: no logging here
 	}
 }
 
@@ -133,11 +135,9 @@ void SessionWriter::Tick(std::int64_t now) noexcept
 				_queue.DrainTo(_batch);
 			dropped = _queue.TakeDropped();
 		}
-		for (const auto& e : _batch) {
-			_out += e.isSample ? fmt_::SampleLine(e.t, e.state) : fmt_::EventLine(EventName(e.event), e.t);
-			_out.push_back('\n');
-		}
-		_batch.clear();
+		FormatBatch(_batch, _out, [](const Entry& e) {
+			return e.isSample ? fmt_::SampleLine(e.t, e.state) : fmt_::EventLine(EventName(e.event), e.t);
+		});
 
 		if (_handle && !_out.empty())
 			WriteOut(now);
@@ -147,7 +147,13 @@ void SessionWriter::Tick(std::int64_t now) noexcept
 			Log(LogLevel::Info, "end line written by the writer thread (handed over by the exit path)");
 
 		ReportDrops(now, dropped);
+		ReportGameThreadExceptions(now);
+	} catch (const std::exception& e) {
+		_batch.clear();  // never carry entries into the next tick: they'd be written twice
+		ReportTickError(now, e.what());
 	} catch (...) {
+		_batch.clear();
+		ReportTickError(now, "unknown exception");
 	}
 }
 
@@ -219,6 +225,28 @@ void SessionWriter::ReportDrops(std::int64_t now, std::uint64_t dropped)
 									"open or not keeping up)",
 							_dropped, _queue.Capacity()));
 	_dropped = 0;
+}
+
+void SessionWriter::ReportGameThreadExceptions(std::int64_t now)
+{
+	_gameExceptionsUnreported += _gameThreadExceptions.exchange(0, std::memory_order_relaxed);
+	if (_gameExceptionsUnreported == 0 || !_gameExceptionLog.Allow(now))
+		return;
+	Log(LogLevel::Warn, std::format("{} exceptions caught on the game thread (sample task or event sinks) since "
+									"the last report; those samples or events were skipped",
+							_gameExceptionsUnreported));
+	_gameExceptionsUnreported = 0;
+}
+
+void SessionWriter::ReportTickError(std::int64_t now, const char* what) noexcept
+{
+	try {
+		if (_tickErrorLog.Allow(now))
+			Log(LogLevel::Warn, std::format("session writer: unexpected error in a tick: {} ({} more since the last "
+											"report); trying again next tick",
+									what ? what : "?", _tickErrorLog.TakeSuppressed()));
+	} catch (...) {
+	}
 }
 
 EndResult SessionWriter::WriteEndNow(std::int64_t tMs) noexcept

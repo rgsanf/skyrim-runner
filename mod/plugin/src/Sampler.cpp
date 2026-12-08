@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <exception>
 
 namespace sr {
 
@@ -106,8 +107,23 @@ void Sampler::QueueSample() noexcept
 			return;
 		}
 		tasks->AddTask([this]() { SampleOnGameThread(); });
+	} catch (const std::exception& e) {
+		_pending.store(false);
+		ReportQueueError(e.what());
 	} catch (...) {
 		_pending.store(false);
+		ReportQueueError("unknown exception");
+	}
+}
+
+// Sampler thread: may log, at most once a minute.
+void Sampler::ReportQueueError(const char* what) noexcept
+{
+	try {
+		if (_queueErrorLog.Allow(SteadyNowMs()))
+			spdlog::warn("sampler: could not queue the sample task: {} ({} more since the last report)",
+				what ? what : "?", _queueErrorLog.TakeSuppressed());
+	} catch (...) {
 	}
 }
 
@@ -120,6 +136,7 @@ void Sampler::SampleOnGameThread() noexcept
 		if (fmt_::ShouldSample(s))
 			_writer.PushSample(t, s);
 	} catch (...) {
+		_writer.NoteGameThreadException();  // game thread: no logging, the writer reports it
 	}
 	_taskRan.store(true);
 	_pending.store(false);

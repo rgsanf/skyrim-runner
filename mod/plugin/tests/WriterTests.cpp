@@ -7,6 +7,7 @@
 #include <fstream>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -205,6 +206,26 @@ TEST_CASE("FileGate: the end is claimed once, never during a write, and nothing 
 	CHECK_FALSE(g.BeginWrite());
 }
 
+TEST_CASE("FormatBatch always empties the batch, so a throw can't get an entry formatted twice")
+{
+	std::vector<int> batch{ 1, 2, 3 };
+	std::string out;
+	const auto format = [](int v) {
+		if (v == 2)
+			throw std::runtime_error("boom");
+		return std::to_string(v);
+	};
+	CHECK_THROWS_AS(FormatBatch(batch, out, format), std::runtime_error);
+	REQUIRE(batch.empty());
+	CHECK(out == "1\n");  // whole lines only: nothing of the entry that threw
+	FormatBatch(batch, out, format);  // the next tick has nothing left over to repeat
+	CHECK(out == "1\n");
+	batch = { 4, 5 };
+	FormatBatch(batch, out, format);
+	CHECK(out == "1\n4\n5\n");
+	CHECK(batch.empty());
+}
+
 TEST_CASE("SessionWriter: nothing touches the disk before the first tick; then folder, file and start line")
 {
 	TempDir tmp;
@@ -336,6 +357,27 @@ TEST_CASE("SessionWriter: overflow drops the oldest entries and logs the count a
 	CHECK(lines[3] == fmt_::EventLine("hit", kStart + 5));
 	CHECK(lines[4] == fmt_::EventLine("hit", kStart + 8));
 	CHECK(lines[6] == fmt_::EventLine("hit", kStart + 10));
+}
+
+TEST_CASE("SessionWriter: exceptions caught on the game thread are counted and reported at most once a minute")
+{
+	TempDir tmp;
+	Logs logs;
+	SessionWriter w(tmp.path / "sessions", kStart, "0.1.0", logs.Fn());
+	w.Tick(0);
+	CHECK(logs.Count("game thread") == 0);
+	for (int i = 0; i < 3; ++i)
+		w.NoteGameThreadException();
+	w.Tick(1000);
+	CHECK(logs.Count("3 exceptions caught on the game thread") == 1);
+	w.NoteGameThreadException();
+	w.NoteGameThreadException();
+	w.Tick(2000);
+	CHECK(logs.Count("game thread") == 1);  // throttled; the 2 new ones wait
+	w.Tick(61000);
+	CHECK(logs.Count("2 exceptions caught on the game thread") == 1);
+	w.Tick(200000);
+	CHECK(logs.Count("game thread") == 2);  // nothing new to report
 }
 
 TEST_CASE("SessionWriter: the writer thread writes within a second and stops after the end line")

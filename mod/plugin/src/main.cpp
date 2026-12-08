@@ -187,7 +187,9 @@ namespace
             spdlog::error("session writer thread did not start: not tracking");
             return;
         }
-        sr::RegisterEventSinks(*writer);
+        if (!sr::RegisterEventSinks(*writer)) {
+            spdlog::error("events: sink registration failed; kills, hits or loading screens are not recorded this session");
+        }
         auto* const sampler = new sr::Sampler(*writer);
         if (sampler->Start()) {
             spdlog::info("sampler started (1 s period)");
