@@ -397,6 +397,44 @@ TEST_CASE("SessionWriter: a failed open is retried and logged once a minute, and
 	CHECK(logs.Count("cannot open") == 2);
 }
 
+TEST_CASE("SessionWriter: a kill carries its name, cut on a character boundary")
+{
+	TempDir tmp;
+	Logs logs;
+	SessionWriter w(tmp.path / "sessions", kStart, "0.1.0", logs.Fn());
+	w.Tick(0);
+	std::string longName = "a";
+	for (int i = 0; i < 40; ++i)
+		longName += "\xC3\xA9";  // é, 2 bytes: 81 in all, so an é crosses byte 64
+	w.PushKill(kStart + 5, "Wolf");
+	w.PushKill(kStart + 6, "");
+	w.PushKill(kStart + 7, longName);
+	w.Tick(500);
+	const auto lines = Lines(ReadAll(w.FilePath()));
+	REQUIRE(lines.size() == 4);
+	CHECK(lines[1] == R"({"k":"kill","t":1765130531005,"n":"Wolf"})");
+	CHECK(lines[2] == R"({"k":"kill","t":1765130531006})");
+	CHECK(lines[3] == fmt_::KillLine(kStart + 7, longName.substr(0, 63)));
+}
+
+TEST_CASE("SessionWriter: a full queue drops the oldest named kills first")
+{
+	TempDir tmp;
+	Logs logs;
+	SessionWriter w(tmp.path / "sessions", kStart, "0.1.0", logs.Fn(), 3);
+	w.Tick(0);
+	const char* names[] = { "k1", "k2", "k3", "k4", "k5" };
+	for (int i = 0; i < 5; ++i)
+		w.PushKill(kStart + i, names[i]);
+	w.Tick(1000);
+	const auto lines = Lines(ReadAll(w.FilePath()));
+	REQUIRE(lines.size() == 4);
+	CHECK(lines[1] == fmt_::KillLine(kStart + 2, "k3"));
+	CHECK(lines[2] == fmt_::KillLine(kStart + 3, "k4"));
+	CHECK(lines[3] == fmt_::KillLine(kStart + 4, "k5"));
+	CHECK(logs.Count("dropped 2 ") == 1);
+}
+
 TEST_CASE("SessionWriter: overflow drops the oldest entries and logs the count at most once a minute")
 {
 	TempDir tmp;

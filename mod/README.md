@@ -2,7 +2,7 @@
 
 This mod records your treadmill runs while you play Skyrim VR and posts them to your Skyrim Runner site. It has two parts, installed together:
 
-- a game plugin (`SkyrimRunner.dll`) that notes where you walk and fight, and shows short messages in the headset;
+- a game plugin (`SkyrimRunner.dll`) that notes where you walk and fight, and the name of each enemy you kill (so the site can list "2 Wolves · 1 Frost Troll"), and shows short messages in the headset;
 - a helper program (`SkyrimRunnerHelper.exe`) that reads your treadmill over Bluetooth, matches it with the game, and uploads each finished run. The plugin starts the helper for you. The helper only reads from the treadmill. It never sends it any commands.
 
 ## What you need
@@ -16,7 +16,7 @@ This mod records your treadmill runs while you play Skyrim VR and posts them to 
 
 ## Install
 
-1. Build the package (see "Building the package" below) or get `SkyrimRunner-0.1.0.zip`.
+1. Build the package (see "Building the package" below) or get `SkyrimRunner-0.2.0.zip`. To upgrade, remove the old version in Vortex first, then install the new zip.
 2. In Vortex, open Mods, then Install From File, and pick the zip.
 3. Enable the mod and deploy.
 

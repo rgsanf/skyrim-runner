@@ -121,6 +121,100 @@ TEST_CASE("EventLine and StartLine")
 		R"({"k":"start","t":1765130531000,"v":1,"plugin":"0.1.0"})");
 }
 
+namespace {
+// Independent check: true if s is well-formed UTF-8 (no overlongs, surrogates or code points past U+10FFFF).
+bool ValidUtf8(std::string_view s)
+{
+	for (std::size_t i = 0; i < s.size();) {
+		const auto c = static_cast<unsigned char>(s[i]);
+		std::size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
+		if (n == 0 || i + n > s.size())
+			return false;
+		std::uint32_t cp = n == 1 ? c : c & (0x7F >> n);
+		for (std::size_t k = 1; k < n; ++k) {
+			const auto d = static_cast<unsigned char>(s[i + k]);
+			if ((d & 0xC0) != 0x80)
+				return false;
+			cp = (cp << 6) | (d & 0x3F);
+		}
+		constexpr std::uint32_t minFor[5] = { 0, 0, 0x80, 0x800, 0x10000 };
+		if (cp < minFor[n] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+			return false;
+		i += n;
+	}
+	return true;
+}
+
+// The "n" value of a kill line, unescaped only as far as these tests need (no escapes in it).
+std::string NameOf(const std::string& line)
+{
+	const auto at = line.find(R"("n":")");
+	REQUIRE(at != std::string::npos);
+	REQUIRE(line.ends_with("\"}"));
+	return line.substr(at + 5, line.size() - (at + 5) - 2);
+}
+}  // namespace
+
+TEST_CASE("KillLine names the victim, or leaves the name out when there is none")
+{
+	CHECK(KillLine(5, "Wolf") == R"({"k":"kill","t":5,"n":"Wolf"})");
+	CHECK(KillLine(5, "") == R"({"k":"kill","t":5})");
+	CHECK(KillLine(5, "") == EventLine("kill", 5));
+	CHECK(KillLine(1765130540210, "Frost Troll") == R"({"k":"kill","t":1765130540210,"n":"Frost Troll"})");
+}
+
+TEST_CASE("KillLine escapes quotes, backslashes and control characters")
+{
+	// The expected line as an ordinary literal: MSVC reads \u inside a raw string in a macro argument.
+	const std::string want = "{\"k\":\"kill\",\"t\":5,\"n\":\"a\\\"b\\\\c\\u000ad\\u0001e\\u001f\"}";
+	CHECK(KillLine(5, "a\"b\\c\nd\x01" "e\x1f") == want);
+}
+
+TEST_CASE("KillLine cuts a long name to 64 bytes, before a character that would not fit")
+{
+	CHECK(NameOf(KillLine(5, std::string(200, 'x'))) == std::string(64, 'x'));
+	CHECK(NameOf(KillLine(5, std::string(64, 'x'))) == std::string(64, 'x'));
+
+	std::string e2, grin4;
+	for (int i = 0; i < 20; ++i) e2 += "\xC3\xA9";             // é: 2 bytes each, 40 in all
+	for (int i = 0; i < 6; ++i) grin4 += "\xF0\x9F\x98\x80";    // 😀: 4 bytes each, 24 in all
+	const std::string name = "a" + e2 + grin4;                   // 65 bytes: the last 😀 crosses byte 64
+	const std::string got = NameOf(KillLine(5, name));
+	CHECK(got == name.substr(0, 61));
+	CHECK(ValidUtf8(got));
+
+	const std::string twoByte = "a" + e2 + e2;                   // 81 bytes: an é crosses byte 64
+	CHECK(NameOf(KillLine(5, twoByte)) == twoByte.substr(0, 63));
+}
+
+TEST_CASE("KillLine never writes invalid UTF-8: each bad byte becomes U+FFFD")
+{
+	const std::string fffd = "\xEF\xBF\xBD";
+	CHECK(NameOf(KillLine(5, "W\xF6lf")) == "W" + fffd + "lf");    // a Windows-1252 o-umlaut
+	for (const std::string bad : { std::string("\x80"), std::string("\xC0\xAF"), std::string("\xED\xA0\x80"),
+			 std::string("ab\xE2\x82"), std::string("\xF4\x90\x80\x80"), std::string("\xFF\xFE"),
+			 std::string(64, '\x80') }) {
+		const std::string line = KillLine(5, bad);
+		CHECK(ValidUtf8(line));
+		CHECK(NameOf(line).size() <= 64);
+	}
+	CHECK(NameOf(KillLine(5, std::string(64, '\x80'))) == [&] {
+		std::string s;
+		for (int i = 0; i < 21; ++i) s += fffd;  // 63 bytes: a 22nd would cross 64
+		return s;
+	}());
+}
+
+TEST_CASE("Utf8Cut backs off to the start of a character that crosses the limit")
+{
+	CHECK(Utf8Cut("abc", 64) == 3);
+	CHECK(Utf8Cut(std::string(70, 'x'), 64) == 64);
+	CHECK(Utf8Cut("a\xC3\xA9", 2) == 1);                    // é would end at byte 3
+	CHECK(Utf8Cut("a\xF0\x9F\x98\x80" "b", 4) == 1);        // 😀 would end at byte 5
+	CHECK(Utf8Cut("a\xF0\x9F\x98\x80" "b", 5) == 5);
+	CHECK(Utf8Cut("", 64) == 0);
+}
+
 TEST_CASE("ParseStatus accepts the compact form")
 {
 	const auto r = ParseStatus(R"({"v":1,"seq":12,"text":"Skyrim Runner: run started"})");

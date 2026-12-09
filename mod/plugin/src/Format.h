@@ -40,6 +40,20 @@ bool ShouldSample(const PlayerState& s);
 // Lines carry no trailing newline; the writer adds it.
 std::string SampleLine(std::int64_t tMs, const PlayerState& s);
 std::string EventLine(std::string_view k, std::int64_t tMs);
+
+// A kill line's name is at most this many bytes of UTF-8 (formats section 1).
+inline constexpr std::size_t kKillNameMax = 64;
+
+// {"k":"kill","t":<ms>,"n":"<name>"}. The name is made valid UTF-8 (each byte that
+// isn't part of a well-formed character becomes U+FFFD), cut before the first
+// character that would take it past kKillNameMax bytes, and JSON-escaped. With no
+// name left it's {"k":"kill","t":<ms>}, the same as EventLine("kill", tMs).
+std::string KillLine(std::int64_t tMs, std::string_view name);
+
+// How many bytes of s to keep for at most max bytes without ending inside a UTF-8
+// character: max itself, backed off over up to 3 continuation bytes. No allocation,
+// for the game thread's copy of a kill's name.
+std::size_t Utf8Cut(std::string_view s, std::size_t max) noexcept;
 std::string StartLine(std::int64_t tMs, std::string_view version);
 
 // The session file's name for a launch at utcMs (Unix epoch ms, UTC):

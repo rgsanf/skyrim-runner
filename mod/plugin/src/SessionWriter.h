@@ -3,14 +3,16 @@
 // the .cpp), so the unit tests drive it against real files.
 //
 // Threads:
-// - The game thread and event sinks call PushSample/PushEvent: a short critical
-//   section that copies one small struct into a preallocated ring. No formatting,
-//   no I/O, no allocation. The sinks' CountEvent is one relaxed atomic add.
+// - The game thread and event sinks call PushSample/PushEvent/PushKill: a short
+//   critical section that copies one small struct (a kill's name in a fixed buffer)
+//   into a preallocated ring. No formatting, no I/O, no allocation. The sinks'
+//   CountEvent is one relaxed atomic add.
 // - The writer thread calls Tick every 500 ms: it opens the file, formats, appends
 //   and hands the bytes to Windows (WriteFile, no user-mode buffer), so every line
 //   is out of the game process within a second.
 // - An exit path calls WriteEndNow: atomics, a stack buffer and one WriteFile. It
 //   never waits, never takes a lock and never allocates.
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -100,6 +102,9 @@ public:
 	// Any thread. Never throws.
 	void PushSample(std::int64_t tMs, const fmt_::PlayerState& s) noexcept;
 	void PushEvent(EventKind k, std::int64_t tMs) noexcept;
+	// A kill with the victim's name (empty: unnamed). Keeps at most kKillNameMax
+	// bytes, cut on a UTF-8 character boundary; the writer cleans and escapes it.
+	void PushKill(std::int64_t tMs, std::string_view name) noexcept;
 
 	// Game thread (the sample task and the event sinks): counts an exception they
 	// caught. They may not log or touch a file there, so the writer reports the count
@@ -130,7 +135,9 @@ private:
 		std::int64_t t{};
 		bool isSample{};
 		EventKind event{};
+		std::uint8_t nameLen{};  // a kill's name: the first nameLen bytes of name
 		fmt_::PlayerState state{};
+		std::array<char, fmt_::kKillNameMax> name{};
 	};
 
 	static constexpr std::int64_t kNoEnd = (std::numeric_limits<std::int64_t>::min)();  // ( ): windows.h min macro

@@ -7,6 +7,19 @@ namespace sr {
 
 namespace {
 
+// The dying actor's name as the game shows it (its base NPC's FULL), or empty. Plain
+// member reads and a compile-time cast: no address-library lookup, no string copy.
+std::string_view VictimName(const RE::TESObjectREFR* victim) noexcept
+{
+	if (!victim || !victim->Is(RE::FormType::ActorCharacter))
+		return {};
+	const RE::TESNPC* const npc = static_cast<const RE::Actor*>(victim)->GetActorBase();
+	if (!npc)
+		return {};
+	const char* const name = static_cast<const RE::TESFullName*>(npc)->fullName.c_str();
+	return name ? std::string_view(name) : std::string_view{};
+}
+
 class Sinks final :
 	public RE::BSTEventSink<RE::TESDeathEvent>,
 	public RE::BSTEventSink<RE::TESHitEvent>,
@@ -30,7 +43,7 @@ public:
 				if (player && victim && victim != player) {
 					const bool byPlayer = e->actorKiller.get() == player;
 					if (_kills.OnDeath(victim->GetFormID(), e->dead, byPlayer)) {
-						_writer.PushEvent(EventKind::Kill, UnixNowMs());
+						_writer.PushKill(UnixNowMs(), VictimName(victim));
 						_writer.CountEvent(EventCount::KillRecorded);
 					}
 				}

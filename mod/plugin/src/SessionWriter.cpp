@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <exception>
 #include <format>
 #include <span>
@@ -107,6 +108,16 @@ void SessionWriter::PushEvent(EventKind k, std::int64_t tMs) noexcept
 	Push(Entry{ .t = tMs, .event = k });
 }
 
+void SessionWriter::PushKill(std::int64_t tMs, std::string_view name) noexcept
+{
+	Entry e{ .t = tMs, .event = EventKind::Kill };
+	const std::size_t n = fmt_::Utf8Cut(name, e.name.size());
+	if (n > 0)
+		std::memcpy(e.name.data(), name.data(), n);
+	e.nameLen = static_cast<std::uint8_t>(n);
+	Push(e);
+}
+
 void SessionWriter::Push(const Entry& e) noexcept
 {
 	try {
@@ -136,7 +147,11 @@ void SessionWriter::Tick(std::int64_t now) noexcept
 			dropped = _queue.TakeDropped();
 		}
 		FormatBatch(_batch, _out, [](const Entry& e) {
-			return e.isSample ? fmt_::SampleLine(e.t, e.state) : fmt_::EventLine(EventName(e.event), e.t);
+			if (e.isSample)
+				return fmt_::SampleLine(e.t, e.state);
+			if (e.event == EventKind::Kill)
+				return fmt_::KillLine(e.t, std::string_view(e.name.data(), e.nameLen));
+			return fmt_::EventLine(EventName(e.event), e.t);
 		});
 
 		if (_handle && !_out.empty())

@@ -239,6 +239,75 @@ std::string EventLine(std::string_view k, std::int64_t tMs)
 	return out;
 }
 
+namespace {
+
+// The length of the well-formed UTF-8 character at s[i], or 0 if the bytes there
+// aren't one (stray continuation byte, overlong form, surrogate, past U+10FFFF, cut off).
+std::size_t Utf8CharLen(std::string_view s, std::size_t i) noexcept
+{
+	const auto byte = [&](std::size_t k) { return static_cast<unsigned char>(s[k]); };
+	const unsigned c = byte(i);
+	if (c < 0x80)
+		return 1;
+	std::size_t n = 0;
+	unsigned lo = 0x80, hi = 0xBF;  // the range of the second byte
+	if (c >= 0xC2 && c <= 0xDF) {
+		n = 2;
+	} else if (c >= 0xE0 && c <= 0xEF) {
+		n = 3;
+		if (c == 0xE0) lo = 0xA0;       // no overlongs
+		else if (c == 0xED) hi = 0x9F;  // no surrogates
+	} else if (c >= 0xF0 && c <= 0xF4) {
+		n = 4;
+		if (c == 0xF0) lo = 0x90;       // no overlongs
+		else if (c == 0xF4) hi = 0x8F;  // nothing past U+10FFFF
+	} else {
+		return 0;
+	}
+	if (i + n > s.size() || byte(i + 1) < lo || byte(i + 1) > hi)
+		return 0;
+	for (std::size_t k = 2; k < n; ++k)
+		if ((byte(i + k) & 0xC0) != 0x80)
+			return 0;
+	return n;
+}
+
+}  // namespace
+
+std::string KillLine(std::int64_t tMs, std::string_view name)
+{
+	constexpr std::string_view kReplacement = "\xEF\xBF\xBD";  // U+FFFD
+	std::string clean;
+	for (std::size_t i = 0; i < name.size();) {
+		const std::size_t n = Utf8CharLen(name, i);
+		const std::string_view ch = n ? name.substr(i, n) : kReplacement;
+		if (clean.size() + ch.size() > kKillNameMax)
+			break;
+		clean += ch;
+		i += n ? n : 1;
+	}
+	std::string out = R"({"k":"kill","t":)";
+	AppendInt(out, tMs);
+	if (!clean.empty()) {
+		out += R"(,"n":)";
+		AppendQuoted(out, clean);
+	}
+	out.push_back('}');
+	return out;
+}
+
+std::size_t Utf8Cut(std::string_view s, std::size_t max) noexcept
+{
+	if (s.size() <= max)
+		return s.size();
+	std::size_t n = max;
+	// s[n] is the first byte left out: if it continues a character, that character
+	// doesn't fit, so leave out its lead byte too.
+	for (int k = 0; k < 3 && n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80; ++k)
+		--n;
+	return n;
+}
+
 std::string StartLine(std::int64_t tMs, std::string_view version)
 {
 	std::string out = R"({"k":"start","t":)";
