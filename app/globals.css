@@ -196,13 +196,20 @@
 /* Map tiles. Leaflet 1.9 draws them with mix-blend-mode: plus-lighter, to hide the hairline gap
    Chromium can leave between tiles at in-between zooms; but where two tiles both partly cover the
    pixel on their shared edge, plus-lighter adds their colours, and every tile edge shows as a light
-   line. Draw them normally instead, each 1 px larger than its 256-px slot (lib/map-view.json
-   tileSize) so neighbours overlap rather than leave a gap. The selector outranks leaflet.css's
-   own (which loads later, with the map), and !important beats the size Leaflet sets inline. */
+   line. Draw them normally instead, each 1 px larger than its slot so neighbours overlap rather
+   than leave a gap: the tile layer's class names its tile size (256 px for the canvas map,
+   lib/map-view.json; 512 px for the realistic map, lib/satellite-view.json). The selector outranks
+   leaflet.css's own (which loads later, with the map), and !important beats the size Leaflet sets inline. */
 .leaflet-container .leaflet-tile-pane img.leaflet-tile {
   mix-blend-mode: normal;
+}
+.leaflet-container .leaflet-tile-pane .tiles-256 img.leaflet-tile {
   width: 257px !important;
   height: 257px !important;
+}
+.leaflet-container .leaflet-tile-pane .tiles-512 img.leaflet-tile {
+  width: 513px !important;
+  height: 513px !important;
 }
 .leaflet-div-icon {
   background: transparent !important;
@@ -249,4 +256,24 @@
 }
 .place-icon.is-lit:hover {
   filter: brightness(1.15) drop-shadow(0 0 3px #e8c96a) drop-shadow(0 0 10px rgba(232, 201, 106, 0.95));
+}
+/* Leaflet exempts only its own panes' images from Tailwind's img { max-width: 100% }; the icons
+   pane is ours, and its marker images would otherwise shrink to the pane's zero width. */
+.leaflet-container .leaflet-icons-pane img {
+  max-width: none !important;
+  max-height: none !important;
+}
+/* On the realistic map the icons sit on photo-like ground: a dark shadow keeps them readable. */
+.place-icon.on-realistic:not(.is-lit):not(:hover) {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 6px rgba(0, 0, 0, 0.5));
+}
+.leaflet-container .leaflet-control-attribution {
+  background: rgba(26, 23, 18, 0.85);
+  color: #8a7a5a;
+  font-family: var(--font-cinzel), serif;
+  font-size: 9px;
+  letter-spacing: 0.05em;
+}
+.leaflet-container .leaflet-control-attribution a {
+  color: #c9a84c;
 }

@@ -51,9 +51,26 @@ export interface TrackedInfo {
   climbFt: number;
   skyrimClimbFt: number;
   storyMi: number;
+  /** The path in map units, kept to the paper map's roads where it followed them (lib/road-match.ts). */
   pathPx: [number, number][][];
-  /** Fights with at least one kill. */
-  fights: { startSec: number; endSec: number; px: [number, number] | null; kills: number; hits: number; foes?: Foe[] }[];
+  /**
+   * The path as recorded, in game units (x, y), for the realistic map: no road matching, only
+   * joined and held still through fights as pathPx is. Absent on runs stored before, until redrawn.
+   */
+  pathGame?: [number, number][][];
+  /**
+   * Fights with at least one kill. px: on the drawn paper path; game: where the fight was, in game
+   * units (absent on runs stored before, until redrawn).
+   */
+  fights: {
+    startSec: number;
+    endSec: number;
+    px: [number, number] | null;
+    game?: [number, number] | null;
+    kills: number;
+    hits: number;
+    foes?: Foe[];
+  }[];
   fightSec: number;
   /** Seconds the belt stood still during fights with a kill; a run's Time adds them. Absent on runs stored before, until redrawn. */
   fightStopSec?: number;

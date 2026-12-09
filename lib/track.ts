@@ -219,6 +219,23 @@ function beltStoppedSec(series: TrackedRunUpload["series"], fights: { startSec: 
   return Math.round(sec);
 }
 
+/**
+ * Game units a simplified game path may stray from the recorded one: two pixels of the realistic
+ * map at full resolution (lib/satellite-view.json), inside the drawn line's half-width, while
+ * keeping the run list (which carries every run's path) small.
+ */
+const GAME_PATH_TOL = 16;
+
+/**
+ * A piece's recorded positions in game units, held still through fights as the paper path is
+ * (lib/road-match.ts): points strictly inside a fight's time window are dropped, never the first.
+ */
+function gameLine(piece: TrackPoint[], fights: { startSec: number; endSec: number }[]): Pt[] {
+  return piece
+    .filter((p, i) => i === 0 || !fights.some((f) => p[0] > f.startSec && p[0] < f.endSec))
+    .map((p): Pt => [p[1], p[2]]);
+}
+
 export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   // Every uploaded fight holds the line still while it lasts, kill or not (lib/road-match.ts).
   const pieces = joinPieces(u.track);
@@ -227,6 +244,8 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   const pathPx = lines
     .map((l) => simplify(l, 0.5).map((pt): Pt => [round1(pt[0]), round1(pt[1])]))
     .filter((p) => p.length >= 2);
+  // The realistic map draws the path where it really went: the same pieces, no road matching.
+  const pathGame = pieces.map((piece) => simplify(gameLine(piece, u.fights), GAME_PATH_TOL)).filter((p) => p.length >= 2);
   // A fight is a stop with a kill: combat with none (enemies that fled, or only seen) isn't shown.
   const fights = u.fights.filter((f) => f.kills >= 1);
   return {
@@ -236,10 +255,12 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
     skyrimClimbFt: skyrimClimbFt(u.track),
     storyMi: storyMiles(lines),
     pathPx,
+    pathGame,
     fights: fights.map((f) => ({
       startSec: f.startSec,
       endSec: f.endSec,
       px: f.onMap ? fightPx(f, pieces, matched.map((m) => m.pointPx), pathPx) : null,
+      game: f.onMap ? [f.x, f.y] : null,
       kills: f.kills,
       hits: f.hits,
       ...(f.foes && { foes: f.foes }),

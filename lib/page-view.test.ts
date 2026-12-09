@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendStop, fightLabel, fightLine, focusPointsFor, highlightFor, mapRunsFor, trackedListLabel } from "./page-view";
+import { appendStop, fightLabel, fightLine, focusFor, highlightFor, mapRunsFor, trackedListLabel } from "./page-view";
 import { ROAD_NETWORK } from "./road-network";
 import { routeForStops } from "./routing";
 import type { Run } from "./types";
@@ -95,6 +95,24 @@ describe("mapRunsFor", () => {
       { px: [10, 12], label: "Fight · 1:42 · 2 kills · 9 hits" },
       { px: [30, 32], label: "Fight · 0:05 · 1 kill · 1 hit" },
     ]);
+  });
+
+  it("tracked run carries its game path and fight positions when it has them", () => {
+    const game: [number, number][][] = [
+      [
+        [1000, 2000],
+        [1100, 2100],
+      ],
+    ];
+    const t = tracked("t1", {
+      pathGame: game,
+      fights: [{ startSec: 10, endSec: 112, px: [10, 12], game: [1050, 2050], kills: 2, hits: 9 }],
+    });
+    const m = mapRunsFor([t], { hiddenIds: none, selectedRunId: null });
+    expect(m[0].gameLines).toEqual(game);
+    expect(m[0].fights).toEqual([{ px: [10, 12], game: [1050, 2050], label: "Fight · 1:42 · 2 kills · 9 hits" }]);
+    expect(mapRunsFor([tracked("t2")], { hiddenIds: none, selectedRunId: null })[0]).not.toHaveProperty("gameLines");
+    expect(mapRunsFor([r1], { hiddenIds: none, selectedRunId: null })[0]).not.toHaveProperty("gameLines");
   });
 
   it("off-map fights are left out", () => {
@@ -206,19 +224,26 @@ describe("fightLine", () => {
   });
 });
 
-describe("focusPointsFor", () => {
+describe("focusFor", () => {
   it("is null with no selection or an unknown run", () => {
-    expect(focusPointsFor([r1], null)).toBeNull();
-    expect(focusPointsFor([r1], "nope")).toBeNull();
+    expect(focusFor([r1], null)).toBeNull();
+    expect(focusFor([r1], "nope")).toBeNull();
   });
   it("gives a manual run's route points", () => {
-    expect(focusPointsFor([r1], "r1")).toEqual(routeForStops(ROAD_NETWORK, r1.stops)!.points);
+    expect(focusFor([r1], "r1")).toEqual({ px: routeForStops(ROAD_NETWORK, r1.stops)!.points });
   });
-  it("gives a tracked run's flattened path", () => {
-    expect(focusPointsFor([tracked("t1")], "t1")).toEqual(pieces.flat());
+  it("gives a tracked run's flattened path, and its game path when it has one", () => {
+    expect(focusFor([tracked("t1")], "t1")).toEqual({ px: pieces.flat() });
+    const game: [number, number][][] = [
+      [
+        [1000, 2000],
+        [1100, 2100],
+      ],
+    ];
+    expect(focusFor([tracked("t1", { pathGame: game })], "t1")).toEqual({ px: pieces.flat(), game: game.flat() });
   });
   it("is null with fewer than 2 points", () => {
-    expect(focusPointsFor([tracked("t2", { pathPx: [[[1, 1]]] })], "t2")).toBeNull();
-    expect(focusPointsFor([r3], "r3")).toBeNull();
+    expect(focusFor([tracked("t2", { pathPx: [[[1, 1]]] })], "t2")).toBeNull();
+    expect(focusFor([r3], "r3")).toBeNull();
   });
 });

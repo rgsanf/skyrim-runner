@@ -4,8 +4,8 @@ A run log for treadmill runs taken through Skyrim VR. A run is either logged by 
 (two stops or more) or tracked in the game, where it is the path you actually ran. Its route is drawn along the printed roads of the in-game
 "Province of Skyrim" paper map, with the towns' own map icons as markers. Alongside the map: totals, miles
 per week and holds visited. A km | mi switch at the top of the sidebar picks the units (km by default), and a
-Canvas | Realistic switch over the map picks the paper map or the world itself seen from above;
-each browser remembers its choices. Runs are stored in miles either way.
+Canvas | Realistic switch over the map picks the paper map or the world itself seen from above
+(see "Realistic map"); each browser remembers its choices. Runs are stored in miles either way.
 
 Anyone with the link can look. Only the owner, signed in with a passphrase, can log,
 edit or delete runs.
@@ -53,6 +53,46 @@ Without a database on Vercel, the runs API answers `503 Database not configured`
 rather than writing to Vercel's temporary disk. If `ADMIN_PASSPHRASE` is missing or shorter than 12
 characters, or `SESSION_SECRET` is missing, sign-in answers `500 Owner login not configured`.
 
+## Realistic map
+
+The **Canvas | Realistic** switch over the map's top-right corner shows the province as UESP's overhead render of the game world instead of the paper map.
+Switching keeps the spot and scale you were looking at.
+
+The realistic map is laid out in game units, so everything on it sits where it is in the game:
+
+- A tracked run is drawn along the path it recorded, with no road matching: only its pieces joined and held still through fights, as on the paper map.
+  Its fights sit where they happened.
+- Towns are drawn at their in-game map markers, using the paper map's icons.
+- A run logged by hand, and the run form's preview, follow the paper map's roads carried over by the inverse of the game-to-map fit (`mapToGame` in `lib/game-map.ts`).
+  That fit is exact at the towns but only as good as the paper map's proportions in between, so these routes can sit beside the real roads.
+- Tracked runs stored before the realistic map existed have no recorded path on the run yet, so they fall back the same way until the owner clicks **Redraw tracked runs**.
+
+**The tiles.** UESP's render comes as 120 PNGs (`overhead_<cx>_<cy>.png`, each 4500×4500 px covering 9×9 game cells, centred on cell `cx, cy`), about 4.3 GB.
+`scripts/build_satellite.py` pastes them into one 54000×45000 px canvas (8.192 game units per pixel) and cuts it into 512 px WebP tiles, zoom 0 being full resolution: about 12,500 files and 0.4 GB.
+It needs Pillow and NumPy, and about 13 GB of memory.
+
+```bash
+python scripts/build_satellite.py --source ~/Downloads/Skyrim-Day   # writes scripts/.cache/satellite/ and lib/satellite-view.json
+```
+
+**Hosting.** The tiles are too big for the repository and the Vercel build, so they are served on their own from Cloudflare Pages, which is free (no card needed) and doesn't charge for traffic.
+Its free plan allows 20,000 files per site, which is why the tiles are 512 px rather than 256.
+The site reads them from `REALISTIC_TILES_URL` in `lib/base-map.ts`, `https://skyrim-satellite.pages.dev`, the address of the Pages project these steps create; if the project gets another name, change that line to match.
+With a free Cloudflare account:
+
+```bash
+npx wrangler login
+npx wrangler pages project create skyrim-satellite --production-branch main
+npx wrangler pages deploy scripts/.cache/satellite --project-name skyrim-satellite --branch main
+```
+
+To try new tiles locally before deploying them, serve the folder and change `REALISTIC_TILES_URL` to the local server's address for the time being (for example `http://localhost:8787`).
+Use a server that copes with a browser's burst of tile requests (Python's `http.server` drops some, leaving black squares):
+
+```bash
+npx http-server scripts/.cache/satellite -p 8787
+```
+
 ## Tracked runs
 
 A tracked run is uploaded by a helper on the PC instead of being typed in. It carries the
@@ -98,7 +138,8 @@ map markers" under "Re-tracing roads or icons" below to regenerate them.
 
 | Piece | Where |
 |---|---|
-| Map art as WebP tiles (only what's on screen loads), shown with Leaflet `CRS.Simple`: the paper map, or the realistic one (Canvas / Realistic switch) | `public/map/`, `public/map-real/`, `components/map/`, `lib/map-style.ts` |
+| Map art as WebP tiles (only what's on screen loads), shown with Leaflet `CRS.Simple`: the paper map, or the realistic one (Canvas / Realistic switch) | `public/map/`, `components/map/`, `lib/map-style.ts` |
+| Realistic map: UESP's overhead render as WebP tiles hosted apart, laid out in game units; places everything drawn on either map | `scripts/build_satellite.py`, `lib/satellite-view.json`, `lib/base-map.ts` |
 | Map units: every coordinate is a pixel on the 2048×1536 UESP map; the sharper art shown is registered to it | `lib/places.ts`, `lib/map-view.json` |
 | Places: icon box and center in map units | `lib/places.json` |
 | Town icons cut out of the map art, layered above the routes | `public/icons/*.webp` |
@@ -131,17 +172,6 @@ cuts it into WebP tiles.
 ```bash
 python scripts/register_map.py   # writes scripts/data/map-registration.json (a few minutes)
 python scripts/build_map.py      # writes public/map/, lib/map-view.json and scripts/.cache/map-canvas.png
-```
-
-**Realistic map tiles.** `build_real_map.py` draws the world itself from the game's own files
-(read only): the terrain LOD textures from the `Skyrim - Textures*.bsa` archives for colour, and
-the landscape heights and water levels in `Skyrim.esm` for hill shading and water. It goes onto
-the same map units, view and tiles as the paper map (through the game-position fit in
-`lib/game-map.ts`), so everything drawn on the map sits in the same place on both. It also needs
-`lz4` (`pip install lz4`) and the game's `Data` folder:
-
-```bash
-python scripts/build_real_map.py "X:\...\SkyrimVR\Data"   # writes public/map-real/ (about a minute)
 ```
 
 **Roads.** `scripts/road-hints.json` lists junctions (`j-…` nodes, in map units) and
@@ -191,3 +221,4 @@ It should print `16/16 places matched`. Nothing in the game folder is modified.
 The map art is the paper map from *The Elder Scrolls V: Skyrim* (Bethesda Softworks).
 Coordinates were measured on UESP's copy of it; the sharper art shown is a 5000×2812 wallpaper of the same map. Capital-to-capital road distances come from a fan
 compilation of in-game travel distances. This is a personal, non-commercial fan project.
+The realistic map is UESP's overhead render of Skyrim ([UESP](https://en.uesp.net/wiki/Skyrim:Maps), [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/)), credited on the map while it is shown.

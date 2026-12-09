@@ -1,0 +1,10 @@
+{
+  "originX": -225280,
+  "originY": 204800,
+  "unitsPerPx": 8.192,
+  "width": 54000,
+  "height": 45000,
+  "tileSize": 512,
+  "minNativeZoom": -7,
+  "maxNativeZoom": 0
+}

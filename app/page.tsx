@@ -16,7 +16,7 @@ import { useOwner } from "@/hooks/useOwner";
 import { useRuns } from "@/hooks/useRuns";
 import { useMapStyle } from "@/hooks/useMapStyle";
 import { useUnit } from "@/hooks/useUnit";
-import { appendStop, focusPointsFor, highlightFor, mapRunsFor, stopNames, trackedListLabel } from "@/lib/page-view";
+import { appendStop, focusFor, highlightFor, mapRunsFor, stopNames, trackedListLabel } from "@/lib/page-view";
 import { ROAD_NETWORK } from "@/lib/road-network";
 import { routeForStops } from "@/lib/routing";
 import { summarize, weeklyMiles } from "@/lib/stats";
@@ -57,7 +57,7 @@ export default function Home() {
     () => highlightFor(runs, hiddenIds, formOpen && !editingTracked ? formStops : null),
     [runs, hiddenIds, formOpen, editingTracked, formStops],
   );
-  const focusPoints = useMemo(() => focusPointsFor(runs, selectedRunId), [runs, selectedRunId]);
+  const focus = useMemo(() => focusFor(runs, selectedRunId), [runs, selectedRunId]);
 
   const openCreate = () => {
     setForm({ mode: "create" });
@@ -123,7 +123,7 @@ export default function Home() {
               previewRoute={previewRoute}
               highlightPlaceIds={highlightPlaceIds}
               onPlaceClick={formOpen && !editingTracked ? (id) => setFormStops((s) => appendStop(s, id)) : undefined}
-              focusPoints={focusPoints}
+              focus={focus}
               mapStyle={mapStyle}
             />
           </div>

@@ -1,4 +1,4 @@
-import type { MapRun } from "@/components/map/types";
+import type { MapFocus, MapRun } from "@/components/map/types";
 import { foeText } from "./foes";
 import { PLACE_BY_ID } from "./places";
 import { ROAD_NETWORK } from "./road-network";
@@ -28,10 +28,12 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
   runs.forEach((run, i) => {
     if (hiddenIds.has(run.id) || run.id === editingRunId) return;
     let lines: [number, number][][];
+    let gameLines: [number, number][][] | undefined;
     const fights: MapRun["fights"] = [];
     if (run.kind === "tracked" && run.tracked) {
       lines = run.tracked.pathPx;
-      for (const f of run.tracked.fights) if (f.px) fights.push({ px: f.px, label: fightLabel(f) });
+      gameLines = run.tracked.pathGame;
+      for (const f of run.tracked.fights) if (f.px) fights.push({ px: f.px, game: f.game, label: fightLabel(f) });
       if (lines.length === 0 && fights.length === 0) return;
     } else {
       const route = routeForStops(ROAD_NETWORK, run.stops);
@@ -47,7 +49,7 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
         : i === 0
           ? "newest"
           : "normal";
-    out.push({ id: run.id, color: run.color, emphasis, lines, fights });
+    out.push({ id: run.id, color: run.color, emphasis, lines, ...(gameLines && { gameLines }), fights });
   });
   return out;
 }
@@ -88,13 +90,17 @@ export function trackedListLabel(run: Run): string {
 }
 
 /** The points the map should fit to for the selected run, or null when there is nothing to fit. */
-export function focusPointsFor(runs: Run[], selectedRunId: string | null): [number, number][] | null {
+export function focusFor(runs: Run[], selectedRunId: string | null): MapFocus | null {
   if (!selectedRunId) return null;
   const run = runs.find((r) => r.id === selectedRunId);
   if (!run) return null;
-  const points =
-    run.kind === "tracked" && run.tracked ? run.tracked.pathPx.flat() : (routeForStops(ROAD_NETWORK, run.stops)?.points ?? []);
-  return points.length >= 2 ? points : null;
+  if (run.kind === "tracked" && run.tracked) {
+    const px = run.tracked.pathPx.flat();
+    const game = run.tracked.pathGame?.flat();
+    return px.length >= 2 ? { px, ...(game && game.length >= 2 && { game }) } : null;
+  }
+  const px = routeForStops(ROAD_NETWORK, run.stops)?.points ?? [];
+  return px.length >= 2 ? { px } : null;
 }
 
 /** Places to light up: the form's stops while it's open, otherwise every stop of the visible runs. */

@@ -31,14 +31,15 @@ const kernel = (r2: number) => (r2 === 0 ? 0 : 0.5 * r2 * Math.log(r2)); // r² 
 
 /**
  * Game units -> map pixels: affine least squares plus a thin-plate spline on the
- * residuals, so the result passes exactly through every control point.
+ * residuals, so the result passes exactly through every control point. Nothing in it is specific
+ * to either frame, so swapping each pair's `game` and `px` fits the inverse (see mapToGame).
  */
 export function fitGameToMap(pairs: Pair[]): (x: number, y: number) => [number, number] {
   const n = pairs.length;
-  // Work in normalised game coordinates for conditioning.
+  // Work in normalised input coordinates (centred, unit RMS radius) for conditioning.
   const cx = pairs.reduce((s, p) => s + p.game[0], 0) / n;
   const cy = pairs.reduce((s, p) => s + p.game[1], 0) / n;
-  const scale = 100000;
+  const scale = Math.sqrt(pairs.reduce((s, p) => s + (p.game[0] - cx) ** 2 + (p.game[1] - cy) ** 2, 0) / n) || 1;
   const g = pairs.map((p) => [(p.game[0] - cx) / scale, (p.game[1] - cy) / scale]);
 
   // Affine part: normal equations (3x3) for each output axis.
@@ -104,7 +105,16 @@ export const PLACE_MARKERS: Record<string, [number, number]> = Object.fromEntrie
   }),
 );
 
+const CONTROL: Pair[] = PLACES.filter((p) => PLACE_MARKERS[p.id]).map((p) => ({ game: PLACE_MARKERS[p.id], px: [p.x, p.y] }));
+
 /** Game world position -> map pixel, fitted once from each place's marker and icon center. */
-export const gameToMap: (x: number, y: number) => [number, number] = fitGameToMap(
-  PLACES.filter((p) => PLACE_MARKERS[p.id]).map((p) => ({ game: PLACE_MARKERS[p.id], px: [p.x, p.y] })),
+export const gameToMap: (x: number, y: number) => [number, number] = fitGameToMap(CONTROL);
+
+/**
+ * Map pixel -> game world position: the same kind of fit from the same control points, the other
+ * way. Exact at the places; between them it is only as good as the paper map's proportions, so
+ * the realistic map uses it only for what has no game position of its own (manual runs' routes).
+ */
+export const mapToGame: (x: number, y: number) => [number, number] = fitGameToMap(
+  CONTROL.map((c) => ({ game: c.px, px: c.game })),
 );
