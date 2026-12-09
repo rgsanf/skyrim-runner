@@ -9,12 +9,13 @@ import asyncio
 import logging
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
 from . import checkpoint, paths
-from .belt import BeltTracker, Paused, RunEnded, RunStarted
+from .belt import KMH_PER_MPH, BeltTracker, Paused, RunEnded, RunStarted
+from .beltshare import BeltShare, NullBeltShare
 from .config import Config, load_config
 from .ftms import TreadmillLink
 from .gamelog import SessionFollower
@@ -57,6 +58,7 @@ class Deps:
     run_blocking: Callable[..., Awaitable[Any]] = _to_thread
     tz: Any = None
     new_id: Callable[[], str] = lambda: str(uuid.uuid4())
+    belt_share: Any = field(default_factory=NullBeltShare)  # publish(mph, moving) / close()
 
     @property
     def sessions_dir(self) -> Path:
@@ -77,6 +79,7 @@ class App:
         self.uploads = Uploads(deps, self._ckpt, self._log_error)
         # belt / link
         self._last_reading_at: Optional[float] = None
+        self._last_speed_kmh: Optional[float] = None  # the last reading that carried a speed
         self._last_moving = False
         self._drop_at: Optional[float] = None
         self._off_at: Optional[float] = None    # link dropped with the belt already stopped
@@ -150,6 +153,10 @@ class App:
             for t in others:
                 t.cancel()
             await asyncio.gather(*others, return_exceptions=True)
+            try:
+                self.d.belt_share.close()       # the plugin sees a stopped belt
+            except Exception as e:
+                self._log_error("closing the belt share", e)
         return 0
 
     # ----- treadmill -----
@@ -180,6 +187,7 @@ class App:
         self.d.status.say(CONNECTED)
 
     def _link_down(self) -> None:
+        self.d.belt_share.publish(0.0, False)
         if not self.connected:
             return
         self.connected = False
@@ -197,6 +205,10 @@ class App:
             self._last_reading_at = self.d.now()
             if r.speed_kmh is not None:
                 self._last_moving = r.speed_kmh > 0
+                self._last_speed_kmh = r.speed_kmh
+            if self._last_speed_kmh is not None:
+                mph = self._last_speed_kmh / KMH_PER_MPH
+                self.d.belt_share.publish(mph, mph > 0)
             self._handle(self.tracker.feed(r))
         except Exception as e:
             self._log_error("treadmill reading", e)
@@ -352,6 +364,7 @@ def real_deps(tracker_dir: Path, pause_end_s: float) -> Deps:
         game_running=paths.game_running,
         load_config=lambda: load_config(tracker_dir),
         pause_end_s=pause_end_s,
+        belt_share=BeltShare(),
     )
 
 

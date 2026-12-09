@@ -1039,3 +1039,56 @@ def test_a_run_survives_the_pc_shutting_down_inside_the_five_minutes(tmp_path):
     assert len(again.send_calls) == 1
     assert again.send_calls[0][4]["distanceMi"] == 0.04   # 8 km/h for ~29 s
     assert not (tmp_path / "open-run.json").exists()
+
+
+# ---------------------------------------------------------------- the belt share
+
+
+class FakeBeltShare:
+    def __init__(self):
+        self.published, self.closed = [], 0
+
+    def publish(self, mph, moving):
+        self.published.append((round(mph, 6), moving))
+
+    def close(self):
+        self.closed += 1
+
+
+def belt_reading(kmh, t=T0):
+    return TreadmillReading(t, kmh, None, None, None, None)
+
+
+def belt_app(tmp_path):
+    s = Scenario(tmp_path, [])
+    s.deps.belt_share = FakeBeltShare()
+    return s, app_mod.App(s.deps)
+
+
+def test_each_reading_shares_its_speed_in_mph(tmp_path):
+    s, app = belt_app(tmp_path)
+    app._on_reading(belt_reading(8.04672))
+    app._on_reading(belt_reading(0))
+    assert s.deps.belt_share.published == [(5.0, True), (0.0, False)]
+
+
+def test_a_reading_without_a_speed_shares_the_last_known_one(tmp_path):
+    s, app = belt_app(tmp_path)
+    app._on_reading(belt_reading(8.04672))
+    app._on_reading(belt_reading(None))
+    assert s.deps.belt_share.published == [(5.0, True), (5.0, True)]
+
+
+def test_losing_the_link_shares_a_stopped_belt(tmp_path):
+    s, app = belt_app(tmp_path)
+    app._link_up()
+    app._on_reading(belt_reading(8.04672))
+    app._link_down()
+    assert s.deps.belt_share.published[-1] == (0.0, False)
+
+
+def test_shutting_down_closes_the_belt_share_once(tmp_path):
+    s = Scenario(tmp_path, [], game=False)
+    s.deps.belt_share = FakeBeltShare()
+    assert s.run(until=600) is not None
+    assert s.deps.belt_share.closed == 1
