@@ -2,7 +2,7 @@ import json
 
 from srhelper.gamelog import (
     COMBAT, DEAD, LOADING, MOUNTED, ON_MAP_WS, PAUSED, SITTING,
-    GameSession, Sample, SessionFollower, read_session, read_window,
+    GameSession, Kill, Sample, SessionFollower, read_session, read_window,
 )
 
 
@@ -35,8 +35,30 @@ def test_reads_all_line_kinds(tmp_path):
     )
     g = read_session(p)
     assert g.samples == [Sample(2.0, 60, 5, -6, 7, 32)]
-    assert g.hits == [2.5] and g.kills == [3.0] and g.loads == [4.0]
+    assert g.hits == [2.5] and g.kills == [Kill(3.0, None)] and g.loads == [4.0]
     assert g.ended is True
+
+
+def test_kill_names(tmp_path):
+    p = tmp_path / "20261207T000000Z.jsonl"
+    odd = 'Bob "the\\Wolf"\nKing \U0001F43A'   # quotes, a backslash, a newline, an emoji
+    p.write_text(
+        line("kill", 1000, n="Wolf")
+        + line("kill", 2000)                     # no name
+        + line("kill", 3000, n=7)                # not a string
+        + line("kill", 4000, n="")
+        + line("kill", 5000, n="   ")
+        + line("kill", 6000, n="x" * 65)          # too long for the site
+        + line("kill", 7000, n="x" * 64)
+        + line("kill", 8000, n=odd)
+        + '{"k":"kill","t":9000,"n":"\\ud800"}\n',   # a lone surrogate can't be uploaded
+        encoding="utf-8",
+    )
+    g = read_session(p)
+    assert g.kills == [
+        Kill(1.0, "Wolf"), Kill(2.0, None), Kill(3.0, None), Kill(4.0, None), Kill(5.0, None),
+        Kill(6.0, None), Kill(7.0, "x" * 64), Kill(8.0, odd), Kill(9.0, None),
+    ]
 
 
 def test_skips_cut_off_last_line(tmp_path):
@@ -102,15 +124,15 @@ def test_on_foot_moving_ignores_paused_and_mounted(tmp_path):
 
 def test_read_window_merges_files(tmp_path):
     (tmp_path / "19700101T000000Z.jsonl").write_text(
-        s(1000) + s(2000) + line("kill", 2500) + s(3000)
+        s(1000) + s(2000) + line("kill", 2500, n="Wolf") + s(3000)
     )
     (tmp_path / "19700101T000004Z.jsonl").write_text(
-        s(4000) + line("hit", 4500) + line("load", 4600) + s(5000) + line("end", 6000)
+        s(4000) + line("hit", 4500) + line("load", 4600) + line("kill", 4700) + s(5000) + line("end", 6000)
     )
     (tmp_path / "x.txt").write_text("")
     g = read_window(tmp_path, 2.0, 4.8)
     assert [x.t for x in g.samples] == [2.0, 3.0, 4.0]
-    assert g.kills == [2.5] and g.hits == [4.5] and g.loads == [4.6]
+    assert g.kills == [Kill(2.5, "Wolf"), Kill(4.7, None)] and g.hits == [4.5] and g.loads == [4.6]
     assert g.ended is True
     g2 = read_window(tmp_path, 1.0, 3.0)
     assert [x.t for x in g2.samples] == [1.0, 2.0, 3.0]

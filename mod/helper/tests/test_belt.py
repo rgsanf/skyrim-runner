@@ -36,8 +36,8 @@ def play(items, tracker=None, upto=None):
     return tracker, events
 
 
-def reading(t, speed=6.0, incline=0.0, distance=None, elapsed=None, kcal=None, hr=None):
-    return TreadmillReading(t, speed, incline, distance, elapsed, kcal, hr)
+def reading(t, speed=6.0, incline=0.0, distance=None, elapsed=None, kcal=None):
+    return TreadmillReading(t, speed, incline, distance, elapsed, kcal)
 
 
 def run_of(events):
@@ -58,7 +58,7 @@ def test_whole_fixture_is_one_run_with_expected_totals():
     assert run.distance_mi == pytest.approx(0.4971, abs=0.0001)
     assert run.duration_s == 419
     assert run.calories == 57
-    assert run.avg_hr == 73
+    assert not hasattr(run, "avg_hr")
     assert run.climb_ft == pytest.approx(47.7, abs=1)
     assert run.incline_avg == pytest.approx(1.73, abs=0.05)
     assert run.started_at == pytest.approx(T0 + 0.1 - 32, abs=0.1)
@@ -208,14 +208,7 @@ def test_no_counters_integrates_speed():
     assert run.distance_mi == pytest.approx(11.5 / 1609.344)
     assert run.climb_ft == pytest.approx(11.5 * 3.28084 * 0.1)
     assert run.incline_avg == pytest.approx(10.0)
-    assert run.calories is None and run.avg_hr is None
-
-
-def test_hr_out_of_range_ignored():
-    tracker = BeltTracker()
-    for i, hr in enumerate([20, 100, 110, 300, None]):
-        tracker.feed(reading(i, hr=hr))
-    assert run_of(tracker.tick(4 + 300, False)).avg_hr == 105
+    assert run.calories is None
 
 
 def test_samples_cover_moving_and_paused():
@@ -304,7 +297,7 @@ def test_snapshot_is_the_run_as_if_it_ended_now_and_changes_nothing():
     tr = BeltTracker()
     assert tr.snapshot() is None
     for i in range(60):
-        tr.feed(reading(100.5 + i, distance=10 * i, elapsed=i, kcal=i // 10, hr=120))
+        tr.feed(reading(100.5 + i, distance=10 * i, elapsed=i, kcal=i // 10))
     tr.tick(165, False)
     snap = tr.snapshot()
     assert snap is not None and tr.run_open

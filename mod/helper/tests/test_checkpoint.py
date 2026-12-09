@@ -13,7 +13,7 @@ ID = "0f0f0f0f-0000-4000-8000-000000000000"
 
 def a_run(**kw):
     base = dict(started_at=1000.0, ended_at=1600.0, duration_s=600.0, distance_mi=1.25,
-                incline_avg=1.5, climb_ft=99.0, calories=100, avg_hr=None,
+                incline_avg=1.5, climb_ft=99.0, calories=100,
                 samples=[(1000.0 + i, 5.0, 1.5) for i in range(601)], combat_extended=False)
     base.update(kw)
     return FinishedRun(**base)
@@ -32,11 +32,22 @@ def test_save_then_load_round_trips(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["open-run.json"]   # no temp file left
 
 
+def test_a_checkpoint_from_before_heart_rate_was_dropped_still_loads(tmp_path):
+    for old in (128, None, "junk"):
+        checkpoint.save(tmp_path, ID, a_run(), {}, now=1700.0)
+        path = tmp_path / "open-run.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["run"]["avg_hr"] = old
+        path.write_text(json.dumps(data), encoding="utf-8")
+        saved = checkpoint.load(tmp_path)
+        assert saved is not None and saved.run == a_run()
+
+
 def test_a_tracker_snapshot_survives_the_round_trip(tmp_path):
     from srhelper.ftms import TreadmillReading
     tr = BeltTracker()
     for i in range(60):
-        tr.feed(TreadmillReading(100.0 + i, 8.0, 2.5, 10 * i, i, i // 10, 120))
+        tr.feed(TreadmillReading(100.0 + i, 8.0, 2.5, 10 * i, i, i // 10))
     tr.tick(165.0, False)
     checkpoint.save(tmp_path, ID, tr.snapshot(), tr.counter_baseline(), now=165.0)
     saved = checkpoint.load(tmp_path)
@@ -94,7 +105,7 @@ def paused_tracker():
     from srhelper.ftms import TreadmillReading
     tr = BeltTracker()
     for i in range(30):
-        tr.feed(TreadmillReading(100.0 + i, 8.0, 0.0, None, None, None, None))
+        tr.feed(TreadmillReading(100.0 + i, 8.0, 0.0, None, None, None))
     tr.tick(140.0, False)
     return tr
 

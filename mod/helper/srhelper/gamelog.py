@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 PAUSED = 1
 LOADING = 2
@@ -25,6 +26,7 @@ _COMBAT_WINDOW_S = 5.0
 _MAX_STEP_S = 2.0
 _MAX_T_MS = 1e14
 _NOT_ON_FOOT = PAUSED | LOADING | MOUNTED | SITTING | DEAD
+_KILL_NAME_MAX = 64     # UTF-16 units, as the site counts a foe's name
 
 
 @dataclass
@@ -37,10 +39,15 @@ class Sample:
     f: int
 
 
+class Kill(NamedTuple):
+    t: float
+    name: Optional[str]     # the victim's name as the game shows it; None when unnamed
+
+
 @dataclass
 class GameSession:
     samples: list[Sample] = field(default_factory=list)
-    kills: list[float] = field(default_factory=list)
+    kills: list[Kill] = field(default_factory=list)
     hits: list[float] = field(default_factory=list)
     loads: list[float] = field(default_factory=list)
     ended: bool = False
@@ -49,6 +56,18 @@ class GameSession:
 
 def _num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _kill_name(v) -> Optional[str]:
+    """The `n` of a kill line, or None if it's missing, blank, too long for the site, or not
+    plain text (a lone surrogate from a JSON escape can't be written to the upload)."""
+    if not isinstance(v, str) or not v.strip():
+        return None
+    try:
+        units = len(v.encode("utf-16-le")) // 2
+    except UnicodeEncodeError:
+        return None
+    return v if units <= _KILL_NAME_MAX else None
 
 
 def _apply(g: GameSession, raw: bytes) -> None:
@@ -70,7 +89,7 @@ def _apply_line(g: GameSession, raw: bytes) -> None:
         if all(_num(v) for v in vals):
             g.samples.append(Sample(t, *(int(v) for v in vals)))
     elif k == "kill":
-        g.kills.append(t)
+        g.kills.append(Kill(t, _kill_name(o.get("n"))))
     elif k == "hit":
         g.hits.append(t)
     elif k == "load":
@@ -128,7 +147,7 @@ def read_window(directory, start: float, end: float) -> GameSession:
             continue
         in_win = [x for x in g.samples if start <= x.t <= end]
         out.samples += in_win
-        out.kills += [t for t in g.kills if start <= t <= end]
+        out.kills += [k for k in g.kills if start <= k.t <= end]
         out.hits += [t for t in g.hits if start <= t <= end]
         out.loads += [t for t in g.loads if start <= t <= end]
         if in_win:

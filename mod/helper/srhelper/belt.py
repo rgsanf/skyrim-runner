@@ -17,7 +17,6 @@ COUNTERS = (("distance", "distance_m"), ("elapsed", "elapsed_s"), ("kcal", "kcal
 KMH_PER_MPH = 1.609344
 M_PER_MI = 1609.344
 FT_PER_M = 3.28084
-HR_RANGE = (30, 250)
 _EPS = 1e-6
 
 
@@ -30,7 +29,6 @@ class FinishedRun:
     incline_avg: float
     climb_ft: float
     calories: Optional[int]
-    avg_hr: Optional[int]
     samples: List[Tuple[float, float, float]]
     combat_extended: bool
 
@@ -73,7 +71,6 @@ class _Run:
     incline_weighted: float = 0.0
     kcal: int = 0
     kcal_seen: bool = False
-    hr: list = field(default_factory=list)
     backdated_start: Optional[float] = None
 
 
@@ -157,8 +154,6 @@ class BeltTracker:
         if run is not None:
             mph = self._speed / KMH_PER_MPH if moving else 0.0
             run.timeline.append((r.t, mph, self._incline))
-            if r.hr is not None and HR_RANGE[0] <= r.hr <= HR_RANGE[1]:
-                run.hr.append(r.hr)
         if moving:
             if run is not None and self._prev is not None:
                 self._integrate(run, r.t)
@@ -275,7 +270,6 @@ class BeltTracker:
             incline_avg = run.incline_weighted / run.moving_s
         else:
             incline_avg = run.timeline[0][2]
-        avg_hr = round(sum(run.hr) / len(run.hr)) if run.hr else None
 
         times = [e[0] for e in run.timeline]
         samples = []
@@ -294,7 +288,6 @@ class BeltTracker:
             incline_avg=incline_avg,
             climb_ft=climb,
             calories=run.kcal if run.kcal_seen else None,
-            avg_hr=avg_hr,
             samples=samples,
             combat_extended=self._combat_in_pause() is not None,
         )

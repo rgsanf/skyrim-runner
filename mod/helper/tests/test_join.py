@@ -2,29 +2,33 @@ import json
 from datetime import timezone, timedelta
 from pathlib import Path
 
-from srhelper.belt import FinishedRun
+from srhelper.belt import BeltTracker, FinishedRun, RunEnded
+from srhelper.ftms import parse_treadmill_data
 from srhelper.gamelog import (
-    COMBAT, DEAD, LOADING, MOUNTED, PAUSED, SITTING, GameSession, Sample,
+    COMBAT, DEAD, LOADING, MOUNTED, PAUSED, SITTING, GameSession, Kill, Sample,
 )
 from srhelper.join import build_upload
+from srhelper.outbox import Outbox
 
 SAMPLE = Path(__file__).parent / ".." / ".." / ".." / "fixtures" / "tracked-run.sample.json"
 T0 = 1_000_000.0  # whole second
 WS = 60  # on the map
 
 
-def make_run(duration=600.0, started=T0, calories=95, avg_hr=128, distance=0.83, speeds=None):
+def make_run(duration=600.0, started=T0, calories=95, distance=0.83, speeds=None):
     n = int(duration)
     samples = speeds or [(started + i, 5.0, 2.0) for i in range(n + 1)]
     return FinishedRun(
         started_at=started, ended_at=started + duration, duration_s=duration,
         distance_mi=distance, incline_avg=2.04, climb_ft=130.4, calories=calories,
-        avg_hr=avg_hr, samples=samples, combat_extended=False,
+        samples=samples, combat_extended=False,
     )
 
 
 def game(samples=(), kills=(), hits=(), loads=()):
-    return GameSession(samples=list(samples), kills=list(kills), hits=list(hits),
+    """Kills are times (unnamed) or Kill(t, name)."""
+    ks = [k if isinstance(k, Kill) else Kill(k, None) for k in kills]
+    return GameSession(samples=list(samples), kills=ks, hits=list(hits),
                        loads=list(loads), ended=True)
 
 
@@ -244,10 +248,72 @@ def test_payload_scalars_round_and_clamp():
     assert up["v"] == 1
 
 
-def test_avg_hr_out_of_range_is_omitted():
-    for hr in (29, 251, None):
-        assert "avgHr" not in build(make_run(avg_hr=hr))
-    assert build(make_run(avg_hr=30))["avgHr"] == 30
+def test_no_heart_rate_even_when_the_treadmill_sends_it():
+    # FTMS packets with the heart-rate flag (0x0100): speed 8 km/h, 140 bpm, elapsed time.
+    tracker = BeltTracker()
+    events = []
+    for i in range(120):
+        data = bytes([0x00, 0x05, 0x20, 0x03, 140]) + i.to_bytes(2, "little")
+        events += tracker.feed(parse_treadmill_data(T0 + i, data))
+    events += tracker.tick(T0 + 119 + 300, False)
+    run = [e.run for e in events if isinstance(e, RunEnded)][0]
+    up = build(run)
+    assert up is not None and "avgHr" not in up
+
+
+def test_fight_foes_name_the_kills_most_first():
+    c = lambda dt: smp(dt, f=COMBAT)
+    samples = [c(i) for i in range(10, 20)]
+    kills = [Kill(T0 + 11, "Wolf"), Kill(T0 + 12, "Frost Troll"), Kill(T0 + 13, "Wolf"), Kill(T0 + 14, None)]
+    fight = build(g=game(samples, kills=kills))["fights"][0]
+    assert fight["kills"] == 4
+    assert fight["foes"] == [{"name": "Wolf", "n": 2}, {"name": "Frost Troll", "n": 1}]
+
+
+def test_foes_tie_on_count_go_by_name_and_same_time_kills_sort_safely():
+    c = lambda dt: smp(dt, f=COMBAT)
+    samples = [c(i) for i in range(10, 20)]
+    same = T0 + 12
+    kills = [Kill(same, "Wolf"), Kill(same, None), Kill(same, "Bear"), Kill(T0 + 11, "Bandit")]
+    fight = build(g=game(samples, kills=kills))["fights"][0]
+    assert fight["kills"] == 4
+    assert fight["foes"] == [{"name": "Bandit", "n": 1}, {"name": "Bear", "n": 1}, {"name": "Wolf", "n": 1}]
+
+
+def test_a_fight_with_only_unnamed_kills_has_no_foes():
+    c = lambda dt: smp(dt, f=COMBAT)
+    fight = build(g=game([c(i) for i in range(10, 20)], kills=[T0 + 11, T0 + 12]))["fights"][0]
+    assert fight["kills"] == 2 and "foes" not in fight
+
+
+def test_each_kill_is_named_in_exactly_one_fight():
+    c = lambda dt: smp(dt, f=COMBAT)
+    samples = [c(i) for i in range(10, 16)] + [c(i) for i in range(20, 26)]   # end 15, start 20
+    kills = [Kill(T0 + 17.0, "Wolf"), Kill(T0 + 18.0, "Bear"), Kill(T0 + 21.0, "Wolf")]
+    fights = build(g=game(samples, kills=kills))["fights"]
+    assert sum(f["kills"] for f in fights) == 3
+    named = [(foe["name"], foe["n"]) for f in fights for foe in f.get("foes", [])]
+    assert sorted(named) == [("Bear", 1), ("Wolf", 1), ("Wolf", 1)]
+    for f in fights:
+        assert sum(foe["n"] for foe in f.get("foes", [])) <= f["kills"]
+
+
+def test_a_fight_names_at_most_50_kinds_of_foe():
+    c = lambda dt: smp(dt, f=COMBAT)
+    kills = [Kill(T0 + 11 + i * 0.01, f"Foe {i:02d}") for i in range(51)] + [Kill(T0 + 12, "Foe 50")]
+    fight = build(g=game([c(i) for i in range(10, 20)], kills=kills))["fights"][0]
+    assert fight["kills"] == 52
+    assert len(fight["foes"]) == 50 and fight["foes"][0] == {"name": "Foe 50", "n": 2}
+
+
+def test_odd_names_round_trip_through_the_outbox(tmp_path):
+    odd = 'Bob "the\\Wolf"\nKing \U0001F43A'
+    c = lambda dt: smp(dt, f=COMBAT)
+    up = build(g=game([c(i) for i in range(10, 20)], kills=[Kill(T0 + 11, odd)]))
+    box = Outbox(tmp_path)
+    box.add("id", up)
+    [(_, payload)] = box.pending()
+    assert payload["fights"][0]["foes"] == [{"name": odd, "n": 1}]
 
 
 def test_zero_distance_or_duration_returns_none():
@@ -276,8 +342,8 @@ def test_payload_has_exactly_the_keys_of_the_sample_fixture():
     json.dumps(up)
 
 
-def test_calories_and_avg_hr_absent_when_none():
-    up = build(make_run(calories=None, avg_hr=None))
+def test_calories_absent_when_none():
+    up = build(make_run(calories=None))
     assert "calories" not in up and "avgHr" not in up
 
 

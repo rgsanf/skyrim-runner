@@ -23,7 +23,7 @@ The plugin passes `--dir <TRACKER_DIR>` when it launches the helper, so both sid
 |---|---|---|
 | `start` | `t`, `v` (=1), `plugin` (version string) | First line |
 | `s` | `t`, `ws`, `x`, `y`, `z`, `f` | A sample every 1000 ms (±100). Positions are integer game units. `ws` is the worldspace form ID in decimal, or 0 inside an interior cell. |
-| `kill` | `t` | The player killed an actor. |
+| `kill` | `t`, `n` (optional) | The player killed an actor. `n` is the victim's name as the game shows it ("Wolf", "Frost Troll"), at most 64 bytes of UTF-8 cut on a character boundary; left out when the game gives no name. Plugin 0.1.0 never sends it. |
 | `hit` | `t` | The player hit an actor other than themselves (melee, ranged or spell). |
 | `load` | `t` | A loading screen opened (fast travel, doors, carriages). |
 | `end` | `t` | Clean game exit. It is missing after a crash. |
@@ -45,11 +45,11 @@ The helper deletes session files older than 30 days.
 
 Example:
 ```
-{"k":"start","t":1765130531000,"v":1,"plugin":"0.1.0"}
+{"k":"start","t":1765130531000,"v":1,"plugin":"0.2.0"}
 {"k":"s","t":1765130532000,"ws":60,"x":19784,"y":-8123,"z":-2510,"f":0}
 {"k":"s","t":1765130533001,"ws":60,"x":19821,"y":-7930,"z":-2504,"f":32}
 {"k":"hit","t":1765130533500}
-{"k":"kill","t":1765130540210}
+{"k":"kill","t":1765130540210,"n":"Wolf"}
 {"k":"load","t":1765130601000}
 ```
 
@@ -118,20 +118,27 @@ Content-Type: application/json
   "inclinePct": 3.1,                    // time-weighted average while moving, 0..15
   "climbFt": 412,                       // real feet climbed: sum of distance × incline, ≥ 0
   "calories": 310,                      // optional integer 0..10000
-  "avgHr": 141,                         // optional integer 30..250
+      // no heart rate: an "avgHr" from a 0.1.0 helper is accepted and dropped
   "series": { "stepSec": 5, "speedMph": [5.0, 5.0], "inclinePct": [0, 0.5] },
       // one value per 5 s from startedAt; speed 0 while paused; equal lengths
   "track": [[[0, 19784, -8123, -2510], [1, 19821, -7930, -2504]]],
       // pieces of on-map samples (ws in ON_MAP_WS, not paused/loading/mounted/sitting/dead);
       // each point [tSec from startedAt, x, y, z], all integers, tSec non-decreasing
   "fights": [{ "startSec": 600, "endSec": 702, "x": 19821, "y": -7930, "z": -2504,
-               "onMap": true, "kills": 2, "hits": 9 }]
+               "onMap": true, "kills": 3, "hits": 9,
+               "foes": [{ "name": "Wolf", "n": 2 }] }]
+      // foes (optional): the fight's named kills, most first then by name; left out when no
+      // kill is named, so kills minus the foes' n are unnamed (here 1)
 }
 ```
 
 Also enforced by the site:
 - `series` values: `speedMph` 0..30 and `inclinePct` 0..15.
 - Each fight's `endSec` ≥ `startSec`.
+- A fight's `foes`: at most 50 entries, each a `name` of 1..64 characters (UTF-16 units) and a
+  whole `n` ≥ 1, adding up to no more than the fight's `kills`. A `foes` list breaking any of
+  these is dropped (the run is still accepted, its kills unnamed).
+- Only fights with at least one kill are shown or counted; the stored detail keeps them all.
 
 Limits:
 - total track points ≤ 30,000

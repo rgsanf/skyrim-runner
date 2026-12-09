@@ -10,7 +10,7 @@ def b(s):
 def test_full_capture():
     r = parse_treadmill_data(1.5, b("ee 04 50 00 64 00 0a 00 00 00 00 00 00 78 00 01 00 3c 00 01 41 00"))
     assert r == TreadmillReading(t=1.5, speed_kmh=0.8, incline_pct=0.0, distance_m=10,
-                                 elapsed_s=65, kcal=1, hr=None)
+                                 elapsed_s=65, kcal=1)
 
 
 def test_no_distance_capture():
@@ -45,10 +45,11 @@ def test_incline_not_available():
     assert r.incline_pct is None
 
 
-def test_heart_rate():
-    r = parse_treadmill_data(0.0, b("00 01 50 00 8c"))
-    assert r.hr == 140
-    assert parse_treadmill_data(0.0, b("00 01 50 00 00")).hr is None
+def test_heart_rate_bytes_are_stepped_over_and_not_kept():
+    # flags 0x0500: speed, heart rate (140 bpm), then elapsed time (65 s).
+    r = parse_treadmill_data(0.0, b("00 05 50 00 8c 41 00"))
+    assert (r.speed_kmh, r.elapsed_s) == (0.8, 65)
+    assert not hasattr(r, "hr")
 
 
 def test_energy_not_available():

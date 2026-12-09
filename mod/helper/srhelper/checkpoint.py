@@ -91,16 +91,16 @@ def _run(d) -> FinishedRun:
         nums[k] = float(d[k])
     if nums["ended_at"] < nums["started_at"]:
         raise ValueError("ended_at")
-    for k in ("calories", "avg_hr"):
-        if d.get(k) is not None and not _whole(d.get(k)):
-            raise ValueError(k)
+    if d.get("calories") is not None and not _whole(d.get("calories")):
+        raise ValueError("calories")
+    # A checkpoint from before heart rate was dropped may carry "avg_hr": it's ignored.
     samples = d.get("samples")
     if not isinstance(samples, list) or not all(
             isinstance(x, list) and len(x) == 3 and all(_num(v) for v in x) for x in samples):
         raise ValueError("samples")
     if not isinstance(d.get("combat_extended"), bool):
         raise ValueError("combat_extended")
-    return FinishedRun(**nums, calories=d.get("calories"), avg_hr=d.get("avg_hr"),
+    return FinishedRun(**nums, calories=d.get("calories"),
                        samples=[tuple(float(v) for v in x) for x in samples],
                        combat_extended=d["combat_extended"])
 

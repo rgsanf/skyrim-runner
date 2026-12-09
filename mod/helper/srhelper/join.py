@@ -2,6 +2,7 @@
 TrackedRunUpload v1 payload (formats section 4). Pure: no I/O."""
 import bisect
 import math
+from collections import Counter
 from datetime import datetime, timezone
 
 from .belt import FinishedRun
@@ -20,6 +21,7 @@ _MAX_FIGHTS = 500
 _COUNT_MAX = 10_000
 _FIGHT_SLACK_S = 2.0
 _MIN_FIGHT_S = 5.0
+_MAX_FOES = 50          # kinds of foe per fight the site accepts
 END_SLACK_S = 60        # the site accepts fight times up to the run's span + 60 s
 
 
@@ -107,26 +109,29 @@ def _fights(game: GameSession, run: FinishedRun, rel, span_s):
         else:
             groups.append([s])
 
-    kills = sorted(game.kills)
+    kills = sorted(game.kills, key=lambda k: k.t)   # by time only: a name never orders kills
+    kill_times = [k.t for k in kills]
     hits = sorted(game.hits)
     used_k, used_h = set(), set()
 
-    def count(events, used, start, end):
-        n = 0
+    def take(events, used, start, end):
+        """Indexes of the events in this fight's window not already counted in an earlier one."""
+        taken = []
         lo = bisect.bisect_left(events, start - _FIGHT_SLACK_S)
         for i in range(lo, len(events)):
             if events[i] > end + _FIGHT_SLACK_S:
                 break
             if i not in used:
                 used.add(i)
-                n += 1
-        return n
+                taken.append(i)
+        return taken
 
     out = []
     for g in groups:
         start, end = g[0].t, g[-1].t
-        nk = count(kills, used_k, start, end)
-        nh = count(hits, used_h, start, end)
+        taken_k = take(kill_times, used_k, start, end)
+        nk = len(taken_k)
+        nh = len(take(hits, used_h, start, end))
         if end - start < _MIN_FIGHT_S and nk == 0 and nh == 0:
             continue
         # A fight that starts just after the last step (the belt stopped for an enemy) is
@@ -137,7 +142,7 @@ def _fights(game: GameSession, run: FinishedRun, rel, span_s):
         if start_sec > span_s + END_SLACK_S:
             continue
         first = g[0]
-        out.append({
+        fight = {
             "startSec": start_sec,
             "endSec": max(start_sec, min(rel(end), span_s + END_SLACK_S)),
             "x": int(_clamp(first.x, -_XY_MAX, _XY_MAX)),
@@ -146,8 +151,21 @@ def _fights(game: GameSession, run: FinishedRun, rel, span_s):
             "onMap": _drawable(first),
             "kills": min(nk, _COUNT_MAX),
             "hits": min(nh, _COUNT_MAX),
-        })
+        }
+        foes = _foes([kills[i].name for i in taken_k], fight["kills"])
+        if foes:
+            fight["foes"] = foes
+        out.append(fight)
     return out[:_MAX_FIGHTS]
+
+
+def _foes(names, kills):
+    """Named kills as [{"name", "n"}], most first then by name, at most 50 kinds; [] when none
+    is named, or if they'd add up to more than the fight's (capped) kills."""
+    counts = Counter(n for n in names if n is not None)
+    foes = [{"name": name, "n": n} for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    foes = foes[:_MAX_FOES]
+    return foes if sum(f["n"] for f in foes) <= kills else []
 
 
 def build_upload(run: FinishedRun, game: GameSession, run_id: str, tz):
@@ -182,8 +200,6 @@ def build_upload(run: FinishedRun, game: GameSession, run_id: str, tz):
     }
     if run.calories is not None:
         up["calories"] = int(_clamp(run.calories, 0, 10000))
-    if run.avg_hr is not None and 30 <= run.avg_hr <= 250:
-        up["avgHr"] = int(run.avg_hr)
     up["series"] = _series(run)
     up["track"] = _track(kept, sorted(game.loads), rel)
     up["fights"] = _fights(game, run, rel, span_s)

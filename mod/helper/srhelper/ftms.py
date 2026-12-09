@@ -24,7 +24,6 @@ class TreadmillReading:
     distance_m: Optional[int]
     elapsed_s: Optional[int]
     kcal: Optional[int]
-    hr: Optional[int]
 
 
 def parse_treadmill_data(t: float, data: bytes) -> TreadmillReading:
@@ -42,7 +41,7 @@ def parse_treadmill_data(t: float, data: bytes) -> TreadmillReading:
         return vals
 
     (flags,) = take("<H")
-    speed = incline = distance = elapsed = kcal = hr = None
+    speed = incline = distance = elapsed = kcal = None
     if not flags & 0x0001:
         speed = take("<H")[0] / 100
     if flags & 0x0002:
@@ -63,8 +62,7 @@ def parse_treadmill_data(t: float, data: bytes) -> TreadmillReading:
         total, _per_hour, _per_min = take("<HHB")
         kcal = None if total == 0xFFFF else total
     if flags & 0x0100:
-        bpm = take("<B")[0]
-        hr = bpm or None
+        take("<B")      # heart rate: not kept (too unreliable to show), but its byte is skipped
     if flags & 0x0200:
         take("<B")
     if flags & 0x0400:
@@ -73,7 +71,7 @@ def parse_treadmill_data(t: float, data: bytes) -> TreadmillReading:
         take("<H")
     if flags & 0x1000:
         take("<hh")
-    return TreadmillReading(t, speed, incline, distance, elapsed, kcal, hr)
+    return TreadmillReading(t, speed, incline, distance, elapsed, kcal)
 
 
 class TreadmillLink:

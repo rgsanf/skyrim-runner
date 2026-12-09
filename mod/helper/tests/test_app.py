@@ -65,7 +65,7 @@ class VClock:
 
 
 def reading(kmh):
-    return lambda t: TreadmillReading(t, kmh, 0.0, None, None, None, None)
+    return lambda t: TreadmillReading(t, kmh, 0.0, None, None, None)
 
 
 def burst(start, secs, kmh=8.0, step=0.66):
@@ -815,7 +815,7 @@ def test_the_game_log_is_read_off_the_event_loop(tmp_path):
 def probe_run():
     """final_fight_probe.py's shape: 10 min at 6.4 km/h, one reading a second, whole seconds."""
     return [(0, "connected", None)] + [
-        (i, "reading", lambda t, i=i: TreadmillReading(t, 6.4, 0.0, i * 2, i, None, None))
+        (i, "reading", lambda t, i=i: TreadmillReading(t, 6.4, 0.0, i * 2, i, None))
         for i in range(600)]
 
 
@@ -995,7 +995,7 @@ def counting_run():
     # The console workout carries on from 2010 m / 600 s / 100 kcal, the checkpoint's counters.
     return [(0, "connected", None)] + [
         (i, "reading", lambda t, i=i: TreadmillReading(t, 8.0, 0.0, 2010 + 10 * (i // 5),
-                                                       600 + i, 100 + i // 10, None))
+                                                       600 + i, 100 + i // 10))
         for i in range(1, 61)]
 
 
