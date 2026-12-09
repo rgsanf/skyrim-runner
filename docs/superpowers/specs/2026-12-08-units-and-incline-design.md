@@ -6,7 +6,7 @@ Two small site changes from the owner's ideas list (2026-12-08).
 
 **Why:** the owner wants the site readable in kilometres as well as miles.
 
-**Decided with the owner:** the switch covers the whole site and is fully metric. In km mode:
+**Decided with the owner:** km is the default. The switch covers the whole site and is fully metric. In km mode:
 - distance is shown in km;
 - speed in km/h;
 - pace per km;
@@ -22,11 +22,11 @@ entry convert, so the API, the helper and old runs are untouched. Storing km, or
 rejected because it would change the upload format and the stored data for no gain.
 
 **Design (builder's calls):**
-- **Switch:** a small "mi | km" switch in the sidebar, visible to everyone (it's a viewing
+- **Switch:** a small "km | mi" switch in the sidebar, visible to everyone (it's a viewing
   preference, not an owner action). Each browser remembers its choice in `localStorage`; the
-  default is miles.
-- **Avoiding a flash on load:** the page renders in miles first and switches after reading
-  `localStorage`. A brief flash of miles is acceptable.
+  default is km (the owner's choice).
+- **Avoiding a flash on load:** the page renders in km first and switches after reading
+  `localStorage`. A brief flash of km for a browser set to miles is acceptable.
 - **One module, `lib/units.ts`, does every conversion:**
   - 1 mi = 1.609344 km and 1 ft = 0.3048 m;
   - pace per km comes from the same seconds and distance;
