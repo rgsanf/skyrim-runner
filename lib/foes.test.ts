@@ -14,6 +14,16 @@ describe("pluralize", () => {
     ["Bandit Chief", 2, "Bandit Chiefs"],
     ["Fury", 2, "Furies"],
     ["Wolf", 1, "Wolf"],
+    ["Bandit Highwayman", 2, "Bandit Highwaymen"],
+    ["Falmer Shaman", 2, "Falmer Shamans"],
+    ["Slaughterfish", 3, "Slaughterfish"],
+    ["Chaurus", 2, "Chaurus"],
+    ["Chaurus Reaper", 2, "Chaurus Reapers"],
+    ["Bull Netch", 2, "Bull Netch"],
+    ["Khajiit", 2, "Khajiit"],
+    ["Ash Spawn", 2, "Ash Spawn"],
+    ["Flame Atronach", 2, "Flame Atronachs"],
+    ["Vigilant of Stendarr", 2, "Vigilants of Stendarr"],
   ])("%s × %i → %s", (name, n, want) => {
     expect(pluralize(name, n)).toBe(want);
   });
