@@ -1,0 +1,161 @@
+// The belt drive's pure parts: reading the helper's belt block, freshness, the gait, the
+// SpeedMult that makes the gait move at belt speed, and when to drive.
+#include <doctest/doctest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <ostream>
+#include <string>
+#include <string_view>
+
+#include "BeltDrive.h"
+
+using sr::BaseSpeed;
+using sr::BeltFreshness;
+using sr::Decide;
+using sr::DriveInputs;
+using sr::Gait;
+using sr::GaitFor;
+using sr::ReadBelt;
+using sr::SpeedMultFor;
+
+namespace {
+
+using Block = std::array<std::byte, 32>;
+
+// The helper's layout (formats section 5).
+Block MakeBlock(std::uint32_t seq, float mph, std::uint32_t moving, std::uint32_t magic = 0x544C4542, std::uint32_t version = 1)
+{
+	Block b{};
+	std::memcpy(b.data() + 0, &magic, 4);
+	std::memcpy(b.data() + 4, &version, 4);
+	std::memcpy(b.data() + 8, &seq, 4);
+	std::memcpy(b.data() + 12, &mph, 4);
+	std::memcpy(b.data() + 16, &moving, 4);
+	return b;
+}
+
+DriveInputs AllGood()
+{
+	return DriveInputs{ .enabled = true, .fresh = true, .moving = true, .gameLoaded = true, .menuOpen = false, .mounted = false, .dead = false, .sitting = false, .mph = 5.0f };
+}
+
+}  // namespace
+
+// ---- ReadBelt -----------------------------------------------------------------------------
+
+TEST_CASE("ReadBelt: the helper's block reads as seq, mph and moving")
+{
+	const auto b = MakeBlock(4, 5.0f, 1);
+	const auto r = ReadBelt(b);
+	REQUIRE(r);
+	CHECK(r->seq == 4);
+	CHECK(r->mph == 5.0f);
+	CHECK(r->moving);
+}
+
+TEST_CASE("ReadBelt: anything not the helper's, or mid-write, or out of range, is no reading")
+{
+	CHECK_FALSE(ReadBelt(MakeBlock(4, 5.0f, 1, 0)));        // magic
+	CHECK_FALSE(ReadBelt(MakeBlock(4, 5.0f, 1, 0x544C4542, 2)));  // version
+	CHECK_FALSE(ReadBelt(MakeBlock(5, 5.0f, 1)));           // odd seq: a write under way
+	CHECK_FALSE(ReadBelt(MakeBlock(4, std::numeric_limits<float>::quiet_NaN(), 1)));
+	CHECK_FALSE(ReadBelt(MakeBlock(4, -1.0f, 1)));
+	CHECK_FALSE(ReadBelt(MakeBlock(4, 31.0f, 1)));
+	CHECK_FALSE(ReadBelt(MakeBlock(4, 5.0f, 2)));           // moving must be 0 or 1
+	CHECK(ReadBelt(MakeBlock(4, 0.0f, 0)));                 // a stopped belt is a reading
+	CHECK(ReadBelt(MakeBlock(4, 30.0f, 1)));
+}
+
+// ---- BeltFreshness -------------------------------------------------------------------------
+
+TEST_CASE("BeltFreshness: the first seq is a baseline, a change is fresh for 2 s, the same seq doesn't refresh")
+{
+	BeltFreshness f;
+	CHECK_FALSE(f.Fresh(0));
+	f.Seen(4, 0);
+	CHECK_FALSE(f.Fresh(100));  // an old block from an earlier helper never drives
+	f.Seen(6, 500);
+	CHECK(f.Fresh(2500));
+	CHECK_FALSE(f.Fresh(2501));
+	f.Seen(6, 1000);  // same seq: the helper has stopped writing
+	CHECK_FALSE(f.Fresh(2501));
+	f.Seen(8, 3000);
+	CHECK(f.Fresh(3000));
+}
+
+// ---- GaitFor ------------------------------------------------------------------------------
+
+TEST_CASE("GaitFor: walk below 3.5 mph, run from it; sprint wins; sneak walks or runs by speed")
+{
+	CHECK(GaitFor(3.4f, false, false) == Gait::Walk);
+	CHECK(GaitFor(3.5f, false, false) == Gait::Run);
+	CHECK(GaitFor(5.0f, true, false) == Gait::Sprint);
+	CHECK(GaitFor(5.0f, true, true) == Gait::Sprint);
+	CHECK(GaitFor(5.0f, false, true) == Gait::SneakRun);
+	CHECK(GaitFor(2.0f, false, true) == Gait::SneakWalk);
+	CHECK(std::string_view(sr::GaitName(Gait::SneakRun)) == "sneak run");
+}
+
+// ---- SpeedMultFor -------------------------------------------------------------------------
+
+TEST_CASE("SpeedMultFor: the SpeedMult that moves each gait at the belt's speed, clamped to 10-300")
+{
+	CHECK(SpeedMultFor(5.0f, Gait::Run) == doctest::Approx(42.28).epsilon(0.001));
+	CHECK(SpeedMultFor(3.0f, Gait::Walk) == doctest::Approx(117.19).epsilon(0.001));
+	CHECK(SpeedMultFor(5.0f, Gait::Sprint) == doctest::Approx(31.29).epsilon(0.001));
+	CHECK(SpeedMultFor(5.0f, Gait::SneakRun) == doctest::Approx(70.47).epsilon(0.001));
+	CHECK(SpeedMultFor(1.0f, Gait::Sprint) == 10.0f);
+	CHECK(SpeedMultFor(30.0f, Gait::Walk) == 300.0f);
+}
+
+TEST_CASE("SpeedMultFor: every gait, sprint and sneak included, moves at belt speed")
+{
+	for (const auto g : { Gait::Walk, Gait::Run, Gait::Sprint, Gait::SneakWalk, Gait::SneakRun }) {
+		CAPTURE(sr::GaitName(g));
+		const float mult = SpeedMultFor(4.0f, g);
+		if (mult > sr::kMinSpeedMult && mult < sr::kMaxSpeedMult)
+			CHECK(BaseSpeed(g) * mult / 100.0f == doctest::Approx(4.0f * sr::kUnitsPerSecPerMph).epsilon(0.0001));
+	}
+}
+
+// ---- Decide -------------------------------------------------------------------------------
+
+TEST_CASE("Decide: drive only when everything allows it, and say why not")
+{
+	const auto d = Decide(AllGood());
+	CHECK(d.drive);
+	CHECK(std::string_view(d.reason) == "driving");
+
+	auto why = [](auto change) {
+		auto in = AllGood();
+		change(in);
+		const auto r = Decide(in);
+		CHECK_FALSE(r.drive);
+		return std::string_view(r.reason);
+	};
+	CHECK(why([](DriveInputs& i) { i.enabled = false; }) == "belt_drives is off");
+	CHECK(why([](DriveInputs& i) { i.gameLoaded = false; }) == "no game loaded");
+	CHECK(why([](DriveInputs& i) { i.fresh = false; }) == "no fresh belt reading");
+	CHECK(why([](DriveInputs& i) { i.moving = false; }) == "belt stopped");
+	CHECK(why([](DriveInputs& i) { i.mph = 0.0f; }) == "belt stopped");
+	CHECK(why([](DriveInputs& i) { i.menuOpen = true; }) == "a menu is open");
+	CHECK(why([](DriveInputs& i) { i.mounted = true; }) == "mounted");
+	CHECK(why([](DriveInputs& i) { i.sitting = true; }) == "sitting");
+	CHECK(why([](DriveInputs& i) { i.dead = true; }) == "dead");
+}
+
+TEST_CASE("Decide: with several reasons, the first in order wins")
+{
+	auto in = AllGood();
+	in.fresh = false;
+	in.mounted = true;
+	in.gameLoaded = false;
+	CHECK(std::string_view(Decide(in).reason) == "no game loaded");
+	in.gameLoaded = true;
+	CHECK(std::string_view(Decide(in).reason) == "no fresh belt reading");
+}

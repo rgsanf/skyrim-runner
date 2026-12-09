@@ -29,9 +29,9 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(CommonLibVR)
 
 # Pure, CommonLib-free code shared by the plugin and the unit tests: line formats,
-# config.ini parsing, the bounded queue, the log throttle, the session file writer
-# and the volume boost's DSP and XAPO (std + Win32).
-add_library(SkyrimRunnerFormat STATIC src/Format.cpp src/SessionWriter.cpp src/PeakLimiter.cpp src/BoostXapo.cpp)
+# config.ini parsing, the bounded queue, the log throttle, the session file writer,
+# the volume boost's DSP and XAPO (std + Win32) and the belt drive's decisions.
+add_library(SkyrimRunnerFormat STATIC src/Format.cpp src/SessionWriter.cpp src/PeakLimiter.cpp src/BoostXapo.cpp src/BeltDrive.cpp)
 target_compile_features(SkyrimRunnerFormat PUBLIC cxx_std_23)
 target_include_directories(SkyrimRunnerFormat PUBLIC src)
 target_link_libraries(SkyrimRunnerFormat PUBLIC ole32)
@@ -53,7 +53,7 @@ if(SKYRIMRUNNER_TESTS)
     find_package(doctest CONFIG REQUIRED)
     find_package(spdlog CONFIG REQUIRED)
     enable_testing()
-    add_executable(SkyrimRunnerTests tests/FormatTests.cpp tests/WriterTests.cpp tests/BoostXapoTests.cpp tests/PeakLimiterTests.cpp tests/HelperTests.cpp tests/EventTests.cpp)
+    add_executable(SkyrimRunnerTests tests/FormatTests.cpp tests/WriterTests.cpp tests/BoostXapoTests.cpp tests/PeakLimiterTests.cpp tests/HelperTests.cpp tests/EventTests.cpp tests/BeltDriveTests.cpp)
     # shell32: CommandLineToArgvW, which checks the helper's command line.
     # spdlog: LogFile.h, which opens the plugin's log.
     target_link_libraries(SkyrimRunnerTests PRIVATE SkyrimRunnerFormat doctest::doctest shell32 spdlog::spdlog)
