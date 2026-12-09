@@ -1,4 +1,13 @@
 // Derived run numbers and their display formats. Speed and pace are never stored.
+import type { Run } from "./types";
+
+/**
+ * A run's Time: the treadmill's running time plus, on a tracked run, the seconds the belt stood
+ * still in fights with a kill. Pace and speed use the running time alone.
+ */
+export function runTimeSec(run: Run): number {
+  return run.durationSec + (run.tracked?.fightStopSec ?? 0);
+}
 
 export function speedMph(distanceMi: number, durationSec: number): number {
   return distanceMi / (durationSec / 3600);

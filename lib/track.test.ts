@@ -90,6 +90,39 @@ describe("deriveTrackedInfo", () => {
     expect(info.hits).toBe(5);
   });
 
+  describe("fightStopSec: the seconds the belt stood still in fights with a kill", () => {
+    const at = { x: 20329, y: -17991, z: -3615, onMap: true, hits: 0 };
+    const series = (speedMph: number[]) => ({ stepSec: 5, speedMph, inclinePct: speedMph.map(() => 0) });
+
+    it("counts stopped time inside a fight with a kill, and none from a stop without one", () => {
+      const fights = [
+        { ...at, startSec: 8, endSec: 22, kills: 1 }, // belt stopped 10–22 → 12 s
+        { ...at, startSec: 28, endSec: 40, kills: 0 }, // stopped throughout, but no kill
+      ];
+      const info = deriveTrackedInfo(upload({ series: series([3, 3, 0, 0, 0, 3, 0, 0, 3]), fights }));
+      expect(info.fightStopSec).toBe(12);
+    });
+
+    it("leaves out combat while the belt kept moving, and counts overlapping fights once", () => {
+      const fights = [
+        { ...at, startSec: 0, endSec: 12, kills: 1 },
+        { ...at, startSec: 8, endSec: 30, kills: 2 }, // overlaps the first; belt moving 20–30
+      ];
+      const info = deriveTrackedInfo(upload({ series: series([0, 0, 0, 0, 3, 3]), fights }));
+      expect(info.fightStopSec).toBe(20);
+    });
+
+    it("counts a fight after the belt's last step as stopped", () => {
+      const fights = [{ ...at, startSec: 8, endSec: 20, kills: 1 }]; // the series ends at 10 s
+      const info = deriveTrackedInfo(upload({ series: series([3, 3]), fights }));
+      expect(info.fightStopSec).toBe(10);
+    });
+
+    it("is zero with no fights", () => {
+      expect(deriveTrackedInfo(upload({ fights: [] })).fightStopSec).toBe(0);
+    });
+  });
+
   it("an old helper's fights without foes still derive", () => {
     const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
     expect(info.fights).toHaveLength(1);

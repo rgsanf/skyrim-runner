@@ -171,6 +171,29 @@ function fightPx(f: UploadFight, track: TrackPoint[][], drawnAt: Pt[][], pathPx:
   return on && on.d <= 3 ? [round1(on.pt[0]), round1(on.pt[1])] : best;
 }
 
+/**
+ * Seconds the belt stood still inside the given fights, from the speed series (one sample per
+ * step, held for the step). Overlapping fights count once; past the series' end the belt has stopped.
+ */
+function beltStoppedSec(series: TrackedRunUpload["series"], fights: { startSec: number; endSec: number }[]): number {
+  const spans: [number, number][] = [];
+  for (const f of [...fights].sort((a, b) => a.startSec - b.startSec)) {
+    const last = spans[spans.length - 1];
+    if (last && f.startSec <= last[1]) last[1] = Math.max(last[1], f.endSec);
+    else spans.push([f.startSec, f.endSec]);
+  }
+  const step = series.stepSec;
+  const seriesEnd = series.speedMph.length * step;
+  let sec = 0;
+  for (const [a, b] of spans) {
+    for (let k = Math.max(0, Math.floor(a / step)); k * step < Math.min(b, seriesEnd); k++) {
+      if (series.speedMph[k] <= 0) sec += Math.min(b, (k + 1) * step) - Math.max(a, k * step);
+    }
+    sec += Math.max(0, b - Math.max(a, seriesEnd));
+  }
+  return Math.round(sec);
+}
+
 export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   // Every uploaded fight holds the line still while it lasts, kill or not (lib/road-match.ts).
   const matched = u.track.map((piece) => matchPiece(piece, u.fights));
@@ -196,6 +219,7 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
       ...(f.foes && { foes: f.foes }),
     })),
     fightSec: fights.reduce((s, f) => s + (f.endSec - f.startSec), 0),
+    fightStopSec: beltStoppedSec(u.series, fights),
     kills: fights.reduce((s, f) => s + f.kills, 0),
     hits: fights.reduce((s, f) => s + f.hits, 0),
   };

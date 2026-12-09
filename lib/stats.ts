@@ -1,4 +1,5 @@
 import type { Run } from "./types";
+import { runTimeSec } from "./run-metrics";
 import { ROAD_NETWORK } from "./road-network";
 import { routeForStops } from "./routing";
 import { skyrimMiles } from "./skyrim-miles";
@@ -6,6 +7,7 @@ import { skyrimMiles } from "./skyrim-miles";
 export interface Summary {
   runs: number;
   distanceMi: number;
+  /** Total Time: running time plus the seconds the belt stood still in fights (runTimeSec). */
   durationSec: number;
   skyrimMi: number;
   fights: number;
@@ -22,7 +24,7 @@ export function summarize(runs: Run[]): Summary {
   let kills = 0;
   for (const run of runs) {
     distanceMi += run.distanceMi;
-    durationSec += run.durationSec;
+    durationSec += runTimeSec(run);
     if (run.kind === "tracked" && run.tracked) {
       // stops are towns the run passed, not a planned route: use the derived figures
       const t = run.tracked;

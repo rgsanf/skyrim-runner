@@ -5,8 +5,11 @@ import {
   formatRunDate,
   paceSecPerMi,
   parseDuration,
+  runTimeSec,
   speedMph,
 } from "./run-metrics";
+import type { Run } from "./types";
+import type { TrackedInfo } from "./tracked-types";
 
 describe("speed and pace", () => {
   it("works out speed in mph from miles and seconds", () => {
@@ -61,5 +64,22 @@ describe("formatRunDate", () => {
   it("shows the calendar day as typed, not shifted by timezone", () => {
     // vitest runs with TZ=America/Los_Angeles: a UTC parse would show Dec 3
     expect(formatRunDate("2026-12-04")).toBe("Dec 4, 2026");
+  });
+});
+
+describe("runTimeSec", () => {
+  const base: Run = { id: "r1", date: "2026-12-08", stops: [], durationSec: 1462, distanceMi: 1.71, color: "#9b1c1c", createdAt: "2026-12-08T23:41:00Z" };
+  const info = { fightStopSec: 205 } as TrackedInfo;
+
+  it("adds the seconds the belt stood still in fights to a tracked run's time", () => {
+    expect(runTimeSec({ ...base, kind: "tracked", tracked: info })).toBe(1667);
+  });
+
+  it("is the treadmill time for a manual run", () => {
+    expect(runTimeSec(base)).toBe(1462);
+  });
+
+  it("is the treadmill time for a tracked run stored before fights counted (until it is redrawn)", () => {
+    expect(runTimeSec({ ...base, kind: "tracked", tracked: {} as TrackedInfo })).toBe(1462);
   });
 });

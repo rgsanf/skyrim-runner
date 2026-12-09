@@ -60,6 +60,12 @@ path and a crossed-swords marker at each fight, and the run list shows the numbe
 fights and a height profile under the selected run. The owner can edit only its notes and
 color.
 
+A tracked run's Time counts the fighting too. The treadmill's clock stops whenever the belt
+stops, so the site adds the seconds the belt stood still during fights with a kill. A stop
+with no kill isn't added, and combat while the belt kept moving isn't counted twice. Pace and
+average speed still use the running time alone, since a fight covers no distance. Runs
+uploaded before this change get it when the owner clicks "Redraw tracked runs".
+
 - `UPLOAD_TOKEN`: the key the helper sends, at least 32 characters. Generate one with
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Set it in
   Vercel under **Settings -> Environment Variables** (and in `.env.local` to try it locally),

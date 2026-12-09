@@ -76,6 +76,11 @@ describe("summarize", () => {
     expect(s.kills).toBe(3);
   });
 
+  it("a tracked run's time includes the seconds the belt stood still in fights", () => {
+    const t = run({ kind: "tracked", durationSec: 1200, tracked: tracked({ fightStopSec: 90 }) });
+    expect(summarize([run({ durationSec: 1800 }), t]).durationSec).toBe(3090);
+  });
+
   it("an off-map tracked run counts distance only", () => {
     const s = summarize([run({ kind: "tracked", stops: [], distanceMi: 2.5, durationSec: 900, tracked: tracked({}) })]);
     expect(s).toMatchObject({ distanceMi: 2.5, durationSec: 900, skyrimMi: 0, fights: 0, fightSec: 0, kills: 0 });

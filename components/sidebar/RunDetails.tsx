@@ -3,7 +3,7 @@
 import { useRunDetail } from "@/hooks/useRunDetail";
 import { foeText, runFoes } from "@/lib/foes";
 import { fightLine } from "@/lib/page-view";
-import { formatDuration, formatPace, paceSecPerMi, speedMph } from "@/lib/run-metrics";
+import { formatDuration, formatPace, paceSecPerMi, runTimeSec, speedMph } from "@/lib/run-metrics";
 import type { Run } from "@/lib/types";
 import { HeightProfile } from "./HeightProfile";
 
@@ -30,7 +30,7 @@ export function RunDetails({ run }: { run: Run }) {
     <div className="px-1 pb-2 pt-2">
       <div className="grid grid-cols-2 gap-1.5">
         <Tile label="Distance" value={`${run.distanceMi.toFixed(2)} mi`} />
-        <Tile label="Time" value={formatDuration(run.durationSec)} />
+        <Tile label="Time" value={formatDuration(runTimeSec(run))} />
         <Tile label="Pace" value={formatPace(paceSecPerMi(run.distanceMi, run.durationSec))} />
         <Tile label="Avg speed" value={`${speedMph(run.distanceMi, run.durationSec).toFixed(1)} mph`} />
         {run.inclinePct !== undefined && <Tile label="Avg incline" value={`${run.inclinePct.toFixed(1)}%`} />}

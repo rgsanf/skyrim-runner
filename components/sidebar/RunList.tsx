@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 import { stopNames, trackedListLabel } from "@/lib/page-view";
 import type { Route } from "@/lib/routing";
-import { formatDuration, formatRunDate, speedMph } from "@/lib/run-metrics";
+import { formatDuration, formatRunDate, runTimeSec, speedMph } from "@/lib/run-metrics";
 import type { Run } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +28,7 @@ interface Props {
 function details(run: Run): string {
   const parts = [
     `${Number(run.distanceMi.toFixed(2))} mi`,
-    formatDuration(run.durationSec),
+    formatDuration(runTimeSec(run)),
     `${speedMph(run.distanceMi, run.durationSec).toFixed(1)} mph`,
   ];
   if (run.inclinePct !== undefined) parts.push(`${run.inclinePct}% incline`);

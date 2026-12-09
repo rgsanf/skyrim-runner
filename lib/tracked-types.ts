@@ -55,6 +55,8 @@ export interface TrackedInfo {
   /** Fights with at least one kill. */
   fights: { startSec: number; endSec: number; px: [number, number] | null; kills: number; hits: number; foes?: Foe[] }[];
   fightSec: number;
+  /** Seconds the belt stood still during fights with a kill; a run's Time adds them. Absent on runs stored before, until redrawn. */
+  fightStopSec?: number;
   kills: number;
   hits: number;
 }
