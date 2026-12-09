@@ -42,7 +42,7 @@ constexpr float kMaxDelta = 1000.0f;  // a co-save value beyond this isn't ours
 std::atomic<bool> g_enabled{ true };
 std::atomic<bool> g_enabledSet{ false };  // config.ini has been read at least once
 std::atomic<bool> g_driving{ false };       // the game thread's last decision
-std::atomic<float> g_delta{ 0.0f };         // our SpeedMult change now on the player
+std::atomic<float> g_delta{ 0.0f };         // our SpeedMult change now on the player (g_change's, for OnSave)
 std::atomic<float> g_pendingUndo{ 0.0f };   // the change the loaded save holds
 std::atomic<bool> g_reverted{ false };      // a revert since the last task: re-apply
 
@@ -53,6 +53,7 @@ enum class NoteKind : std::uint8_t
 	Stopped,
 	Gait,
 	Undid,
+	SaveCleared,
 	Failed
 };
 
@@ -118,9 +119,22 @@ struct GameSide
 	Gait gait{ Gait::Run };
 	float target{ 0.0f };
 	std::uint32_t cleared{ 0 };  // times the game cleared auto-move while driving
+	bool reportedBound{ false };
 };
 
 GameSide g_game;
+SpeedMultChange g_change;  // our SpeedMult change on the player
+
+// A revert (load or new game) since the game thread last looked: the change belonged to
+// the game being left.
+void TakeRevert()
+{
+	if (g_reverted.exchange(false)) {
+		g_change.Forget();
+		g_delta.store(0.0f);
+		g_game.haveGait = false;  // a new game's player: apply the change afresh
+	}
+}
 
 // A SpeedMult change only takes effect when the game recomputes the player's speed;
 // a tiny carry weight change, made and taken back, makes it do that now.
@@ -130,15 +144,14 @@ void NudgeSpeed(RE::ActorValueOwner* avo)
 	avo->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kCarryWeight, -0.01f);
 }
 
-// Moves our SpeedMult change to newDelta (from g_delta).
-void SetDelta(RE::ActorValueOwner* avo, float newDelta)
+// Applies one SpeedMultChange step (its amount) to the player.
+void Apply(RE::ActorValueOwner* avo, float amount)
 {
-	const float old = g_delta.load();
-	if (newDelta == old)
-		return;
-	avo->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kSpeedMult, newDelta - old);
-	g_delta.store(newDelta);
-	NudgeSpeed(avo);
+	if (amount != 0.0f) {
+		avo->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kSpeedMult, amount);
+		NudgeSpeed(avo);
+	}
+	g_delta.store(g_change.Held());
 }
 
 void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
@@ -151,6 +164,7 @@ void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
 		g.autoMoveSet = false;
 		g.haveGait = false;
 		g.cleared = 0;
+		g.reportedBound = false;
 		{
 			auto& s = Share();
 			std::lock_guard lock(s.mutex);
@@ -167,13 +181,17 @@ void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
 	data.running = mph >= kRunFromMph;
 
 	const auto* const state = player->AsActorState();
-	const Gait gait = GaitFor(mph, state && state->IsSprinting(), state && state->IsSneaking());
+	const Gait gait = GaitFor(mph, state && state->IsSprinting(), state && state->IsSneaking(), state && state->IsWalking(),
+		state && state->IsRunning());
 	const float target = SpeedMultFor(mph, gait);
 	auto* const avo = player->AsActorValueOwner();
 	const float current = avo->GetActorValue(RE::ActorValue::kSpeedMult);
 	if (!g.haveGait || gait != g.gait || std::fabs(current - target) > 0.5f) {
-		const float natural = current - g_delta.load();
-		SetDelta(avo, target - natural);
+		Apply(avo, g_change.To(current, target));
+		if (g_change.Bounded() && !g.reportedBound) {
+			g.reportedBound = true;
+			PushNote({ .kind = NoteKind::Failed, .text = "the SpeedMult change hit its bound of 300; the game may not be applying it" });
+		}
 		if (g.haveGait && gait != g.gait)
 			PushNote({ .kind = NoteKind::Gait, .a = g.target, .b = target, .from = g.gait, .to = gait });
 		g.gait = gait;
@@ -198,8 +216,8 @@ void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
 }
 
 // actorValues: the player is there and in a game, so our SpeedMult change can be taken
-// back now. Otherwise it stays recorded in g_delta: the next save records it, and the
-// next load's revert drops it with the old game's player.
+// back now. Otherwise it stays held: the next save takes it back first, and the next
+// load's revert drops it with the old game's player.
 void Stop(RE::PlayerCharacter* player, RE::PlayerControls* controls, bool actorValues, const char* reason)
 {
 	auto& g = g_game;
@@ -209,7 +227,7 @@ void Stop(RE::PlayerCharacter* player, RE::PlayerControls* controls, bool actorV
 		controls->data.running = g.savedRunning;
 	}
 	if (actorValues && player)
-		SetDelta(player->AsActorValueOwner(), 0.0f);
+		Apply(player->AsActorValueOwner(), g_change.Clear());
 	g.driving = false;
 	g.autoMoveSet = false;
 	g.haveGait = false;
@@ -218,8 +236,7 @@ void Stop(RE::PlayerCharacter* player, RE::PlayerControls* controls, bool actorV
 
 void DriveTask(bool enabled, bool fresh, bool moving, float mph)
 {
-	if (g_reverted.exchange(false))
-		g_game.haveGait = false;  // a new game's player: apply the SpeedMult change afresh
+	TakeRevert();
 
 	DriveInputs in{ .enabled = enabled, .fresh = fresh, .moving = moving, .gameLoaded = Sampler::GameLoaded(), .menuOpen = false, .mounted = false, .dead = false, .sitting = false, .mph = mph };
 	if (auto* const ui = RE::UI::GetSingleton()) {
@@ -311,9 +328,28 @@ void BeltDriver::RegisterCoSave() noexcept
 	}
 }
 
+void BeltDriver::OnPreSave() noexcept
+{
+	try {
+		TakeRevert();
+		const float held = g_change.Held();
+		if (held == 0.0f)
+			return;
+		auto* const player = RE::PlayerCharacter::GetSingleton();
+		if (!player)
+			return;  // OnSave records it; loading the save undoes it
+		Apply(player->AsActorValueOwner(), g_change.Clear());
+		g_game.haveGait = false;  // the next task puts it back
+		PushNote({ .kind = NoteKind::SaveCleared, .a = held });
+	} catch (...) {
+		PushNote({ .kind = NoteKind::Failed, .text = "an exception taking the SpeedMult change back for a save" });
+	}
+}
+
 void BeltDriver::OnPostLoad() noexcept
 {
 	try {
+		TakeRevert();
 		const float undo = g_pendingUndo.exchange(0.0f);
 		if (undo == 0.0f)
 			return;
@@ -470,6 +506,9 @@ void BeltDriver::LogNotes() noexcept
 				break;
 			case NoteKind::Gait:
 				spdlog::info("belt drive: gait {} -> {}, SpeedMult {:.1f} -> {:.1f}", GaitName(n.from), GaitName(n.to), n.a, n.b);
+				break;
+			case NoteKind::SaveCleared:
+				spdlog::info("belt drive: took SpeedMult change {:.1f} off for a save; the next poll puts it back", n.a);
 				break;
 			case NoteKind::Undid:
 				spdlog::info("belt drive: undid SpeedMult delta {:.1f} from the save", n.a);

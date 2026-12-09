@@ -406,6 +406,9 @@ namespace
                 StartBeltDriver();
                 OnLoadEvent(false);  // the main menu: no game loaded yet
                 break;
+            case SKSE::MessagingInterface::kSaveGame:
+                sr::BeltDriver::OnPreSave();  // no save file holds the belt's speed change
+                break;
             case SKSE::MessagingInterface::kPreLoadGame:
                 sr::Sampler::SetGameLoaded(false);
                 break;

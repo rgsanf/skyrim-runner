@@ -71,11 +71,11 @@ bool BeltFreshness::Fresh(std::int64_t nowMs) const noexcept
 	return _changed && nowMs - _changedAtMs <= kFreshMs;
 }
 
-Gait GaitFor(float mph, bool sprinting, bool sneaking) noexcept
+Gait GaitFor(float mph, bool sprinting, bool sneaking, bool walking, bool running) noexcept
 {
 	if (sprinting)
 		return Gait::Sprint;
-	const bool run = mph >= kRunFromMph;
+	const bool run = walking != running ? running : mph >= kRunFromMph;
 	if (sneaking)
 		return run ? Gait::SneakRun : Gait::SneakWalk;
 	return run ? Gait::Run : Gait::Walk;
@@ -121,6 +121,33 @@ float SpeedMultFor(float mph, Gait gait) noexcept
 		return kMinSpeedMult;
 	const float mult = 100.0f * mph * kUnitsPerSecPerMph / BaseSpeed(gait);
 	return std::clamp(mult, kMinSpeedMult, kMaxSpeedMult);
+}
+
+float SpeedMultChange::To(float current, float target) noexcept
+{
+	if (!std::isfinite(current) || !std::isfinite(target))
+		return 0.0f;
+	const float natural = current - _held;
+	const float wanted = target - natural;
+	const float held = std::clamp(wanted, -kMaxSpeedMultChange, kMaxSpeedMultChange);
+	_bounded = held != wanted;
+	const float amount = held - _held;
+	_held = held;
+	return amount;
+}
+
+float SpeedMultChange::Clear() noexcept
+{
+	const float amount = -_held;
+	_held = 0.0f;
+	_bounded = false;
+	return amount;
+}
+
+void SpeedMultChange::Forget() noexcept
+{
+	_held = 0.0f;
+	_bounded = false;
 }
 
 DriveDecision Decide(const DriveInputs& in) noexcept

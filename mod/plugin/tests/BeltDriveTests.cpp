@@ -101,6 +101,67 @@ TEST_CASE("GaitFor: walk below 3.5 mph, run from it; sprint wins; sneak walks or
 	CHECK(std::string_view(sr::GaitName(Gait::SneakRun)) == "sneak run");
 }
 
+TEST_CASE("GaitFor: the game's own walk or run wins over the belt's speed (a drawn bow walks; VR may ignore the toggle)")
+{
+	// GaitFor(mph, sprinting, sneaking, walking, running)
+	CHECK(GaitFor(5.0f, false, false, true, false) == Gait::Walk);
+	CHECK(GaitFor(3.0f, false, false, false, true) == Gait::Run);
+	CHECK(GaitFor(5.0f, false, true, true, false) == Gait::SneakWalk);
+	CHECK(GaitFor(2.0f, false, true, false, true) == Gait::SneakRun);
+	CHECK(GaitFor(2.0f, true, false, true, false) == Gait::Sprint);  // sprint still wins
+	// Neither flag (standing, auto-move not yet moving) or both: by the belt's speed.
+	CHECK(GaitFor(5.0f, false, false, false, false) == Gait::Run);
+	CHECK(GaitFor(3.0f, false, false, true, true) == Gait::Walk);
+}
+
+// ---- SpeedMultChange ----------------------------------------------------------------------
+
+TEST_CASE("SpeedMultChange: moves the held change so SpeedMult reaches the target, from what the game shows")
+{
+	sr::SpeedMultChange c;
+	CHECK(c.Held() == 0.0f);
+	CHECK(c.To(100.0f, 42.3f) == doctest::Approx(-57.7f));  // natural 100 -> 42.3
+	CHECK(c.Held() == doctest::Approx(-57.7f));
+	CHECK(c.To(42.3f, 31.3f) == doctest::Approx(-11.0f));  // run -> sprint
+	CHECK(c.Held() == doctest::Approx(-68.7f));
+	// A frost slow took 12.3 off the natural value: the change gives it back.
+	CHECK(c.To(19.0f, 31.3f) == doctest::Approx(12.3f));
+	CHECK(c.Held() == doctest::Approx(-56.4f));
+	CHECK_FALSE(c.Bounded());
+}
+
+TEST_CASE("SpeedMultChange: Clear takes the whole change back (before a save, on stop) and the next To puts it back")
+{
+	sr::SpeedMultChange c;
+	CHECK(c.Clear() == 0.0f);
+	c.To(100.0f, 42.3f);
+	CHECK(c.Clear() == doctest::Approx(57.7f));
+	CHECK(c.Held() == 0.0f);
+	CHECK(c.To(100.0f, 42.3f) == doctest::Approx(-57.7f));
+}
+
+TEST_CASE("SpeedMultChange: Forget drops the change with the game being left, with nothing to take back")
+{
+	sr::SpeedMultChange c;
+	c.To(100.0f, 42.3f);
+	c.Forget();
+	CHECK(c.Held() == 0.0f);
+	CHECK(c.To(100.0f, 42.3f) == doctest::Approx(-57.7f));  // the loaded player's natural 100
+}
+
+TEST_CASE("SpeedMultChange: if the game never shows the change, it stops growing at the bound")
+{
+	sr::SpeedMultChange c;
+	float last = 0.0f;
+	for (int i = 0; i < 20; ++i)
+		last = c.To(100.0f, 42.3f);  // the game keeps showing 100
+	CHECK(c.Held() == -sr::kMaxSpeedMultChange);
+	CHECK(c.Bounded());
+	CHECK(last == 0.0f);  // nothing more is added once at the bound
+	CHECK(c.Clear() == sr::kMaxSpeedMultChange);  // and all of it comes back off
+	CHECK_FALSE(c.Bounded());
+}
+
 // ---- SpeedMultFor -------------------------------------------------------------------------
 
 TEST_CASE("SpeedMultFor: the SpeedMult that moves each gait at the belt's speed, clamped to 10-300")

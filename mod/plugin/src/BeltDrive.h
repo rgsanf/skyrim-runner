@@ -61,13 +61,43 @@ inline constexpr float kUnitsPerSecPerMph = 31.2884f;  // 5280/3600 ft/s x 21.33
 inline constexpr float kMinSpeedMult = 10.0f;
 inline constexpr float kMaxSpeedMult = 300.0f;
 
-// Sprint wins; otherwise walk below kRunFromMph and run from it, sneaking or not.
-Gait GaitFor(float mph, bool sprinting, bool sneaking) noexcept;
+// The gait the player is in. Sprint wins. Otherwise walk or run is the game's own
+// (walking / running, read from the actor: a drawn bow walks, and VR may not follow the
+// walk/run the driver sets); when the game shows neither or both, walk below kRunFromMph
+// and run from it. Sneaking or not picks the sneak gaits.
+Gait GaitFor(float mph, bool sprinting, bool sneaking, bool walking = false, bool running = false) noexcept;
 // The gait's forward speed at SpeedMult 100, in units/s (Skyrim.esm's MOVT records).
 float BaseSpeed(Gait gait) noexcept;
 const char* GaitName(Gait gait) noexcept;
 // The SpeedMult at which the gait moves at the belt's speed, clamped to [10, 300].
 float SpeedMultFor(float mph, Gait gait) noexcept;
+
+inline constexpr float kMaxSpeedMultChange = 300.0f;
+
+// The SpeedMult change the driver holds on the player, as one temporary modifier, tracked
+// so it can be moved or taken back exactly. Each call returns the amount to pass to
+// ModActorValue(kTemporary, kSpeedMult, amount); 0 means nothing to do.
+class SpeedMultChange
+{
+public:
+	// Moves the change so the player's SpeedMult (now `current`, the change included)
+	// becomes `target`. The change is bounded to +-kMaxSpeedMultChange, so a game that
+	// never shows it in `current` can't make it grow without end; Bounded() says whether
+	// the last call hit the bound.
+	float To(float current, float target) noexcept;
+	// Takes the whole change back: before every save (so no save holds it) and on stop.
+	float Clear() noexcept;
+	// The game being left had the change and the next one doesn't (a revert): nothing to
+	// take back.
+	void Forget() noexcept;
+
+	float Held() const noexcept { return _held; }
+	bool Bounded() const noexcept { return _bounded; }
+
+private:
+	float _held{ 0.0f };
+	bool _bounded{ false };
+};
 
 struct DriveInputs
 {

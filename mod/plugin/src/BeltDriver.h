@@ -9,8 +9,9 @@
 //   belt's speed.
 // When it stops, it takes all of that back.
 //
-// An SKSE co-save record holds the SpeedMult change at save time. Loading that save
-// undoes it, so a save never keeps it.
+// The change is taken off just before every save (kSaveGame) and put back by the next
+// poll, so no save file holds it. As a backup, an SKSE co-save record holds whatever
+// change was on at save time, and loading that save undoes it.
 //
 // Game-thread code never logs: it hands notes to the driver's thread, which logs them.
 // Nothing is sent to the treadmill; the helper only reads it.
@@ -37,6 +38,9 @@ public:
 	static void SetEnabled(bool enabled) noexcept;
 	// At SKSEPluginLoad: the co-save record that undoes the SpeedMult change in a save.
 	static void RegisterCoSave() noexcept;
+	// Game thread, at kSaveGame (before the game writes the save): takes the SpeedMult
+	// change off, so no save file holds it; the next poll puts it back.
+	static void OnPreSave() noexcept;
 	// Game thread, at kPostLoadGame (a game loaded) and kNewGame: undoes the SpeedMult
 	// change the loaded save holds, if any.
 	static void OnPostLoad() noexcept;
