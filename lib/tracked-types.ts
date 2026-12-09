@@ -23,7 +23,6 @@ export interface TrackedRunUpload {
   inclinePct: number;
   climbFt: number;
   calories?: number;
-  avgHr?: number;
   series: { stepSec: number; speedMph: number[]; inclinePct: number[] };
   track: TrackPoint[][];
   fights: UploadFight[];
@@ -43,7 +42,6 @@ export interface TrackedInfo {
   endedAt: string;
   climbFt: number;
   skyrimClimbFt: number;
-  inGameMi: number;
   storyMi: number;
   pathPx: [number, number][][];
   fights: { startSec: number; endSec: number; px: [number, number] | null; kills: number; hits: number }[];

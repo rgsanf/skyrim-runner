@@ -42,7 +42,6 @@ describe("validateTrackedUpload", () => {
     expect(errorsFor({ ...base(), durationSec: 1.5 }).durationSec).toBeDefined();
     expect(errorsFor({ ...base(), climbFt: -1 }).climbFt).toBeDefined();
     expect(errorsFor({ ...base(), calories: 1.5 }).calories).toBeDefined();
-    expect(errorsFor({ ...base(), avgHr: 20 }).avgHr).toBeDefined();
   });
 
   it("rejects malformed track points", () => {
@@ -144,6 +143,14 @@ describe("validateTrackedUpload", () => {
       const s = base();
       (s.series as unknown as Record<string, number[]>)[key][0] = v;
       expect(errorsFor(s).series).toBeDefined();
+    }
+  });
+
+  it("accepts an old helper's heart rate, even out of range, and drops it", () => {
+    for (const avgHr of [78, 20]) {
+      const r = validateTrackedUpload({ ...base(), avgHr });
+      expect(r.ok).toBe(true);
+      expect(r.ok && "avgHr" in r.value).toBe(false);
     }
   });
 

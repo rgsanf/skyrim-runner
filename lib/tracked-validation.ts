@@ -61,7 +61,6 @@ export function validateTrackedUpload(input: unknown): TrackedValidation {
 
   const optional: [keyof TrackedRunUpload, number, number, string][] = [
     ["calories", 0, 10000, "Calories must be a whole number up to 10,000"],
-    ["avgHr", 30, 250, "Heart rate must be a whole number from 30 to 250"],
   ];
   for (const [key, min, max, msg] of optional) {
     const v = i[key];
@@ -131,7 +130,6 @@ export function validateTrackedUpload(input: unknown): TrackedValidation {
     })),
   };
   if (isInt(i.calories)) value.calories = i.calories;
-  if (isInt(i.avgHr)) value.avgHr = i.avgHr;
   return { ok: true, value };
 }
 

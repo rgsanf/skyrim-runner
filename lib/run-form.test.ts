@@ -8,7 +8,6 @@ const blank: RunFormFields = {
   distance: "5.2",
   incline: "",
   calories: "",
-  avgHr: "",
   notes: "  ",
   color: null,
 };
@@ -28,7 +27,6 @@ describe("fieldsFromRun", () => {
       distance: "",
       incline: "",
       calories: "",
-      avgHr: "",
       notes: "",
       color: null,
     });
@@ -43,7 +41,6 @@ describe("fieldsFromRun", () => {
       distanceMi: 5.2,
       inclinePct: 1.5,
       calories: 410,
-      avgHr: 152,
       notes: "Windy",
       color: "#1f4e9c",
       createdAt: "2026-11-30T12:00:00.000Z",
@@ -54,10 +51,14 @@ describe("fieldsFromRun", () => {
       distance: "5.2",
       incline: "1.5",
       calories: "410",
-      avgHr: "152",
       notes: "Windy",
       color: "#1f4e9c",
     });
+  });
+
+  it("has no heart rate field, even for an old run that stored one", () => {
+    const old = { id: "a", date: "2026-11-30", stops, durationSec: 2890, distanceMi: 5.2, avgHr: 152, color: "#1f4e9c", createdAt: "2026-11-30T12:00:00.000Z" } as Run;
+    expect(fieldsFromRun(old, new Date(2026, 11, 5))).not.toHaveProperty("avgHr");
   });
 });
 
@@ -70,7 +71,7 @@ describe("formToInput", () => {
   });
 
   it("includes optional numbers, notes and color when given", () => {
-    const r = formToInput({ ...blank, incline: "2.5", calories: "410", avgHr: "150", notes: " Windy ", color: "#9b1c1c" }, stops);
+    const r = formToInput({ ...blank, incline: "2.5", calories: "410", notes: " Windy ", color: "#9b1c1c" }, stops);
     expect(r).toEqual({
       ok: true,
       value: {
@@ -80,7 +81,6 @@ describe("formToInput", () => {
         distanceMi: 5.2,
         inclinePct: 2.5,
         calories: 410,
-        avgHr: 150,
         notes: "Windy",
         color: "#9b1c1c",
       },

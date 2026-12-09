@@ -6,7 +6,6 @@ import {
   deriveTrackedInfo,
   heightProfile,
   SEA_LEVEL_Z,
-  inGameMiles,
   simplify,
   skyrimClimbFt,
   snapToRoads,
@@ -23,7 +22,7 @@ const net: RoadNetwork = {
   edges: [{ a: "a", b: "b", points: [[0, 0], [100, 0]] }],
 };
 
-const upload = (over: Partial<TrackedRunUpload>): TrackedRunUpload => ({ ...(fixture as TrackedRunUpload), ...over });
+const upload = (over: Partial<TrackedRunUpload>): TrackedRunUpload => ({ ...(fixture as unknown as TrackedRunUpload), ...over });
 
 describe("snapToRoads", () => {
   const near = (out: [number, number][], ref: [number, number][]) =>
@@ -114,11 +113,6 @@ describe("townsPassed", () => {
 });
 
 describe("game-unit metrics", () => {
-  it("inGameMiles of 112,640 units in x is 1.0", () => {
-    const t: TrackPoint[][] = [[[0, 0, 0, 0], [10, 112640, 0, 0]]];
-    expect(inGameMiles(t)).toBeCloseTo(1, 9);
-  });
-
   it("skyrimClimbFt ignores descent", () => {
     const pts: TrackPoint[] = [];
     for (let i = 0; i <= 400; i++) pts.push([i, i * 10, 0, i * 5.3325]);
@@ -138,7 +132,7 @@ describe("game-unit metrics", () => {
     const hp = heightProfile([[[0, 0, 0, -14000], [1, 0, 0, -14000 + 21.333 * 50]]]);
     expect(hp[0].ft).toBeCloseTo(0, 5);
     expect(hp[1].ft).toBeCloseTo(50, 3);
-    expect(Math.min(...heightProfile((fixture as TrackedRunUpload).track).map((p) => p.ft))).toBeGreaterThan(0);
+    expect(Math.min(...heightProfile((fixture as unknown as TrackedRunUpload).track).map((p) => p.ft))).toBeGreaterThan(0);
   });
 });
 
@@ -146,7 +140,7 @@ describe("deriveTrackedInfo", () => {
   it("off-map run derives empty path and no towns", () => {
     const info = deriveTrackedInfo(upload({ track: [], fights: [] }));
     expect(info.pathPx).toEqual([]);
-    expect(info.inGameMi).toBe(0);
+    expect(info).not.toHaveProperty("inGameMi");
     expect(info.storyMi).toBe(0);
     expect(townsPassed(info.pathPx)).toEqual([]);
   });
@@ -163,7 +157,7 @@ describe("deriveTrackedInfo", () => {
   });
 
   it("puts a fight marker on the drawn path", () => {
-    const info = deriveTrackedInfo(fixture as TrackedRunUpload);
+    const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
     const px = info.fights[0].px!;
     let best = Infinity;
     for (const piece of info.pathPx) {
@@ -184,9 +178,9 @@ describe("deriveTrackedInfo", () => {
   });
 
   it("derives a path from the sample upload", () => {
-    const info = deriveTrackedInfo(fixture as TrackedRunUpload);
+    const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
     expect(info.pathPx.length).toBeGreaterThan(0);
     expect(info.storyMi).toBeGreaterThan(0);
-    expect(info.climbFt).toBe((fixture as TrackedRunUpload).climbFt);
+    expect(info.climbFt).toBe((fixture as unknown as TrackedRunUpload).climbFt);
   });
 });

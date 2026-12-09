@@ -79,10 +79,9 @@ color.
 curl -X PUT http://localhost:3000/api/tracked-runs/<uuid> \n  -H "Authorization: Bearer $UPLOAD_TOKEN" \n  -H "Content-Type: application/json" \n  --data-binary @fixtures/tracked-run.sample.json
 ```
 
-**Story miles vs in-game miles.** In-game miles are the real distance you moved in the game's
-world units. Story miles are the length of the path as drawn on the printed map, times the
+**Story miles.** Story miles are the length of the path as drawn on the printed map, times the
 same miles-per-pixel factor used for logged routes, so they are how far the trip would be on
-the province's roads (the map is not to scale with the game world, so the two differ). The
+the province's roads. The
 path is placed on the map using the markers in `lib/game-markers.json`; see "Re-extracting
 map markers" under "Re-tracing roads or icons" below to regenerate them.
 

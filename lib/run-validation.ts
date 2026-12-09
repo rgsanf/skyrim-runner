@@ -79,7 +79,6 @@ export function validateRunInput(input: unknown): Validation {
   const optional: [keyof RunInput, number, number, boolean, string][] = [
     ["inclinePct", -5, 40, false, "Incline must be between -5 and 40%"],
     ["calories", 0, 10000, true, "Calories must be a whole number up to 10,000"],
-    ["avgHr", 30, 250, true, "Heart rate must be a whole number from 30 to 250"],
   ];
   for (const [key, min, max, whole, msg] of optional) {
     const v = i[key];

@@ -17,10 +17,9 @@ export function StatsPanel({ summary }: { summary: Summary }) {
       <Tile label="Miles run" value={summary.distanceMi.toFixed(1)} />
       <Tile label="Time" value={formatDuration(summary.durationSec)} />
       <Tile label="Story miles" value={summary.skyrimMi.toFixed(1)} />
-      <Tile label="In-game miles" value={summary.inGameMi.toFixed(1)} />
+      <Tile label="Kills" value={String(summary.kills)} />
       <Tile label="Fights" value={String(summary.fights)} />
       <Tile label="Fight time" value={formatDuration(summary.fightSec)} />
-      <Tile label="Kills" value={String(summary.kills)} className="col-span-2" />
     </section>
   );
 }

@@ -21,8 +21,13 @@ describe("validateRunInput", () => {
   });
 
   it("accepts optional fields in range", () => {
-    const full = { ...good, inclinePct: 2, calories: 610, avgHr: 148, notes: "Wolves near Helgen", color: "#1f4e9c" };
+    const full = { ...good, inclinePct: 2, calories: 610, notes: "Wolves near Helgen", color: "#1f4e9c" };
     expect(value(full)).toEqual(full);
+  });
+
+  it("drops heart rate: an old client's avgHr is accepted, even out of range, and not kept", () => {
+    expect(value({ ...good, avgHr: 148 })).toEqual(good);
+    expect(value({ ...good, avgHr: 400 })).toEqual(good);
   });
 
   it("needs at least two stops", () => {
@@ -59,7 +64,6 @@ describe("validateRunInput", () => {
   });
 
   it("rejects out-of-range optional numbers", () => {
-    expect(errors({ ...good, avgHr: 400 })).toHaveProperty("avgHr");
     expect(errors({ ...good, inclinePct: 50 })).toHaveProperty("inclinePct");
     expect(errors({ ...good, calories: -1 })).toHaveProperty("calories");
   });

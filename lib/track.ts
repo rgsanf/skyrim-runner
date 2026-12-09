@@ -7,7 +7,6 @@ import type { RoadNetwork } from "./types";
 
 type Pt = [number, number];
 
-const UNITS_PER_MILE = 112640;
 const UNITS_PER_FOOT = 21.333;
 
 /**
@@ -275,16 +274,6 @@ export function townsPassed(pieces: Pt[][]): string[] {
   return out;
 }
 
-export function inGameMiles(track: TrackPoint[][]): number {
-  let units = 0;
-  for (const piece of track) {
-    for (let i = 1; i < piece.length; i++) {
-      units += Math.hypot(piece[i][1] - piece[i - 1][1], piece[i][2] - piece[i - 1][2], piece[i][3] - piece[i - 1][3]);
-    }
-  }
-  return units / UNITS_PER_MILE;
-}
-
 export function storyMiles(pieces: Pt[][]): number {
   let px = 0;
   for (const piece of pieces) {
@@ -364,7 +353,6 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
     endedAt: u.endedAt,
     climbFt: u.climbFt,
     skyrimClimbFt: skyrimClimbFt(u.track),
-    inGameMi: inGameMiles(u.track),
     storyMi: storyMiles(snapped),
     pathPx,
     fights: u.fights.map((f) => ({

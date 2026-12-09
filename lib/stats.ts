@@ -8,7 +8,6 @@ export interface Summary {
   distanceMi: number;
   durationSec: number;
   skyrimMi: number;
-  inGameMi: number;
   fights: number;
   fightSec: number;
   kills: number;
@@ -18,7 +17,6 @@ export function summarize(runs: Run[]): Summary {
   let distanceMi = 0;
   let durationSec = 0;
   let skyrimMi = 0;
-  let inGameMi = 0;
   let fights = 0;
   let fightSec = 0;
   let kills = 0;
@@ -29,7 +27,6 @@ export function summarize(runs: Run[]): Summary {
       // stops are towns the run passed, not a planned route: use the derived figures
       const t = run.tracked;
       skyrimMi += t.storyMi;
-      inGameMi += t.inGameMi;
       fights += t.fights.length;
       fightSec += t.fightSec;
       kills += t.kills;
@@ -44,7 +41,6 @@ export function summarize(runs: Run[]): Summary {
     distanceMi,
     durationSec,
     skyrimMi,
-    inGameMi,
     fights,
     fightSec,
     kills,

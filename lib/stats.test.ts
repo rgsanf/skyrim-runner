@@ -46,7 +46,6 @@ describe("summarize", () => {
     endedAt: "2026-12-01T12:30:00Z",
     climbFt: 0,
     skyrimClimbFt: 0,
-    inGameMi: 0,
     storyMi: 0,
     pathPx: [],
     fights: [],
@@ -65,13 +64,13 @@ describe("summarize", () => {
       distanceMi: 2,
       durationSec: 1200,
       stops: ["dragon-bridge", "solitude"],
-      tracked: tracked({ storyMi: 12, inGameMi: 0.6, fights: [fight, fight], fightSec: 300, kills: 3 }),
+      tracked: tracked({ storyMi: 12, fights: [fight, fight], fightSec: 300, kills: 3 }),
     });
     const s = summarize([manual, t]);
     expect(s.distanceMi).toBe(5);
     expect(s.durationSec).toBe(3000);
     expect(s.skyrimMi).toBeCloseTo(skyrimMiles(route.lengthPx) + 12, 6);
-    expect(s.inGameMi).toBeCloseTo(0.6, 6);
+    expect(s).not.toHaveProperty("inGameMi");
     expect(s.fights).toBe(2);
     expect(s.fightSec).toBe(300);
     expect(s.kills).toBe(3);
@@ -79,7 +78,7 @@ describe("summarize", () => {
 
   it("an off-map tracked run counts distance only", () => {
     const s = summarize([run({ kind: "tracked", stops: [], distanceMi: 2.5, durationSec: 900, tracked: tracked({}) })]);
-    expect(s).toMatchObject({ distanceMi: 2.5, durationSec: 900, skyrimMi: 0, inGameMi: 0, fights: 0, fightSec: 0, kills: 0 });
+    expect(s).toMatchObject({ distanceMi: 2.5, durationSec: 900, skyrimMi: 0, fights: 0, fightSec: 0, kills: 0 });
   });
 });
 

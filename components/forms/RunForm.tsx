@@ -121,7 +121,7 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
         showErrors(errs);
         return;
       }
-      const { date, stops: runStops, durationSec, distanceMi, inclinePct, calories, avgHr } = initial;
+      const { date, stops: runStops, durationSec, distanceMi, inclinePct, calories } = initial;
       await send({
         date,
         stops: runStops,
@@ -129,7 +129,6 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
         distanceMi,
         ...(inclinePct !== undefined && { inclinePct }),
         ...(calories !== undefined && { calories }),
-        ...(avgHr !== undefined && { avgHr }),
         ...(notes && { notes }),
         ...(fields.color && { color: fields.color }),
       });
@@ -228,7 +227,6 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
             {textField("distance", "Distance (mi)", { placeholder: "5.2", inputMode: "decimal" })}
             {textField("incline", "Incline %", { placeholder: "optional", inputMode: "decimal" })}
             {textField("calories", "Calories", { placeholder: "optional", inputMode: "numeric" })}
-            {textField("avgHr", "Avg HR", { placeholder: "optional", inputMode: "numeric" })}
           </div>
         </>
       )}

@@ -42,7 +42,6 @@ export interface RunInput {
   distanceMi: number;
   inclinePct?: number;
   calories?: number;
-  avgHr?: number;
   notes?: string;
   color?: string;
 }
@@ -56,7 +55,6 @@ export interface Run {
   distanceMi: number;
   inclinePct?: number;
   calories?: number;
-  avgHr?: number;
   notes?: string;
   color: string;
   createdAt: string; // ISO timestamp

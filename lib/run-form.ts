@@ -9,7 +9,6 @@ export interface RunFormFields {
   distance: string;
   incline: string;
   calories: string;
-  avgHr: string;
   notes: string;
   color: string | null;
 }
@@ -25,7 +24,7 @@ const str = (n: number | undefined) => (n === undefined ? "" : String(n));
 
 export function fieldsFromRun(run: Run | undefined, today: Date): RunFormFields {
   if (!run) {
-    return { date: localIsoDate(today), time: "", distance: "", incline: "", calories: "", avgHr: "", notes: "", color: null };
+    return { date: localIsoDate(today), time: "", distance: "", incline: "", calories: "", notes: "", color: null };
   }
   return {
     date: run.date,
@@ -33,7 +32,6 @@ export function fieldsFromRun(run: Run | undefined, today: Date): RunFormFields 
     distance: String(run.distanceMi),
     incline: str(run.inclinePct),
     calories: str(run.calories),
-    avgHr: str(run.avgHr),
     notes: run.notes ?? "",
     color: run.color,
   };
@@ -52,7 +50,6 @@ export function formToInput(f: RunFormFields, stops: string[]): Validation {
     distanceMi: num(f.distance),
     inclinePct: num(f.incline),
     calories: num(f.calories),
-    avgHr: num(f.avgHr),
     notes: f.notes,
     color: f.color ?? undefined,
   });

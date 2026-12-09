@@ -39,7 +39,6 @@ const tracked = (id: string, over: Partial<NonNullable<Run["tracked"]>> = {}): R
     endedAt: "2026-12-01T12:30:00Z",
     climbFt: 0,
     skyrimClimbFt: 0,
-    inGameMi: 3,
     storyMi: 3,
     pathPx: pieces,
     fights: [
