@@ -185,26 +185,41 @@ float SpeedMatch::SpeedMultFor(float targetUps) const noexcept
 	return std::clamp(100.0f * targetUps / _base, kMinSpeedMult, kMaxSpeedMult);
 }
 
-bool SneakGuard::ShouldPress(bool sneaking, bool allowed, std::int64_t nowMs) noexcept
+bool SneakGuard::ShouldTry(bool sneaking, bool allowed, std::int64_t nowMs) noexcept
 {
 	if (!sneaking) {
-		_presses = 0;
+		_tries = 0;
 		_gaveUp = false;
 		return false;
 	}
 	if (!allowed || _gaveUp)
 		return false;
-	if (_presses >= kMaxPresses) {
+	if (_inFlight) {
+		if (nowMs - _sentMs < kStaleMs)
+			return false;
+		_inFlight = false;
+		_doneMs = _sentMs + kStaleMs;
+	}
+	if (_tries >= kMaxTries) {
 		_gaveUp = true;
 		return false;
 	}
-	return _presses == 0 || nowMs - _lastPressMs >= kCooldownMs;
+	return _tries == 0 || nowMs - _doneMs >= kCooldownMs;
 }
 
-void SneakGuard::Pressed(std::int64_t nowMs) noexcept
+void SneakGuard::Tried(std::int64_t nowMs) noexcept
 {
-	++_presses;
-	_lastPressMs = nowMs;
+	++_tries;
+	_sentMs = nowMs;
+	_inFlight = true;
+}
+
+void SneakGuard::Done(std::int64_t nowMs) noexcept
+{
+	if (!_inFlight)
+		return;
+	_inFlight = false;
+	_doneMs = nowMs;
 }
 
 float SpeedMultChange::To(float current, float target) noexcept

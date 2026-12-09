@@ -132,25 +132,35 @@ GameSide g_game;
 SpeedMultChange g_change;  // our SpeedMult change on the player
 SpeedMatch g_match;        // the speed the game really moves at (closed loop)
 SneakGuard g_sneak;        // stands the player up while belt_drives is on
+std::uint32_t g_standUpSent{ 0 };            // the id of the last StartSneaking call sent
+std::atomic<std::uint32_t> g_standUpDone{ 0 };  // the id of the last one that has run (script machine)
 
-// Presses the game's sneak control once, as the PC sneak key would (down, then up): the
-// game's own way to stand up. False if the game's sneak handler or events aren't there.
-bool PressSneak(RE::PlayerControls* controls)
+// Tells the game thread a StartSneaking call has run.
+struct StandUpDone : RE::BSScript::IStackCallbackFunctor
 {
-	auto* const handler = controls->sneakHandler;
-	const auto* const events = RE::UserEvents::GetSingleton();
-	if (!handler || !events)
+	explicit StandUpDone(std::uint32_t id) : id(id) {}
+	void operator()(RE::BSScript::Variable) override { g_standUpDone.store(id); }
+	void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+	std::uint32_t id;
+};
+
+// Asks the game to stand the player up with its own script command, Actor.StartSneaking,
+// which ends sneaking when the actor is sneaking. (0.3.2 sent the PC sneak key to the
+// sneak handler instead; in VR that did nothing.) The call runs in the script machine
+// shortly after. False if the script machine or the player's script handle isn't there.
+bool StandUp(RE::PlayerCharacter* player, std::uint32_t id)
+{
+	auto* const vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+	if (!vm)
 		return false;
-	constexpr std::uint32_t kLeftCtrl = 0x1D;
-	constexpr std::array<std::array<float, 2>, 2> kDownThenUp{ { { 1.0f, 0.0f }, { 0.0f, 0.1f } } };
-	for (const auto& [value, held] : kDownThenUp) {
-		auto* const e = RE::ButtonEvent::Create(RE::INPUT_DEVICE::kKeyboard, events->sneak, kLeftCtrl, value, held);
-		if (!e)
-			return false;
-		handler->ProcessButton(e, std::addressof(controls->data));
-		RE::free(e);
-	}
-	return true;
+	auto* const policy = vm->GetObjectHandlePolicy();
+	if (!policy)
+		return false;
+	const RE::VMHandle handle = policy->GetHandleForObject(RE::PlayerCharacter::FORMTYPE, player);
+	if (handle == policy->EmptyHandle())
+		return false;
+	RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> done{ new StandUpDone(id) };
+	return vm->DispatchMethodCall(handle, "Actor", "StartSneaking", RE::MakeFunctionArguments(), done);
 }
 
 // A revert (load or new game) since the game thread last looked: the change belonged to
@@ -299,16 +309,20 @@ void DriveTask(bool enabled, bool fresh, bool moving, float mph)
 		const bool sneaking = state && state->IsSneaking();
 		const bool allowed = enabled && !in.menuOpen && !in.dead && !in.mounted && !in.sitting;
 		const std::int64_t now = SteadyNowMs();
-		if (g_sneak.ShouldPress(sneaking, allowed, now)) {
-			g_sneak.Pressed(now);
-			if (PressSneak(controls))
+		if (g_sneak.InFlight() && g_standUpDone.load() == g_standUpSent)
+			g_sneak.Done(now);
+		if (g_sneak.ShouldTry(sneaking, allowed, now)) {
+			g_sneak.Tried(now);
+			if (StandUp(player, ++g_standUpSent)) {
 				PushNote({ .kind = NoteKind::StoodUp });
-			else
-				PushNote({ .kind = NoteKind::Failed, .text = "you were sneaking, but the game's sneak control isn't there to stand you up" });
+			} else {
+				g_sneak.Done(now);
+				PushNote({ .kind = NoteKind::Failed, .text = "you were sneaking, but the game's script machine wasn't there to stand you up" });
+			}
 		}
 		if (g_sneak.GaveUp() && !g_game.notedSneakGiveUp) {
 			g_game.notedSneakGiveUp = true;
-			PushNote({ .kind = NoteKind::Failed, .text = "pressed sneak 3 times and the game still shows sneaking; leaving it until you stand up" });
+			PushNote({ .kind = NoteKind::Failed, .text = "asked the game 3 times to stand you up and it still shows sneaking; leaving it until you stand up" });
 		} else if (!g_sneak.GaveUp()) {
 			g_game.notedSneakGiveUp = false;
 		}
@@ -584,7 +598,7 @@ void BeltDriver::LogNotes() noexcept
 				spdlog::info("belt drive: took SpeedMult change {:.1f} off for a save; the next poll puts it back", n.a);
 				break;
 			case NoteKind::StoodUp:
-				spdlog::info("belt drive: you were sneaking; pressed sneak to stand you up (belt_drives is on)");
+				spdlog::info("belt drive: you were sneaking; asked the game to stand you up (Actor.StartSneaking; belt_drives is on)");
 				break;
 			case NoteKind::Undid:
 				spdlog::info("belt drive: undid SpeedMult delta {:.1f} from the save", n.a);

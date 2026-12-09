@@ -346,35 +346,56 @@ TEST_CASE("SpeedMatch: a jump no runner makes (fast travel, a load door) is igno
 
 // ---- SneakGuard -----------------------------------------------------------------------------
 
-TEST_CASE("SneakGuard: sneaking with belt_drives on presses sneak once, then waits 2 s before pressing again")
+TEST_CASE("SneakGuard: sneaking with belt_drives on tries once to stand them up, then waits 2 s after that try is done")
 {
 	sr::SneakGuard g;
-	CHECK_FALSE(g.ShouldPress(false, true, 0));
-	CHECK(g.ShouldPress(true, true, 0));
-	g.Pressed(0);
-	CHECK_FALSE(g.ShouldPress(true, true, 1000));  // the game may not show the change yet
-	CHECK(g.ShouldPress(true, true, 2000));
+	CHECK_FALSE(g.ShouldTry(false, true, 0));
+	CHECK(g.ShouldTry(true, true, 0));
+	g.Tried(0);
+	g.Done(100);
+	CHECK_FALSE(g.ShouldTry(true, true, 1000));  // the game may not show the change yet
+	CHECK(g.ShouldTry(true, true, 2100));
 }
 
-TEST_CASE("SneakGuard: never presses while not allowed (belt_drives off, a menu open, no game)")
+TEST_CASE("SneakGuard: never tries again while the last try hasn't run (StartSneaking is a toggle: two would cancel out)")
 {
 	sr::SneakGuard g;
-	CHECK_FALSE(g.ShouldPress(true, false, 0));
-	CHECK_FALSE(g.ShouldPress(true, false, 5000));
+	CHECK(g.ShouldTry(true, true, 0));
+	g.Tried(0);
+	CHECK_FALSE(g.ShouldTry(true, true, 5000));  // still queued in the script machine
+	g.Done(6000);
+	CHECK_FALSE(g.ShouldTry(true, true, 7000));
+	CHECK(g.ShouldTry(true, true, 8000));
 }
 
-TEST_CASE("SneakGuard: gives up after 3 presses until the player is out of sneak")
+TEST_CASE("SneakGuard: a try that never reports back counts as done 10 s after it was sent")
+{
+	sr::SneakGuard g;
+	g.Tried(0);
+	CHECK_FALSE(g.ShouldTry(true, true, 11999));
+	CHECK(g.ShouldTry(true, true, 12000));
+}
+
+TEST_CASE("SneakGuard: never tries while not allowed (belt_drives off, a menu open, no game)")
+{
+	sr::SneakGuard g;
+	CHECK_FALSE(g.ShouldTry(true, false, 0));
+	CHECK_FALSE(g.ShouldTry(true, false, 5000));
+}
+
+TEST_CASE("SneakGuard: gives up after 3 tries until the player is out of sneak")
 {
 	sr::SneakGuard g;
 	std::int64_t t = 0;
 	for (int i = 0; i < 3; ++i, t += 2000) {
-		CHECK(g.ShouldPress(true, true, t));
-		g.Pressed(t);
+		CHECK(g.ShouldTry(true, true, t));
+		g.Tried(t);
+		g.Done(t);
 	}
-	CHECK_FALSE(g.ShouldPress(true, true, t));
+	CHECK_FALSE(g.ShouldTry(true, true, t));
 	CHECK(g.GaveUp());
-	CHECK_FALSE(g.ShouldPress(true, true, t + 60000));
-	CHECK_FALSE(g.ShouldPress(false, true, t + 61000));  // out of sneak: reset
+	CHECK_FALSE(g.ShouldTry(true, true, t + 60000));
+	CHECK_FALSE(g.ShouldTry(false, true, t + 61000));  // out of sneak: reset
 	CHECK_FALSE(g.GaveUp());
-	CHECK(g.ShouldPress(true, true, t + 62000));
+	CHECK(g.ShouldTry(true, true, t + 62000));
 }

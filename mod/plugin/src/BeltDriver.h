@@ -8,8 +8,8 @@
 // - one tracked temporary SpeedMult change, so the gait the player is in moves at the
 //   belt's speed times config.ini's belt_speed_scale (1.5 by default), corrected each
 //   second from the speed the player really moved at (sr::SpeedMatch).
-// While belt_drives is on, the player never stays sneaking: the driver presses sneak to
-// stand them up (sr::SneakGuard).
+// While belt_drives is on, the player never stays sneaking: the driver asks the game to
+// stand them up with its own script command, Actor.StartSneaking (sr::SneakGuard).
 // When it stops, it takes all of that back.
 //
 // The change is taken off just before every save (kSaveGame) and put back by the next

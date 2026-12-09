@@ -117,22 +117,31 @@ private:
 };
 
 // Stands the player up when they're sneaking while belt_drives is on (the owner never
-// wants to sneak with the belt): one sneak press, then 2 s for the game to show it, and
-// after 3 presses it gives up until the player is out of sneak.
+// wants to sneak with the belt). A try asks the game to stand them up (Actor.StartSneaking,
+// a toggle that runs in the script machine a moment later), so:
+// - no new try while the last one hasn't run: two would cancel out (one that never reports
+//   back counts as done 10 s after it was sent);
+// - then 2 s for the game to show the change;
+// - after 3 tries it gives up until the player is out of sneak.
 class SneakGuard
 {
 public:
 	static constexpr std::int64_t kCooldownMs = 2000;
-	static constexpr int kMaxPresses = 3;
+	static constexpr std::int64_t kStaleMs = 10000;
+	static constexpr int kMaxTries = 3;
 
 	// allowed: belt_drives on, a game loaded, no menu open.
-	bool ShouldPress(bool sneaking, bool allowed, std::int64_t nowMs) noexcept;
-	void Pressed(std::int64_t nowMs) noexcept;
+	bool ShouldTry(bool sneaking, bool allowed, std::int64_t nowMs) noexcept;
+	void Tried(std::int64_t nowMs) noexcept;  // a try was sent
+	void Done(std::int64_t nowMs) noexcept;   // the last try has run
+	bool InFlight() const noexcept { return _inFlight; }
 	bool GaveUp() const noexcept { return _gaveUp; }
 
 private:
-	int _presses{ 0 };
-	std::int64_t _lastPressMs{ 0 };
+	int _tries{ 0 };
+	std::int64_t _sentMs{ 0 };
+	std::int64_t _doneMs{ 0 };
+	bool _inFlight{ false };
 	bool _gaveUp{ false };
 };
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SkyrimRunner VERSION 0.3.2 LANGUAGES CXX)
+project(SkyrimRunner VERSION 0.3.3 LANGUAGES CXX)
 
 # The plugin's version lives in the project() line above: main.cpp gets it as compile
 # definitions and build-mod.ps1 reads it from that line. vcpkg.json's version-string
