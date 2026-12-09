@@ -186,11 +186,10 @@ describe("deriveTrackedInfo", () => {
       }
     });
 
-    it("holds still through a fight, kill or not, as the drawn path does", () => {
+    it("goes on through a fight, unlike the paper path: a chase is drawn where it went", () => {
       const fight = { startSec: 10, endSec: 20, x: 21500, y: -18000, z: -3615, onMap: true, kills: 0, hits: 2 };
       const info = deriveTrackedInfo(upload({ track: [zigzag], fights: [fight] }));
-      const kept = zigzag.filter((p) => !(p[0] > 10 && p[0] < 20)).map((p) => [p[1], p[2]]);
-      expect(info.pathGame).toEqual([kept]);
+      expect(info.pathGame).toEqual([zigzag.map((p) => [p[1], p[2]])]);
     });
   });
 

@@ -61,7 +61,7 @@ While Realistic is chosen, its button extends below it with a sun and a moon, fo
 
 The realistic map is laid out in game units, so everything on it sits where it is in the game:
 
-- A tracked run is drawn along the path it recorded, with no road matching: only its pieces joined and held still through fights, as on the paper map.
+- A tracked run is drawn along the path it recorded, with no road matching, fights included: the paper map holds a run's line still while a fight lasts, but here a chase is drawn where it went.
   Its fights sit where they happened.
 - Towns are drawn at their in-game map markers, using the paper map's icons.
 - A run logged by hand, and the run form's preview, follow the paper map's roads carried over by the inverse of the game-to-map fit (`mapToGame` in `lib/game-map.ts`).

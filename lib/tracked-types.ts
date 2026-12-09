@@ -55,7 +55,8 @@ export interface TrackedInfo {
   pathPx: [number, number][][];
   /**
    * The path as recorded, in game units (x, y), for the realistic map: no road matching, only
-   * joined and held still through fights as pathPx is. Absent on runs stored before, until redrawn.
+   * joined as pathPx is, and drawn through fights (pathPx holds still while one lasts). Absent on
+   * runs stored before, until redrawn.
    */
   pathGame?: [number, number][][];
   /**

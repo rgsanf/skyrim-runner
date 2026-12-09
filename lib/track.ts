@@ -226,16 +226,6 @@ function beltStoppedSec(series: TrackedRunUpload["series"], fights: { startSec: 
  */
 const GAME_PATH_TOL = 16;
 
-/**
- * A piece's recorded positions in game units, held still through fights as the paper path is
- * (lib/road-match.ts): points strictly inside a fight's time window are dropped, never the first.
- */
-function gameLine(piece: TrackPoint[], fights: { startSec: number; endSec: number }[]): Pt[] {
-  return piece
-    .filter((p, i) => i === 0 || !fights.some((f) => p[0] > f.startSec && p[0] < f.endSec))
-    .map((p): Pt => [p[1], p[2]]);
-}
-
 export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   // Every uploaded fight holds the line still while it lasts, kill or not (lib/road-match.ts).
   const pieces = joinPieces(u.track);
@@ -244,8 +234,14 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   const pathPx = lines
     .map((l) => simplify(l, 0.5).map((pt): Pt => [round1(pt[0]), round1(pt[1])]))
     .filter((p) => p.length >= 2);
-  // The realistic map draws the path where it really went: the same pieces, no road matching.
-  const pathGame = pieces.map((piece) => simplify(gameLine(piece, u.fights), GAME_PATH_TOL)).filter((p) => p.length >= 2);
+  // The realistic map draws the path everywhere it really went: the same pieces, no road matching,
+  // and through fights too. The paper path holds still while a fight lasts, so in-fight wandering
+  // doesn't scribble over its roads, and road matching carries it on from there; dropping those
+  // points here would draw a straight line from where a fight began to where it ended, across
+  // whatever ground a chase covered.
+  const pathGame = pieces
+    .map((piece) => simplify(piece.map((p): Pt => [p[1], p[2]]), GAME_PATH_TOL))
+    .filter((p) => p.length >= 2);
   // A fight is a stop with a kill: combat with none (enemies that fled, or only seen) isn't shown.
   const fights = u.fights.filter((f) => f.kills >= 1);
   return {
