@@ -57,6 +57,7 @@ characters, or `SESSION_SECRET` is missing, sign-in answers `500 Owner login not
 
 The **Canvas | Realistic** switch over the map's top-right corner shows the province as UESP's overhead render of the game world instead of the paper map.
 Switching keeps the spot and scale you were looking at.
+While Realistic is chosen, its button extends below it with a sun and a moon, for UESP's render of the world by day or by night; each browser remembers both choices.
 
 The realistic map is laid out in game units, so everything on it sits where it is in the game:
 
@@ -67,26 +68,36 @@ The realistic map is laid out in game units, so everything on it sits where it i
   That fit is exact at the towns but only as good as the paper map's proportions in between, so these routes can sit beside the real roads.
 - Tracked runs stored before the realistic map existed have no recorded path on the run yet, so they fall back the same way until the owner clicks **Redraw tracked runs**.
 
-**The tiles.** UESP's render comes as 120 PNGs (`overhead_<cx>_<cy>.png`, each 4500×4500 px covering 9×9 game cells, centred on cell `cx, cy`), about 4.3 GB.
+**The tiles.** Each of UESP's renders, day and night, comes as 120 PNGs (`overhead_<cx>_<cy>.png`, each 4500×4500 px covering 9×9 game cells, centred on cell `cx, cy`), about 4 GB.
 `scripts/build_satellite.py` pastes them into one 54000×45000 px canvas (8.192 game units per pixel) and cuts it into 512 px WebP tiles, zoom 0 being full resolution: about 12,500 files and 0.4 GB.
 It needs Pillow and NumPy, and about 13 GB of memory.
 
+Both lights are on the same grid, so they share one frame, `lib/satellite-view.json`; the script says so if a build would change it.
+
 ```bash
-python scripts/build_satellite.py --source ~/Downloads/Skyrim-Day   # writes scripts/.cache/satellite/ and lib/satellite-view.json
+python scripts/build_satellite.py --source ~/Downloads/Skyrim-Day                                         # writes scripts/.cache/satellite/
+python scripts/build_satellite.py --source ~/Downloads/Skyrim-Night --out scripts/.cache/satellite-night  # writes scripts/.cache/satellite-night/
 ```
 
 **Hosting.** The tiles are too big for the repository and the Vercel build, so they are served on their own from Cloudflare Pages, which is free (no card needed) and doesn't charge for traffic.
-Its free plan allows 20,000 files per site, which is why the tiles are 512 px rather than 256.
-The site reads them from `REALISTIC_TILES_URL` in `lib/base-map.ts`, `https://skyrim-satellite.pages.dev`, the address of the Pages project these steps create; if the project gets another name, change that line to match.
+Its free plan allows 20,000 files per site, which is why the tiles are 512 px rather than 256, and why each light (about 12,500 files) has a site of its own.
+The site reads them from `REALISTIC_TILES_URLS` in `lib/base-map.ts`: `https://skyrim-satellite.pages.dev` by day and `https://skyrim-satellite-night.pages.dev` by night, the Pages projects these steps create; if a project gets another name, change its line to match.
+
+Wrangler needs Node 22.12 or later (`nvm use 22` switches only the shell it runs in).
+Run it from an empty folder, not the repository: in a Next.js project, `pages project create` turns into a migration of the whole app to Cloudflare Workers, editing `package.json` and `next.config.ts`.
+`--force` keeps project creation on Pages; it is needed only there, once per project.
 With a free Cloudflare account:
 
 ```bash
+cd "$(mktemp -d)"
 npx wrangler login
-npx wrangler pages project create skyrim-satellite --production-branch main
-npx wrangler pages deploy scripts/.cache/satellite --project-name skyrim-satellite --branch main
+npx wrangler pages project create skyrim-satellite --production-branch main --force
+npx wrangler pages deploy ~/code/skyrim-runner/scripts/.cache/satellite --project-name skyrim-satellite --branch main
+npx wrangler pages project create skyrim-satellite-night --production-branch main --force
+npx wrangler pages deploy ~/code/skyrim-runner/scripts/.cache/satellite-night --project-name skyrim-satellite-night --branch main
 ```
 
-To try new tiles locally before deploying them, serve the folder and change `REALISTIC_TILES_URL` to the local server's address for the time being (for example `http://localhost:8787`).
+To try new tiles locally before deploying them, serve the folder and change its line in `REALISTIC_TILES_URLS` to the local server's address for the time being (for example `http://localhost:8787`).
 Use a server that copes with a browser's burst of tile requests (Python's `http.server` drops some, leaving black squares):
 
 ```bash

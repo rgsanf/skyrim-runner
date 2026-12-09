@@ -1,4 +1,4 @@
-import type { MapStyle } from "@/lib/map-style";
+import type { MapStyle, RealisticLight } from "@/lib/map-style";
 import type { Route } from "@/lib/routing";
 
 type Pt = [number, number];
@@ -32,4 +32,6 @@ export interface SkyrimMapProps {
   focus?: MapFocus | null;
   /** The map art shown under everything else (canvas by default). */
   mapStyle?: MapStyle;
+  /** The realistic map's light (ignored on the canvas). */
+  realisticLight?: RealisticLight;
 }

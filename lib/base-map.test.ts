@@ -6,8 +6,9 @@ import {
   projectLines,
   projectPoint,
   realisticMap,
-  REALISTIC_TILES_URL,
+  REALISTIC_TILES_URLS,
   SATELLITE_VIEW,
+  tilesFor,
   viewOn,
   type BaseMap,
 } from "./base-map";
@@ -70,11 +71,21 @@ describe("realistic frame", () => {
     expect(SAT.tiles.attribution).toContain("UESP");
   });
 
-  it("is the realistic style, its tiles on the Cloudflare Pages site", () => {
+  it("is the realistic style, its tiles on the Cloudflare Pages site (by day)", () => {
     expect(BASE_MAPS.canvas).toBe(CANVAS);
     expect(BASE_MAPS.realistic.id).toBe("realistic");
-    expect(BASE_MAPS.realistic.tiles.url).toBe(`${REALISTIC_TILES_URL}/{z}/{x}/{y}.webp`);
+    expect(BASE_MAPS.realistic.tiles.url).toBe(`${REALISTIC_TILES_URLS.day}/{z}/{x}/{y}.webp`);
     expect(CANVAS.tiles.url).toBe("/map/{z}/{x}/{y}.webp");
+  });
+
+  it("serves each light from its own site, the rest of the tile layer unchanged", () => {
+    expect(REALISTIC_TILES_URLS.day).not.toBe(REALISTIC_TILES_URLS.night);
+    for (const light of ["day", "night"] as const) {
+      const tiles = tilesFor(BASE_MAPS.realistic, light);
+      expect(tiles).toEqual({ ...BASE_MAPS.realistic.tiles, url: `${REALISTIC_TILES_URLS[light]}/{z}/{x}/{y}.webp` });
+    }
+    // The paper map has one light.
+    expect(tilesFor(CANVAS, "night")).toBe(CANVAS.tiles);
   });
 
   it("zooms one step past full resolution, never below the fit", () => {

@@ -15,6 +15,7 @@ import { WeeklyChart } from "@/components/sidebar/WeeklyChart";
 import { useOwner } from "@/hooks/useOwner";
 import { useRuns } from "@/hooks/useRuns";
 import { useMapStyle } from "@/hooks/useMapStyle";
+import { useRealisticLight } from "@/hooks/useRealisticLight";
 import { useUnit } from "@/hooks/useUnit";
 import { appendStop, focusFor, highlightFor, mapRunsFor, stopNames, trackedListLabel } from "@/lib/page-view";
 import { ROAD_NETWORK } from "@/lib/road-network";
@@ -29,6 +30,7 @@ export default function Home() {
   const { isOwner, login, logout } = useOwner();
   const [unit, setUnit] = useUnit();
   const [mapStyle, setMapStyle] = useMapStyle();
+  const [realisticLight, setRealisticLight] = useRealisticLight();
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
@@ -125,10 +127,11 @@ export default function Home() {
               onPlaceClick={formOpen && !editingTracked ? (id) => setFormStops((s) => appendStop(s, id)) : undefined}
               focus={focus}
               mapStyle={mapStyle}
+              realisticLight={realisticLight}
             />
           </div>
           <div className="absolute right-2 top-2 z-[1000]">
-            <MapStyleSwitch style={mapStyle} onChange={setMapStyle} />
+            <MapStyleSwitch style={mapStyle} onStyleChange={setMapStyle} light={realisticLight} onLightChange={setRealisticLight} />
           </div>
         </main>
         <aside className="flex flex-col border-t border-sky-border bg-sky-surface md:w-80 md:shrink-0 md:overflow-y-auto md:border-l md:border-t-0">

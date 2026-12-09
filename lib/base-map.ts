@@ -1,16 +1,23 @@
 import { IMAGE_BOUNDS, MAP_TILES, MAP_VIEW_SIZE, pixelToLatLng } from "./coords";
 import { gameToMap, mapToGame } from "./game-map";
-import type { MapStyle } from "./map-style";
+import type { MapStyle, RealisticLight } from "./map-style";
 import { MAP_HEIGHT } from "./places";
 import satelliteView from "./satellite-view.json";
 
 type Pt = [number, number];
 
 /**
- * Where the realistic map's tiles are served: the Cloudflare Pages site the README's hosting steps
- * create ("Realistic map"). If the Pages project gets another name, this line changes with it.
+ * Where the realistic map's tiles are served, in each light: the Cloudflare Pages sites the README's
+ * hosting steps create ("Realistic map"), one per light because a site holds at most 20,000 files
+ * and each light's tiles are about 12,500. If a Pages project gets another name, its line changes with it.
  */
-export const REALISTIC_TILES_URL = "https://skyrim-satellite.pages.dev";
+export const REALISTIC_TILES_URLS: Record<RealisticLight, string> = {
+  day: "https://skyrim-satellite.pages.dev",
+  night: "https://skyrim-satellite-night.pages.dev",
+};
+
+/** The tile URL template below a tile site: {z}/{x}/{y}.webp. */
+const tileTemplate = (siteUrl: string) => `${siteUrl.replace(/\/+$/, "")}/{z}/{x}/{y}.webp`;
 
 /**
  * A map the app can draw on, one per map style. Each has its own Leaflet frame (latLng = [lat, lng]);
@@ -82,7 +89,7 @@ export function realisticMap(tilesUrl: string): BaseMap {
     ],
     size: [width, height],
     tiles: {
-      url: `${tilesUrl.replace(/\/+$/, "")}/{z}/{x}/{y}.webp`,
+      url: tileTemplate(tilesUrl),
       tileSize,
       minNativeZoom,
       maxNativeZoom,
@@ -101,8 +108,16 @@ export function realisticMap(tilesUrl: string): BaseMap {
   };
 }
 
-/** Each map style's base map. */
-export const BASE_MAPS: Record<MapStyle, BaseMap> = { canvas: CANVAS, realistic: realisticMap(REALISTIC_TILES_URL) };
+/** Each map style's base map (the realistic one by day; tilesFor gives its tiles in either light). */
+export const BASE_MAPS: Record<MapStyle, BaseMap> = { canvas: CANVAS, realistic: realisticMap(REALISTIC_TILES_URLS.day) };
+
+/**
+ * The tiles to draw `base` with: the realistic map's in the chosen light, any other map's own.
+ * Both lights share one frame (lib/satellite-view.json), so only the tiles change, never the map.
+ */
+export function tilesFor(base: BaseMap, light: RealisticLight): BaseMap["tiles"] {
+  return base.id === "realistic" ? { ...base.tiles, url: tileTemplate(REALISTIC_TILES_URLS[light]) } : base.tiles;
+}
 
 /** A view to carry from one base map to another: its center and scale, in game units. */
 export interface GameView {

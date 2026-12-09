@@ -1,6 +1,6 @@
-"""Build the realistic map's tiles from UESP's overhead render of Skyrim (its "satellite map").
+"""Build the realistic map's tiles from UESP's overhead render of Skyrim (its "satellite map"), by day or by night.
 
-The source is UESP's "day" render of the Skyrim worldspace: 120 PNGs named overhead_<cx>_<cy>.png,
+The source is one of UESP's renders of the Skyrim worldspace, day or night: 120 PNGs named overhead_<cx>_<cy>.png,
 each 4500x4500 px covering 9x9 game cells (one cell is 4096 game units, so 500 px per cell and
 8.192 game units per pixel), centred on cell (cx, cy). Game y points north, so the image of block
 (cx, cy) starts at game x = (cx - 4) * 4096 on the left and game y = (cy + 5) * 4096 at the top.
@@ -17,7 +17,12 @@ This script:
 The tiles are too big for the repository and the Vercel build (about 12,500 files, 0.4 GB); they are
 hosted on their own (README, "Realistic map").
 
+Both lights come on the same grid, so they share one frame: building either writes the same
+lib/satellite-view.json, and the script says so if a build would change it (the other light's
+tiles would then have to be rebuilt and deployed too).
+
 usage: python scripts/build_satellite.py --source ~/Downloads/Skyrim-Day [--out scripts/.cache/satellite]
+       python scripts/build_satellite.py --source ~/Downloads/Skyrim-Night --out scripts/.cache/satellite-night
 """
 import argparse
 import json
@@ -140,6 +145,8 @@ def main() -> None:
         "minNativeZoom": min_zoom,
         "maxNativeZoom": 0,
     }
+    if VIEW_JSON.exists() and json.loads(VIEW_JSON.read_text()) != view:
+        print(f"note: {VIEW_JSON.relative_to(ROOT)} changes; rebuild and redeploy the other light's tiles too")
     VIEW_JSON.write_text(json.dumps(view, indent=2) + "\n")
     print(f"{total_files} tiles, {total_bytes / 2**20:.0f} MiB in {args.out}; wrote {VIEW_JSON.relative_to(ROOT)}")
 

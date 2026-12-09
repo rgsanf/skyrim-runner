@@ -4,9 +4,9 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { AttributionControl, MapContainer, TileLayer, useMap } from "react-leaflet";
-import { BASE_MAPS, gameViewOf, projectLines, viewOn, type BaseMap, type GameView } from "@/lib/base-map";
+import { BASE_MAPS, gameViewOf, projectLines, tilesFor, viewOn, type BaseMap, type GameView } from "@/lib/base-map";
 import { containZoom, ZOOM_SNAP } from "@/lib/coords";
-import { DEFAULT_MAP_STYLE } from "@/lib/map-style";
+import { DEFAULT_MAP_STYLE, DEFAULT_REALISTIC_LIGHT } from "@/lib/map-style";
 import { FightMarkers } from "./FightMarkers";
 import { PlaceIcons } from "./PlaceIcons";
 import { RunRoute } from "./RunRoute";
@@ -25,8 +25,11 @@ export default function SkyrimMapInner({
   onPlaceClick,
   focus,
   mapStyle = DEFAULT_MAP_STYLE,
+  realisticLight = DEFAULT_REALISTIC_LIGHT,
 }: SkyrimMapProps) {
   const base = BASE_MAPS[mapStyle];
+  // Day and night share the realistic map's frame: a change of light swaps only the tile layer.
+  const tiles = tilesFor(base, realisticLight);
   const crs = useMemo(() => crsFor(base), [base]);
   // Kept across a switch of map style, which builds a new Leaflet map: the view to carry over, and
   // the focus already flown to, so the new map doesn't fly to it again.
@@ -60,19 +63,23 @@ export default function SkyrimMapInner({
     >
       {/* The map art in tiles: only what's on screen loads, at the zoom shown. */}
       <TileLayer
-        url={base.tiles.url}
-        tileSize={base.tiles.tileSize}
-        minNativeZoom={base.tiles.minNativeZoom}
-        maxNativeZoom={base.tiles.maxNativeZoom}
+        // A new layer for new tiles, not setUrl: Leaflet 1.9's redraw takes the map's zoom as the
+        // tile zoom without rounding it, so at an in-between zoom (zoomSnap) it would ask for
+        // tiles at a zoom like -5.75, which don't exist, until the next zoom.
+        key={tiles.url}
+        url={tiles.url}
+        tileSize={tiles.tileSize}
+        minNativeZoom={tiles.minNativeZoom}
+        maxNativeZoom={tiles.maxNativeZoom}
         minZoom={-10}
         maxZoom={10}
         bounds={base.bounds}
         noWrap
         keepBuffer={4}
-        className={`tiles-${base.tiles.tileSize}`} // sizes its tiles' 1 px overlap (app/globals.css)
-        attribution={base.tiles.attribution}
+        className={`tiles-${tiles.tileSize}`} // sizes its tiles' 1 px overlap (app/globals.css)
+        attribution={tiles.attribution}
       />
-      {base.tiles.attribution && <AttributionControl position="bottomright" prefix={false} />}
+      {tiles.attribution && <AttributionControl position="bottomright" prefix={false} />}
       {drawn.map(({ run, positions }) => (
         <RunRoute key={run.id} positions={positions} color={run.color} emphasis={run.emphasis} />
       ))}

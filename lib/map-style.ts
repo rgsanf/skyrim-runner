@@ -15,3 +15,18 @@ export const MAP_STYLE_LABEL: Record<MapStyle, string> = { canvas: "Canvas", rea
 export function parseStoredMapStyle(v: string | null): MapStyle {
   return v === "canvas" || v === "realistic" ? v : DEFAULT_MAP_STYLE;
 }
+
+/** The realistic map's light: UESP renders the world both by day and by night. */
+export type RealisticLight = "day" | "night";
+
+export const REALISTIC_LIGHTS: RealisticLight[] = ["day", "night"];
+export const DEFAULT_REALISTIC_LIGHT: RealisticLight = "day";
+/** Where each browser remembers its choice. */
+export const REALISTIC_LIGHT_STORAGE_KEY = "skyrim-runner.realistic-light";
+
+export const REALISTIC_LIGHT_LABEL: Record<RealisticLight, string> = { day: "Day", night: "Night" };
+
+/** A stored choice: "day" or "night"; anything else (or nothing) is the default. */
+export function parseStoredRealisticLight(v: string | null): RealisticLight {
+  return v === "day" || v === "night" ? v : DEFAULT_REALISTIC_LIGHT;
+}
