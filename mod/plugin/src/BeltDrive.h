@@ -69,8 +69,11 @@ Gait GaitFor(float mph, bool sprinting, bool sneaking, bool walking = false, boo
 // The gait's forward speed at SpeedMult 100, in units/s (Skyrim.esm's MOVT records).
 float BaseSpeed(Gait gait) noexcept;
 const char* GaitName(Gait gait) noexcept;
-// The SpeedMult at which the gait moves at the belt's speed, clamped to [10, 300].
-float SpeedMultFor(float mph, Gait gait) noexcept;
+// The SpeedMult at which the gait moves at the belt's speed times `scale`, clamped to
+// [10, 300]. The scale is config.ini's belt_speed_scale (1.5 by default): Skyrim's
+// buildings and furniture are about 1.2x real size at 70 units per metre, and in a headset
+// the world looks slower than it moves. A scale that isn't a positive number counts as 1.
+float SpeedMultFor(float mph, Gait gait, float scale = 1.0f) noexcept;
 
 inline constexpr float kMaxSpeedMultChange = 300.0f;
 

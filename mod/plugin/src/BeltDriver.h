@@ -6,7 +6,7 @@
 // it decides (sr::Decide) and acts. While driving it holds:
 // - PlayerControls' auto-move and walk/run;
 // - one tracked temporary SpeedMult change, so the gait the player is in moves at the
-//   belt's speed.
+//   belt's speed times config.ini's belt_speed_scale (1.5 by default).
 // When it stops, it takes all of that back.
 //
 // The change is taken off just before every save (kSaveGame) and put back by the next
@@ -36,6 +36,9 @@ public:
 
 	// Any thread: config.ini's belt_drives, applied on every load event.
 	static void SetEnabled(bool enabled) noexcept;
+	// Any thread: config.ini's belt_speed_scale (how many times the belt's speed the
+	// character moves), applied on every load event. Not a positive number: ignored.
+	static void SetSpeedScale(float scale) noexcept;
 	// At SKSEPluginLoad: the co-save record that undoes the SpeedMult change in a save.
 	static void RegisterCoSave() noexcept;
 	// Game thread, at kSaveGame (before the game writes the save): takes the SpeedMult
@@ -73,6 +76,7 @@ private:
 	BeltNow _queued{};
 	bool _enabledLogged{ false };
 	bool _lastEnabled{ true };
+	float _loggedScale{ 0.0f };
 	bool _wasDriving{ false };
 	std::int64_t _nextReportMs{ 0 };
 	std::uint64_t _exceptions{ 0 };

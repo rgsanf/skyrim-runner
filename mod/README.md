@@ -2,7 +2,7 @@
 
 This mod records your treadmill runs while you play Skyrim VR and posts them to your Skyrim Runner site. It has two parts, installed together:
 
-- a game plugin (`SkyrimRunner.dll`) that moves your character while the belt moves, at the belt's speed; notes where you walk and fight, and the name of each enemy you kill (so the site can list "2 Wolves · 1 Frost Troll"); and shows short messages in the headset;
+- a game plugin (`SkyrimRunner.dll`) that moves your character while the belt moves, at 1.5 times the belt's speed by default (see `belt_speed_scale`); notes where you walk and fight, and the name of each enemy you kill (so the site can list "2 Wolves · 1 Frost Troll"); and shows short messages in the headset;
 - a helper program (`SkyrimRunnerHelper.exe`) that reads your treadmill over Bluetooth, matches it with the game, and uploads each finished run. The plugin starts the helper for you. The helper only reads from the treadmill. It never sends it any commands.
 
 ## What you need
@@ -16,7 +16,7 @@ This mod records your treadmill runs while you play Skyrim VR and posts them to 
 
 ## Install
 
-1. Build the package (see "Building the package" below) or get `SkyrimRunner-0.3.0.zip`. To upgrade, remove the old version in Vortex first, then install the new zip.
+1. Build the package (see "Building the package" below) or get `SkyrimRunner-0.3.1.zip`. To upgrade, remove the old version in Vortex first, then install the new zip.
 2. In Vortex, open Mods, then Install From File, and pick the zip.
 3. Enable the mod and deploy.
 
@@ -64,11 +64,13 @@ These go in a `[game]` section of the same `config.ini`. Only the plugin reads t
 god_mode = on
 volume_boost = 4
 belt_drives = on
+belt_speed_scale = 1.5
 ```
 
 - `god_mode`: God mode is on at every game load. Set `god_mode = off` (or `false`, `0` or `no`) to turn it off.
 - `volume_boost`: How much louder Skyrim's own audio is, from 1 to 8. The default is 4. A value of 1 means no boost, and anything outside 1 to 8 is clamped to that range. A limiter keeps loud moments from clipping.
-- `belt_drives`: While the belt moves, your character runs forward on their own at the belt's speed (5 mph on the belt is 5 mph in Skyrim). Below 3.5 mph they walk. They stop when the belt stops, and within 2 seconds if the helper stops sending the belt's speed. Sprint and sneak don't change the speed. Driving pauses while a menu or conversation is open, while you're mounted or sitting, and after death. Set `belt_drives = off` (or `false`, `0` or `no`) to move with the thumbstick as before.
+- `belt_drives`: While the belt moves, your character runs forward on their own, at the belt's speed times `belt_speed_scale`. Below 3.5 mph on the belt they walk. They stop when the belt stops, and within 2 seconds if the helper stops sending the belt's speed. Sprint and sneak don't change the speed. Driving pauses while a menu or conversation is open, while you're mounted or sitting, and after death. Set `belt_drives = off` (or `false`, `0` or `no`) to move with the thumbstick as before.
+- `belt_speed_scale`: How many times the belt's speed your character moves, from 0.5 to 3. The default is 1.5, so 3 mph on the belt is 4.5 mph in Skyrim's own units. Skyrim's unit is real (70 units to a metre, which puts its people at life size), but its buildings and furniture are about 1.2 times real size: a farmhouse door is 2.5 m tall and a table 0.89 m. On top of that, motion looks slower than it is in a headset. 1 is the belt's exact speed in Skyrim's unit. Anything outside 0.5 to 3 is clamped to that range. The setting doesn't change walking in your room, which VRIK's `vrScale` sets.
 
 If the plugin can't read a value, it uses the default and says so in `SkyrimRunner.log`.
 

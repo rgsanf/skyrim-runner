@@ -87,9 +87,11 @@ name_prefix = HZ_
 
 `url` is a placeholder for Ryan's real Vercel address, which he sets once.
 
-Optional, read only by the game plugin, in a `[game]` section. The helper neither writes nor reads either key.
+Optional, read only by the game plugin, in a `[game]` section. The helper neither writes nor reads any of these keys.
 - `god_mode = off` turns off the plugin's god mode. It's on when the section or key is missing.
 - `volume_boost = <1..8>` sets how much the plugin amplifies Skyrim's audio (1 = no boost). It's 4 when missing or unreadable, and values outside 1..8 are clamped.
+- `belt_drives = off` stops the belt from moving the character. It's on when the section or key is missing.
+- `belt_speed_scale = <0.5..3>` is how many times the belt's speed the character moves, in Skyrim's unit (70 units per metre). It's 1.5 when missing or unreadable, and values outside 0.5..3 are clamped.
 
 Other files:
 - `outbox\<id>.json`: runs not yet accepted by the site.

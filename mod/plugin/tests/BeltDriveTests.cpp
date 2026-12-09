@@ -184,6 +184,19 @@ TEST_CASE("SpeedMultFor: every gait, sprint and sneak included, moves at belt sp
 	}
 }
 
+TEST_CASE("SpeedMultFor: the speed scale multiplies the belt's speed, still clamped to 10-300")
+{
+	// 3 mph at 1.5x is 4.5 mph in game: 140.8 u/s, walking at 80.1 u/s base.
+	CHECK(SpeedMultFor(3.0f, Gait::Walk, 1.5f) == doctest::Approx(175.78).epsilon(0.001));
+	CHECK(SpeedMultFor(5.0f, Gait::Run, 1.5f) == doctest::Approx(63.43).epsilon(0.001));
+	CHECK(SpeedMultFor(5.0f, Gait::Run, 1.0f) == doctest::Approx(SpeedMultFor(5.0f, Gait::Run)));
+	CHECK(SpeedMultFor(3.4f, Gait::Walk, 3.0f) == 300.0f);
+	// A scale that isn't a positive number is no scale at all.
+	CHECK(SpeedMultFor(5.0f, Gait::Run, 0.0f) == doctest::Approx(42.28).epsilon(0.001));
+	CHECK(SpeedMultFor(5.0f, Gait::Run, -2.0f) == doctest::Approx(42.28).epsilon(0.001));
+	CHECK(SpeedMultFor(5.0f, Gait::Run, std::numeric_limits<float>::quiet_NaN()) == doctest::Approx(42.28).epsilon(0.001));
+}
+
 // ---- Decide -------------------------------------------------------------------------------
 
 TEST_CASE("Decide: drive only when everything allows it, and say why not")

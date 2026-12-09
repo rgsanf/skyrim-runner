@@ -516,19 +516,37 @@ std::optional<std::string> IniValue(std::string_view ini, std::string_view secti
 
 namespace {
 
-// A volume_boost value: the whole of it a finite decimal number (no locale), clamped
-// to [1, 8]. nullopt if it isn't one.
-std::optional<float> ParseVolumeBoost(std::string_view value)
+// A [game] number: the whole value a finite decimal number (no locale), clamped to
+// [lo, hi]. nullopt if it isn't one.
+std::optional<float> ParseClamped(std::string_view value, double lo, double hi)
 {
 	double v = 0.0;
 	const char* const end = value.data() + value.size();
 	const auto [ptr, ec] = std::from_chars(value.data(), end, v);
 	if (ec != std::errc{} || ptr != end || !std::isfinite(v))
 		return std::nullopt;
-	return static_cast<float>(std::clamp(v, 1.0, 8.0));
+	return static_cast<float>(std::clamp(v, lo, hi));
+}
+
+std::optional<float> ParseVolumeBoost(std::string_view value)
+{
+	return ParseClamped(value, 1.0, 8.0);
+}
+
+std::optional<float> ParseBeltSpeedScale(std::string_view value)
+{
+	return ParseClamped(value, 0.5, 3.0);
 }
 
 }  // namespace
+
+float BeltSpeedScale(std::string_view configIni)
+{
+	const auto value = IniValue(configIni, "game", "belt_speed_scale");
+	if (!value || value->empty())
+		return kDefaultBeltSpeedScale;
+	return ParseBeltSpeedScale(*value).value_or(kDefaultBeltSpeedScale);
+}
 
 float VolumeBoost(std::string_view configIni)
 {
@@ -592,7 +610,10 @@ bool BeltDrivesWanted(std::string_view configIni)
 
 GameSettings ParseGameSettings(std::string_view configIni)
 {
-	return GameSettings{ .volumeBoost = VolumeBoost(configIni), .godMode = GodModeWanted(configIni), .beltDrives = BeltDrivesWanted(configIni) };
+	return GameSettings{ .volumeBoost = VolumeBoost(configIni),
+		.godMode = GodModeWanted(configIni),
+		.beltDrives = BeltDrivesWanted(configIni),
+		.beltSpeedScale = BeltSpeedScale(configIni) };
 }
 
 std::vector<std::string> GameSettingsWarnings(std::string_view configIni)
@@ -602,6 +623,8 @@ std::vector<std::string> GameSettingsWarnings(std::string_view configIni)
 		out.push_back(std::format("config: volume_boost \"{}\" not understood, using {}x", *v, kDefaultVolumeBoost));
 	WarnOnOff(configIni, "god_mode", out);
 	WarnOnOff(configIni, "belt_drives", out);
+	if (const auto v = IniValue(configIni, "game", "belt_speed_scale"); v && !v->empty() && !ParseBeltSpeedScale(*v))
+		out.push_back(std::format("config: belt_speed_scale \"{}\" not understood, using {}x", *v, kDefaultBeltSpeedScale));
 	return out;
 }
 

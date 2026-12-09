@@ -115,11 +115,13 @@ const char* GaitName(Gait gait) noexcept
 	return "run";
 }
 
-float SpeedMultFor(float mph, Gait gait) noexcept
+float SpeedMultFor(float mph, Gait gait, float scale) noexcept
 {
 	if (!std::isfinite(mph) || mph <= 0.0f)
 		return kMinSpeedMult;
-	const float mult = 100.0f * mph * kUnitsPerSecPerMph / BaseSpeed(gait);
+	if (!std::isfinite(scale) || scale <= 0.0f)
+		scale = 1.0f;
+	const float mult = 100.0f * mph * scale * kUnitsPerSecPerMph / BaseSpeed(gait);
 	return std::clamp(mult, kMinSpeedMult, kMaxSpeedMult);
 }
 

@@ -41,6 +41,7 @@ constexpr float kMaxDelta = 1000.0f;  // a co-save value beyond this isn't ours
 
 std::atomic<bool> g_enabled{ true };
 std::atomic<bool> g_enabledSet{ false };  // config.ini has been read at least once
+std::atomic<float> g_scale{ 1.5f };         // config.ini belt_speed_scale (fmt_::kDefaultBeltSpeedScale)
 std::atomic<bool> g_driving{ false };       // the game thread's last decision
 std::atomic<float> g_delta{ 0.0f };         // our SpeedMult change now on the player (g_change's, for OnSave)
 std::atomic<float> g_pendingUndo{ 0.0f };   // the change the loaded save holds
@@ -84,6 +85,7 @@ struct Shared
 	BoundedQueue<Note> notes{ 64 };
 	// While driving, for the minute report.
 	float mph{ 0.0f };
+	float scale{ 1.0f };
 	float speedMult{ 0.0f };
 	Gait gait{ Gait::Run };
 	std::uint32_t cleared{ 0 };
@@ -183,7 +185,8 @@ void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
 	const auto* const state = player->AsActorState();
 	const Gait gait = GaitFor(mph, state && state->IsSprinting(), state && state->IsSneaking(), state && state->IsWalking(),
 		state && state->IsRunning());
-	const float target = SpeedMultFor(mph, gait);
+	const float scale = g_scale.load();
+	const float target = SpeedMultFor(mph, gait, scale);
 	auto* const avo = player->AsActorValueOwner();
 	const float current = avo->GetActorValue(RE::ActorValue::kSpeedMult);
 	if (!g.haveGait || gait != g.gait || std::fabs(current - target) > 0.5f) {
@@ -203,6 +206,7 @@ void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
 	auto& s = Share();
 	std::lock_guard lock(s.mutex);
 	s.mph = mph;
+	s.scale = scale;
 	s.speedMult = target;
 	s.gait = gait;
 	s.cleared = g.cleared;
@@ -310,6 +314,12 @@ void BeltDriver::SetEnabled(bool enabled) noexcept
 {
 	g_enabled.store(enabled);
 	g_enabledSet.store(true);
+}
+
+void BeltDriver::SetSpeedScale(float scale) noexcept
+{
+	if (std::isfinite(scale) && scale > 0.0f)
+		g_scale.store(scale);
 }
 
 void BeltDriver::RegisterCoSave() noexcept
@@ -466,6 +476,10 @@ void BeltDriver::Poll() noexcept
 			_lastEnabled = belt.enabled;
 			spdlog::info(belt.enabled ? "belt drive: on (config.ini belt_drives)" : "belt drive: off (config.ini belt_drives)");
 		}
+		if (const float scale = g_scale.load(); g_enabledSet.load() && scale != _loggedScale) {
+			_loggedScale = scale;
+			spdlog::info("belt drive: the character moves at {:g}x the belt's speed (config.ini belt_speed_scale)", scale);
+		}
 
 		// Queue while driving (to keep the speed right and stop on time), while the belt
 		// moves (a menu may have closed), and whenever what this thread knows changed.
@@ -536,6 +550,7 @@ void BeltDriver::MaybeReport(std::int64_t nowMs) noexcept
 		_nextReportMs = nowMs + kReportEveryMs;
 
 		float mph = 0.0f;
+		float scale = 1.0f;
 		float speedMult = 0.0f;
 		Gait gait = Gait::Run;
 		std::uint32_t cleared = 0;
@@ -544,6 +559,7 @@ void BeltDriver::MaybeReport(std::int64_t nowMs) noexcept
 			auto& s = Share();
 			std::lock_guard lock(s.mutex);
 			mph = s.mph;
+			scale = s.scale;
 			speedMult = s.speedMult;
 			gait = s.gait;
 			cleared = s.cleared;
@@ -564,18 +580,20 @@ void BeltDriver::MaybeReport(std::int64_t nowMs) noexcept
 			path += d;
 			spanMs += dt;
 		}
-		const double targetUps = mph * kUnitsPerSecPerMph;
+		// mph here is in Skyrim's own unit (70 units per metre).
+		const double targetMph = static_cast<double>(mph) * scale;
+		const double targetUps = targetMph * kUnitsPerSecPerMph;
 		if (spanMs >= 3000.0) {
 			const double ups = path / (spanMs / 1000.0);
 			spdlog::info(
-				"belt drive: target {:.1f} mph ({:.0f} u/s), gait {}, SpeedMult {:.1f}, actual {:.0f} u/s ({:.1f} mph), "
-				"auto-move cleared {} times",
-				mph, targetUps, GaitName(gait), speedMult, ups, ups / kUnitsPerSecPerMph, cleared);
+				"belt drive: belt {:.1f} mph x{:g}, target {:.1f} mph ({:.0f} u/s), gait {}, SpeedMult {:.1f}, actual {:.0f} u/s "
+				"({:.1f} mph), auto-move cleared {} times",
+				mph, scale, targetMph, targetUps, GaitName(gait), speedMult, ups, ups / kUnitsPerSecPerMph, cleared);
 		} else {
 			spdlog::info(
-				"belt drive: target {:.1f} mph ({:.0f} u/s), gait {}, SpeedMult {:.1f}, actual not measured yet, "
-				"auto-move cleared {} times",
-				mph, targetUps, GaitName(gait), speedMult, cleared);
+				"belt drive: belt {:.1f} mph x{:g}, target {:.1f} mph ({:.0f} u/s), gait {}, SpeedMult {:.1f}, actual not "
+				"measured yet, auto-move cleared {} times",
+				mph, scale, targetMph, targetUps, GaitName(gait), speedMult, cleared);
 		}
 	} catch (...) {
 	}

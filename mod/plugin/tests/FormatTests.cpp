@@ -537,6 +537,26 @@ TEST_CASE("BeltDrivesWanted: on by default; off only for off, false, 0 or no, in
 	CHECK(ParseGameSettings("[game]\nbelt_drives = off\n").godMode);  // each setting its own
 }
 
+// ---- BeltSpeedScale -----------------------------------------------------------------
+
+TEST_CASE("BeltSpeedScale: 1.5 by default; a decimal number, clamped to 0.5-3")
+{
+	CHECK(BeltSpeedScale("") == 1.5f);
+	CHECK(BeltSpeedScale("[game]\ngod_mode = on\n") == 1.5f);
+	CHECK(BeltSpeedScale("[game]\nbelt_speed_scale = 1\n") == 1.0f);
+	CHECK(BeltSpeedScale("[game]\nbelt_speed_scale = 1.25\n") == 1.25f);
+	CHECK(BeltSpeedScale("[game]\r\nBELT_SPEED_SCALE = 2 \r\n") == 2.0f);
+	CHECK(BeltSpeedScale("[game]\nbelt_speed_scale = 10\n") == 3.0f);
+	CHECK(BeltSpeedScale("[game]\nbelt_speed_scale = 0.1\n") == 0.5f);
+	CHECK(BeltSpeedScale("[game]\nbelt_speed_scale = fast\n") == 1.5f);
+	CHECK(BeltSpeedScale("[game]\nbelt_speed_scale = 2x\n") == 1.5f);
+	CHECK(BeltSpeedScale("[game]\nbelt_speed_scale = nan\n") == 1.5f);
+	CHECK(BeltSpeedScale("[game]\nbelt_speed_scale =\n") == 1.5f);
+	CHECK(BeltSpeedScale("[site]\nbelt_speed_scale = 2\n") == 1.5f);
+	CHECK(ParseGameSettings("").beltSpeedScale == 1.5f);
+	CHECK(ParseGameSettings("[game]\nbelt_speed_scale = 1.2\n").beltSpeedScale == 1.2f);
+}
+
 // ---- GameSettingsWarnings: set but not understood ---------------------------------
 
 namespace {
@@ -566,6 +586,17 @@ TEST_CASE("GameSettingsWarnings: a belt_drives value not understood is listed, a
 		Lines{ R"(config: god_mode "sure" not understood, using on)",
 			R"(config: belt_drives "maybe" not understood, using on)" });
 	CHECK(GameSettingsWarnings("[game]\nbelt_drives = off\nbelt_drives_x = 1\n").empty());
+}
+
+TEST_CASE("GameSettingsWarnings: a belt_speed_scale that isn't a number is listed last; a clamped one isn't")
+{
+	CHECK(GameSettingsWarnings("[game]\nbelt_speed_scale = fast\n") ==
+		Lines{ R"(config: belt_speed_scale "fast" not understood, using 1.5x)" });
+	CHECK(GameSettingsWarnings("[game]\nbelt_speed_scale = fast\nbelt_drives = maybe\n") ==
+		Lines{ R"(config: belt_drives "maybe" not understood, using on)",
+			R"(config: belt_speed_scale "fast" not understood, using 1.5x)" });
+	CHECK(GameSettingsWarnings("[game]\nbelt_speed_scale = 9\n").empty());
+	CHECK(GameSettingsWarnings("[game]\nbelt_speed_scale =\n").empty());
 }
 
 TEST_CASE("GameSettingsWarnings: every volume_boost the parser ignores is listed")
