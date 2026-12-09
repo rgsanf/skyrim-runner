@@ -59,7 +59,7 @@ export function RunDetails({ run, unit }: { run: Run; unit: Unit }) {
         </div>
       )}
 
-      {detail && <HeightProfile points={detail.heightProfile} unit={unit} />}
+      {detail && <HeightProfile points={detail.heightProfile} series={detail.series} unit={unit} />}
       {loading && <p className="mt-3 font-fell text-xs text-sky-muted">Loading…</p>}
       {error && <p className="mt-3 font-fell text-xs italic text-sky-muted">Details not available</p>}
     </div>
