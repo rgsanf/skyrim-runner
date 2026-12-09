@@ -75,6 +75,67 @@ const char* GaitName(Gait gait) noexcept;
 // the world looks slower than it moves. A scale that isn't a positive number counts as 1.
 float SpeedMultFor(float mph, Gait gait, float scale = 1.0f) noexcept;
 
+// Closed-loop speed: the game's own state can't be trusted for the speed it moves at (in
+// 0.3.1's run, VR said sneak run while the player moved at run speed, 1.55x the target).
+// So each second the driver measures how far the player really went for the SpeedMult in
+// effect, and keeps a measured base speed (units/s at SpeedMult 100) for the gait:
+// - it starts at the gait's own BaseSpeed and goes back to it on Reset (a gait change);
+// - each second's measurement moves it halfway there;
+// - a second in which the player moved under half of what it expects (a wall, a rock)
+//   doesn't count, so it never pushes harder against something in the way;
+// - it stays within 0.5x to 2x the gait's own base speed;
+// - a jump faster than 2000 units/s (fast travel, a load door) starts the second over.
+class SpeedMatch
+{
+public:
+	static constexpr std::int64_t kWindowMs = 1000;
+	static constexpr float kBlockedBelow = 0.5f;
+	static constexpr float kMinOfNominal = 0.5f;
+	static constexpr float kMaxOfNominal = 2.0f;
+	static constexpr float kMaxUnitsPerSec = 2000.0f;
+
+	void Reset(Gait gait) noexcept;
+	// Where the player is now (horizontal), and the SpeedMult that was in effect since the
+	// last Sample. The first Sample after Reset only marks the start.
+	void Sample(std::int64_t ms, float x, float y, float speedMultInEffect) noexcept;
+	float Base() const noexcept { return _base; }
+	// The SpeedMult that moves the player at targetUps by the measured base, clamped to
+	// [10, 300].
+	float SpeedMultFor(float targetUps) const noexcept;
+
+private:
+	Gait _gait{ Gait::Run };
+	float _nominal{ 370.0f };
+	float _base{ 370.0f };
+	bool _havePrev{ false };
+	std::int64_t _prevMs{ 0 };
+	float _prevX{ 0.0f };
+	float _prevY{ 0.0f };
+	double _dist{ 0.0 };      // units moved in this second so far
+	double _multSecs{ 0.0 };  // sum of SpeedMult/100 x seconds in this second so far
+	std::int64_t _spanMs{ 0 };
+};
+
+// Stands the player up when they're sneaking while belt_drives is on (the owner never
+// wants to sneak with the belt): one sneak press, then 2 s for the game to show it, and
+// after 3 presses it gives up until the player is out of sneak.
+class SneakGuard
+{
+public:
+	static constexpr std::int64_t kCooldownMs = 2000;
+	static constexpr int kMaxPresses = 3;
+
+	// allowed: belt_drives on, a game loaded, no menu open.
+	bool ShouldPress(bool sneaking, bool allowed, std::int64_t nowMs) noexcept;
+	void Pressed(std::int64_t nowMs) noexcept;
+	bool GaveUp() const noexcept { return _gaveUp; }
+
+private:
+	int _presses{ 0 };
+	std::int64_t _lastPressMs{ 0 };
+	bool _gaveUp{ false };
+};
+
 inline constexpr float kMaxSpeedMultChange = 300.0f;
 
 // The SpeedMult change the driver holds on the player, as one temporary modifier, tracked

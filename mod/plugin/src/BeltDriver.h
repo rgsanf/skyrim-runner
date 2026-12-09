@@ -6,7 +6,10 @@
 // it decides (sr::Decide) and acts. While driving it holds:
 // - PlayerControls' auto-move and walk/run;
 // - one tracked temporary SpeedMult change, so the gait the player is in moves at the
-//   belt's speed times config.ini's belt_speed_scale (1.5 by default).
+//   belt's speed times config.ini's belt_speed_scale (1.5 by default), corrected each
+//   second from the speed the player really moved at (sr::SpeedMatch).
+// While belt_drives is on, the player never stays sneaking: the driver presses sneak to
+// stand them up (sr::SneakGuard).
 // When it stops, it takes all of that back.
 //
 // The change is taken off just before every save (kSaveGame) and put back by the next
@@ -79,6 +82,7 @@ private:
 	float _loggedScale{ 0.0f };
 	bool _wasDriving{ false };
 	std::int64_t _nextReportMs{ 0 };
+	std::int64_t _nextGuardMs{ 0 };
 	std::uint64_t _exceptions{ 0 };
 
 	std::atomic<bool> _pending{ false };  // a task is queued and hasn't run yet

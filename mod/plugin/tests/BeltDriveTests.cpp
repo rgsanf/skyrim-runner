@@ -233,3 +233,148 @@ TEST_CASE("Decide: with several reasons, the first in order wins")
 	in.gameLoaded = true;
 	CHECK(std::string_view(Decide(in).reason) == "no fresh belt reading");
 }
+
+// ---- SpeedMatch -----------------------------------------------------------------------------
+
+namespace {
+
+// A stand-in for the game: the player moves straight along x at trueBase x SpeedMult/100
+// units/s. Each step is one driver task (250 ms): the matcher sees where the player is,
+// then sets the SpeedMult for the next step. Returns the speed over the last second.
+struct FakeGame
+{
+	float trueBase;
+	float x{ 0.0f };
+	std::int64_t ms{ 0 };
+	float mult{ 100.0f };
+
+	float Run(sr::SpeedMatch& m, float targetUps, int steps, bool blocked = false)
+	{
+		float lastSecond = 0.0f;
+		for (int i = 0; i < steps; ++i) {
+			m.Sample(ms, x, 0.0f, mult);
+			mult = m.SpeedMultFor(targetUps);
+			const float moved = blocked ? 0.0f : trueBase * mult / 100.0f * 0.25f;
+			x += moved;
+			ms += 250;
+			if (i >= steps - 4)
+				lastSecond += moved;
+		}
+		return lastSecond;
+	}
+};
+
+}  // namespace
+
+TEST_CASE("SpeedMatch: starts from the gait's base speed and Reset goes back to it")
+{
+	sr::SpeedMatch m;
+	m.Reset(Gait::SneakRun);
+	CHECK(m.Base() == BaseSpeed(Gait::SneakRun));
+	CHECK(m.SpeedMultFor(234.7f) == doctest::Approx(SpeedMultFor(5.0f, Gait::SneakRun, 1.5f)).epsilon(0.001));
+	FakeGame game{ .trueBase = 343.0f };
+	game.Run(m, 234.7f, 20);
+	CHECK(m.Base() != BaseSpeed(Gait::SneakRun));
+	m.Reset(Gait::Walk);
+	CHECK(m.Base() == BaseSpeed(Gait::Walk));
+}
+
+TEST_CASE("SpeedMatch: when the game moves at another speed than its state says, the speed still reaches the target")
+{
+	// 0.3.1's run: the game said sneak run (222 u/s) but moved at run speed (343 u/s).
+	sr::SpeedMatch m;
+	m.Reset(Gait::SneakRun);
+	FakeGame game{ .trueBase = 343.0f };
+	CHECK(game.Run(m, 234.7f, 4) == doctest::Approx(234.7f * 343.0f / 222.0f).epsilon(0.01));  // before: 1.55x
+	CHECK(game.Run(m, 234.7f, 24) == doctest::Approx(234.7f).epsilon(0.03));                    // within 7 s: on target
+	// and back to the real sneak speed (207 u/s)
+	game.trueBase = 207.0f;
+	CHECK(game.Run(m, 234.7f, 28) == doctest::Approx(234.7f).epsilon(0.03));
+}
+
+TEST_CASE("SpeedMatch: the small everyday error goes too")
+{
+	sr::SpeedMatch m;
+	m.Reset(Gait::Walk);
+	FakeGame game{ .trueBase = 78.0f };  // measured ~2.5% under the 80.1 assumed
+	CHECK(game.Run(m, 140.8f, 24) == doctest::Approx(140.8f).epsilon(0.01));
+}
+
+TEST_CASE("SpeedMatch: blocked by a wall, it holds instead of pushing harder")
+{
+	sr::SpeedMatch m;
+	m.Reset(Gait::Run);
+	FakeGame game{ .trueBase = 370.0f };
+	game.Run(m, 234.7f, 12);
+	const float before = m.Base();
+	game.Run(m, 234.7f, 40, /*blocked*/ true);  // 10 s against a wall
+	CHECK(m.Base() == doctest::Approx(before).epsilon(0.001));  // a wall would have pulled it toward 185
+	CHECK(game.Run(m, 234.7f, 8) == doctest::Approx(234.7f).epsilon(0.03));  // free again: no launch
+}
+
+TEST_CASE("SpeedMatch: never trusts a speed more than 2x or under 0.5x the gait's own")
+{
+	sr::SpeedMatch m;
+	m.Reset(Gait::Run);
+	FakeGame fast{ .trueBase = 370.0f * 5.0f };
+	fast.Run(m, 234.7f, 60);
+	CHECK(m.Base() == doctest::Approx(740.0f).epsilon(0.001));
+	m.Reset(Gait::Run);
+	FakeGame slow{ .trueBase = 370.0f * 0.55f };
+	slow.Run(m, 234.7f, 60);
+	CHECK(m.Base() >= 185.0f);
+}
+
+TEST_CASE("SpeedMatch: a jump no runner makes (fast travel, a load door) is ignored")
+{
+	sr::SpeedMatch m;
+	m.Reset(Gait::Run);
+	m.Sample(0, 0.0f, 0.0f, 100.0f);
+	m.Sample(250, 100000.0f, 0.0f, 100.0f);
+	m.Sample(500, 100092.0f, 0.0f, 100.0f);
+	m.Sample(750, 100184.0f, 0.0f, 100.0f);
+	m.Sample(1000, 100276.0f, 0.0f, 100.0f);
+	m.Sample(1250, 100368.0f, 0.0f, 100.0f);
+	CHECK(m.Base() == doctest::Approx(370.0f).epsilon(0.02));
+	// odd input never breaks it
+	m.Sample(1500, std::numeric_limits<float>::quiet_NaN(), 0.0f, 100.0f);
+	m.Sample(1000, 100368.0f, 0.0f, 100.0f);  // time going backwards
+	CHECK(std::isfinite(m.Base()));
+	CHECK(m.SpeedMultFor(0.0f) == sr::kMinSpeedMult);
+	CHECK(m.SpeedMultFor(1.0e6f) == sr::kMaxSpeedMult);
+}
+
+// ---- SneakGuard -----------------------------------------------------------------------------
+
+TEST_CASE("SneakGuard: sneaking with belt_drives on presses sneak once, then waits 2 s before pressing again")
+{
+	sr::SneakGuard g;
+	CHECK_FALSE(g.ShouldPress(false, true, 0));
+	CHECK(g.ShouldPress(true, true, 0));
+	g.Pressed(0);
+	CHECK_FALSE(g.ShouldPress(true, true, 1000));  // the game may not show the change yet
+	CHECK(g.ShouldPress(true, true, 2000));
+}
+
+TEST_CASE("SneakGuard: never presses while not allowed (belt_drives off, a menu open, no game)")
+{
+	sr::SneakGuard g;
+	CHECK_FALSE(g.ShouldPress(true, false, 0));
+	CHECK_FALSE(g.ShouldPress(true, false, 5000));
+}
+
+TEST_CASE("SneakGuard: gives up after 3 presses until the player is out of sneak")
+{
+	sr::SneakGuard g;
+	std::int64_t t = 0;
+	for (int i = 0; i < 3; ++i, t += 2000) {
+		CHECK(g.ShouldPress(true, true, t));
+		g.Pressed(t);
+	}
+	CHECK_FALSE(g.ShouldPress(true, true, t));
+	CHECK(g.GaveUp());
+	CHECK_FALSE(g.ShouldPress(true, true, t + 60000));
+	CHECK_FALSE(g.ShouldPress(false, true, t + 61000));  // out of sneak: reset
+	CHECK_FALSE(g.GaveUp());
+	CHECK(g.ShouldPress(true, true, t + 62000));
+}

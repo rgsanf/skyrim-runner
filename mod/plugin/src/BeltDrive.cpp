@@ -125,6 +125,88 @@ float SpeedMultFor(float mph, Gait gait, float scale) noexcept
 	return std::clamp(mult, kMinSpeedMult, kMaxSpeedMult);
 }
 
+void SpeedMatch::Reset(Gait gait) noexcept
+{
+	_gait = gait;
+	_nominal = BaseSpeed(gait);
+	_base = _nominal;
+	_havePrev = false;
+	_dist = 0.0;
+	_multSecs = 0.0;
+	_spanMs = 0;
+}
+
+void SpeedMatch::Sample(std::int64_t ms, float x, float y, float speedMultInEffect) noexcept
+{
+	if (!std::isfinite(x) || !std::isfinite(y))
+		return;
+	if (!_havePrev || ms <= _prevMs) {
+		_havePrev = true;
+		_prevMs = ms;
+		_prevX = x;
+		_prevY = y;
+		_dist = 0.0;
+		_multSecs = 0.0;
+		_spanMs = 0;
+		return;
+	}
+	const std::int64_t dt = ms - _prevMs;
+	const double d = std::hypot(static_cast<double>(x) - _prevX, static_cast<double>(y) - _prevY);
+	_prevMs = ms;
+	_prevX = x;
+	_prevY = y;
+	if (d * 1000.0 / static_cast<double>(dt) > kMaxUnitsPerSec || !std::isfinite(speedMultInEffect) || speedMultInEffect <= 0.0f) {
+		_dist = 0.0;
+		_multSecs = 0.0;
+		_spanMs = 0;
+		return;
+	}
+	_dist += d;
+	_multSecs += speedMultInEffect / 100.0 * (static_cast<double>(dt) / 1000.0);
+	_spanMs += dt;
+	if (_spanMs < kWindowMs)
+		return;
+
+	const double expected = _base * _multSecs;
+	if (_multSecs > 0.0 && _dist >= kBlockedBelow * expected) {
+		const double measured = std::clamp(_dist / _multSecs, static_cast<double>(_nominal * kMinOfNominal),
+			static_cast<double>(_nominal * kMaxOfNominal));
+		_base = static_cast<float>(_base + 0.5 * (measured - _base));
+	}
+	_dist = 0.0;
+	_multSecs = 0.0;
+	_spanMs = 0;
+}
+
+float SpeedMatch::SpeedMultFor(float targetUps) const noexcept
+{
+	if (!std::isfinite(targetUps) || targetUps <= 0.0f || !(_base > 0.0f))
+		return kMinSpeedMult;
+	return std::clamp(100.0f * targetUps / _base, kMinSpeedMult, kMaxSpeedMult);
+}
+
+bool SneakGuard::ShouldPress(bool sneaking, bool allowed, std::int64_t nowMs) noexcept
+{
+	if (!sneaking) {
+		_presses = 0;
+		_gaveUp = false;
+		return false;
+	}
+	if (!allowed || _gaveUp)
+		return false;
+	if (_presses >= kMaxPresses) {
+		_gaveUp = true;
+		return false;
+	}
+	return _presses == 0 || nowMs - _lastPressMs >= kCooldownMs;
+}
+
+void SneakGuard::Pressed(std::int64_t nowMs) noexcept
+{
+	++_presses;
+	_lastPressMs = nowMs;
+}
+
 float SpeedMultChange::To(float current, float target) noexcept
 {
 	if (!std::isfinite(current) || !std::isfinite(target))

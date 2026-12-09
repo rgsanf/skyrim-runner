@@ -55,6 +55,7 @@ enum class NoteKind : std::uint8_t
 	Gait,
 	Undid,
 	SaveCleared,
+	StoodUp,
 	Failed
 };
 
@@ -88,6 +89,7 @@ struct Shared
 	float scale{ 1.0f };
 	float speedMult{ 0.0f };
 	Gait gait{ Gait::Run };
+	float base{ 0.0f };  // SpeedMatch's measured base speed for the gait
 	std::uint32_t cleared{ 0 };
 	std::array<Sample, kRingSize> ring{};
 	std::size_t ringHead{ 0 };
@@ -122,10 +124,34 @@ struct GameSide
 	float target{ 0.0f };
 	std::uint32_t cleared{ 0 };  // times the game cleared auto-move while driving
 	bool reportedBound{ false };
+	float inEffect{ 100.0f };    // the player's SpeedMult since the last task
+	bool notedSneakGiveUp{ false };
 };
 
 GameSide g_game;
 SpeedMultChange g_change;  // our SpeedMult change on the player
+SpeedMatch g_match;        // the speed the game really moves at (closed loop)
+SneakGuard g_sneak;        // stands the player up while belt_drives is on
+
+// Presses the game's sneak control once, as the PC sneak key would (down, then up): the
+// game's own way to stand up. False if the game's sneak handler or events aren't there.
+bool PressSneak(RE::PlayerControls* controls)
+{
+	auto* const handler = controls->sneakHandler;
+	const auto* const events = RE::UserEvents::GetSingleton();
+	if (!handler || !events)
+		return false;
+	constexpr std::uint32_t kLeftCtrl = 0x1D;
+	constexpr std::array<std::array<float, 2>, 2> kDownThenUp{ { { 1.0f, 0.0f }, { 0.0f, 0.1f } } };
+	for (const auto& [value, held] : kDownThenUp) {
+		auto* const e = RE::ButtonEvent::Create(RE::INPUT_DEVICE::kKeyboard, events->sneak, kLeftCtrl, value, held);
+		if (!e)
+			return false;
+		handler->ProcessButton(e, std::addressof(controls->data));
+		RE::free(e);
+	}
+	return true;
+}
 
 // A revert (load or new game) since the game thread last looked: the change belonged to
 // the game being left.
@@ -186,7 +212,14 @@ void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
 	const Gait gait = GaitFor(mph, state && state->IsSprinting(), state && state->IsSneaking(), state && state->IsWalking(),
 		state && state->IsRunning());
 	const float scale = g_scale.load();
-	const float target = SpeedMultFor(mph, gait, scale);
+	const std::int64_t now = SteadyNowMs();
+	const RE::NiPoint3 pos = player->GetPosition();
+	// The SpeedMult comes from the speed the game really moved at, not only from what its
+	// state says (SpeedMatch); a new gait starts again from that gait's own base speed.
+	if (!g.haveGait || gait != g.gait)
+		g_match.Reset(gait);
+	g_match.Sample(now, pos.x, pos.y, g.inEffect);
+	const float target = g_match.SpeedMultFor(mph * scale * kUnitsPerSecPerMph);
 	auto* const avo = player->AsActorValueOwner();
 	const float current = avo->GetActorValue(RE::ActorValue::kSpeedMult);
 	if (!g.haveGait || gait != g.gait || std::fabs(current - target) > 0.5f) {
@@ -201,17 +234,18 @@ void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
 		g.target = target;
 		g.haveGait = true;
 	}
+	g.inEffect = avo->GetActorValue(RE::ActorValue::kSpeedMult);
 
-	const RE::NiPoint3 pos = player->GetPosition();
 	auto& s = Share();
 	std::lock_guard lock(s.mutex);
 	s.mph = mph;
 	s.scale = scale;
 	s.speedMult = target;
 	s.gait = gait;
+	s.base = g_match.Base();
 	s.cleared = g.cleared;
 	if (std::isfinite(pos.x) && std::isfinite(pos.y)) {
-		s.ring[(s.ringHead + s.ringCount) % kRingSize] = Sample{ SteadyNowMs(), pos.x, pos.y };
+		s.ring[(s.ringHead + s.ringCount) % kRingSize] = Sample{ now, pos.x, pos.y };
 		if (s.ringCount < kRingSize)
 			++s.ringCount;
 		else
@@ -256,6 +290,28 @@ void DriveTask(bool enabled, bool fresh, bool moving, float mph)
 		in.dead = player->IsDead();
 		if (const auto* const state = player->AsActorState())
 			in.sitting = state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal;
+	}
+
+	// belt_drives on means never sneaking: the owner doesn't want it, and the game's sneak
+	// state isn't a speed the driver can trust (see SpeedMatch).
+	if (player && controls && in.gameLoaded) {
+		const auto* const state = player->AsActorState();
+		const bool sneaking = state && state->IsSneaking();
+		const bool allowed = enabled && !in.menuOpen && !in.dead && !in.mounted && !in.sitting;
+		const std::int64_t now = SteadyNowMs();
+		if (g_sneak.ShouldPress(sneaking, allowed, now)) {
+			g_sneak.Pressed(now);
+			if (PressSneak(controls))
+				PushNote({ .kind = NoteKind::StoodUp });
+			else
+				PushNote({ .kind = NoteKind::Failed, .text = "you were sneaking, but the game's sneak control isn't there to stand you up" });
+		}
+		if (g_sneak.GaveUp() && !g_game.notedSneakGiveUp) {
+			g_game.notedSneakGiveUp = true;
+			PushNote({ .kind = NoteKind::Failed, .text = "pressed sneak 3 times and the game still shows sneaking; leaving it until you stand up" });
+		} else if (!g_sneak.GaveUp()) {
+			g_game.notedSneakGiveUp = false;
+		}
 	}
 
 	const DriveDecision d = Decide(in);
@@ -487,8 +543,11 @@ void BeltDriver::Poll() noexcept
 		const bool changed = belt.enabled != _queued.enabled || belt.fresh != _queued.fresh ||
 		                     belt.moving != _queued.moving || tenths(belt.mph) != tenths(_queued.mph);
 		const bool live = belt.enabled && belt.fresh && belt.moving;
-		if ((changed || live || g_driving.load()) && QueueTask(belt))
+		const bool guardDue = belt.enabled && now >= _nextGuardMs;  // the sneak guard, belt stopped too
+		if ((changed || live || g_driving.load() || guardDue) && QueueTask(belt)) {
 			_queued = belt;
+			_nextGuardMs = now + 1000;
+		}
 
 		LogNotes();
 		MaybeReport(now);
@@ -524,6 +583,9 @@ void BeltDriver::LogNotes() noexcept
 			case NoteKind::SaveCleared:
 				spdlog::info("belt drive: took SpeedMult change {:.1f} off for a save; the next poll puts it back", n.a);
 				break;
+			case NoteKind::StoodUp:
+				spdlog::info("belt drive: you were sneaking; pressed sneak to stand you up (belt_drives is on)");
+				break;
 			case NoteKind::Undid:
 				spdlog::info("belt drive: undid SpeedMult delta {:.1f} from the save", n.a);
 				break;
@@ -553,6 +615,7 @@ void BeltDriver::MaybeReport(std::int64_t nowMs) noexcept
 		float scale = 1.0f;
 		float speedMult = 0.0f;
 		Gait gait = Gait::Run;
+		float base = 0.0f;
 		std::uint32_t cleared = 0;
 		std::vector<Sample> samples;
 		{
@@ -562,6 +625,7 @@ void BeltDriver::MaybeReport(std::int64_t nowMs) noexcept
 			scale = s.scale;
 			speedMult = s.speedMult;
 			gait = s.gait;
+			base = s.base;
 			cleared = s.cleared;
 			samples.reserve(s.ringCount);
 			for (std::size_t i = 0; i < s.ringCount; ++i)
@@ -586,14 +650,15 @@ void BeltDriver::MaybeReport(std::int64_t nowMs) noexcept
 		if (spanMs >= 3000.0) {
 			const double ups = path / (spanMs / 1000.0);
 			spdlog::info(
-				"belt drive: belt {:.1f} mph x{:g}, target {:.1f} mph ({:.0f} u/s), gait {}, SpeedMult {:.1f}, actual {:.0f} u/s "
-				"({:.1f} mph), auto-move cleared {} times",
-				mph, scale, targetMph, targetUps, GaitName(gait), speedMult, ups, ups / kUnitsPerSecPerMph, cleared);
+				"belt drive: belt {:.1f} mph x{:g}, target {:.1f} mph ({:.0f} u/s), gait {} (base {:.0f} u/s measured, {:.0f} "
+				"assumed), SpeedMult {:.1f}, actual {:.0f} u/s ({:.1f} mph), auto-move cleared {} times",
+				mph, scale, targetMph, targetUps, GaitName(gait), base, BaseSpeed(gait), speedMult, ups, ups / kUnitsPerSecPerMph,
+				cleared);
 		} else {
 			spdlog::info(
-				"belt drive: belt {:.1f} mph x{:g}, target {:.1f} mph ({:.0f} u/s), gait {}, SpeedMult {:.1f}, actual not "
-				"measured yet, auto-move cleared {} times",
-				mph, scale, targetMph, targetUps, GaitName(gait), speedMult, cleared);
+				"belt drive: belt {:.1f} mph x{:g}, target {:.1f} mph ({:.0f} u/s), gait {} (base {:.0f} u/s measured, {:.0f} "
+				"assumed), SpeedMult {:.1f}, actual not measured yet, auto-move cleared {} times",
+				mph, scale, targetMph, targetUps, GaitName(gait), base, BaseSpeed(gait), speedMult, cleared);
 		}
 	} catch (...) {
 	}
