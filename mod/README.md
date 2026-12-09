@@ -2,7 +2,7 @@
 
 This mod records your treadmill runs while you play Skyrim VR and posts them to your Skyrim Runner site. It has two parts, installed together:
 
-- a game plugin (`SkyrimRunner.dll`) that notes where you walk and fight, and the name of each enemy you kill (so the site can list "2 Wolves · 1 Frost Troll"), and shows short messages in the headset;
+- a game plugin (`SkyrimRunner.dll`) that moves your character while the belt moves, at the belt's speed; notes where you walk and fight, and the name of each enemy you kill (so the site can list "2 Wolves · 1 Frost Troll"); and shows short messages in the headset;
 - a helper program (`SkyrimRunnerHelper.exe`) that reads your treadmill over Bluetooth, matches it with the game, and uploads each finished run. The plugin starts the helper for you. The helper only reads from the treadmill. It never sends it any commands.
 
 ## What you need
@@ -16,7 +16,7 @@ This mod records your treadmill runs while you play Skyrim VR and posts them to 
 
 ## Install
 
-1. Build the package (see "Building the package" below) or get `SkyrimRunner-0.2.0.zip`. To upgrade, remove the old version in Vortex first, then install the new zip.
+1. Build the package (see "Building the package" below) or get `SkyrimRunner-0.3.0.zip`. To upgrade, remove the old version in Vortex first, then install the new zip.
 2. In Vortex, open Mods, then Install From File, and pick the zip.
 3. Enable the mod and deploy.
 
@@ -63,10 +63,12 @@ These go in a `[game]` section of the same `config.ini`. Only the plugin reads t
 [game]
 god_mode = on
 volume_boost = 4
+belt_drives = on
 ```
 
 - `god_mode`: God mode is on at every game load. Set `god_mode = off` (or `false`, `0` or `no`) to turn it off.
 - `volume_boost`: How much louder Skyrim's own audio is, from 1 to 8. The default is 4. A value of 1 means no boost, and anything outside 1 to 8 is clamped to that range. A limiter keeps loud moments from clipping.
+- `belt_drives`: While the belt moves, your character runs forward on their own at the belt's speed (5 mph on the belt is 5 mph in Skyrim). Below 3.5 mph they walk. They stop when the belt stops, and within 2 seconds if the helper stops sending the belt's speed. Sprint and sneak don't change the speed. Driving pauses while a menu or conversation is open, while you're mounted or sitting, and after death. Set `belt_drives = off` (or `false`, `0` or `no`) to move with the thumbstick as before.
 
 If the plugin can't read a value, it uses the default and says so in `SkyrimRunner.log`.
 
@@ -99,6 +101,8 @@ Everything is in `Documents\My Games\Skyrim VR\SKSE\SkyrimRunner\`:
 - `outbox\rejected\`: runs the site refused.
 - `archive\`: a copy of every run the helper built (`<run id>.json`, the same data it uploads), written before the first upload attempt and kept forever. Nothing deletes these files.
 - `open-run.json`: a checkpoint of a run in progress. If the helper stopped early, the next launch uploads the run.
+
+The helper hands the belt's speed to the plugin through memory, not a file (`Local\SkyrimRunnerBelt`). Nothing is sent to the treadmill.
 
 The plugin checks about once a minute that the helper is running and starts it again if it isn't. If the helper doesn't stay up after 3 starts in a row, the plugin tries only every 10 minutes, until it sees the helper running again.
 
