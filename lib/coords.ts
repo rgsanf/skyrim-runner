@@ -17,9 +17,11 @@ export const IMAGE_BOUNDS: [[number, number], [number, number]] = [
   pixelToLatLng(MAP_VIEW[2], MAP_VIEW[1]),
 ];
 
-/** Tile settings for the map art in public/map (see scripts/build_map.py). */
+/**
+ * Tile settings for the map art: public/map (scripts/build_map.py) and public/map-real
+ * (scripts/build_real_map.py) share them; lib/map-style.ts has each one's URL.
+ */
 export const MAP_TILES = {
-  url: "/map/{z}/{x}/{y}.webp",
   tileSize: mapView.tileSize,
   minNativeZoom: mapView.minNativeZoom,
   maxNativeZoom: mapView.maxNativeZoom,

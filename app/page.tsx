@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { RunForm } from "@/components/forms/RunForm";
+import { MapStyleSwitch } from "@/components/map/MapStyleSwitch";
 import { SkyrimMap } from "@/components/map/SkyrimMap";
 import { Button } from "@/components/ui/button";
 import { OwnerSignIn } from "@/components/sidebar/OwnerSignIn";
@@ -13,6 +14,7 @@ import { UnitSwitch } from "@/components/sidebar/UnitSwitch";
 import { WeeklyChart } from "@/components/sidebar/WeeklyChart";
 import { useOwner } from "@/hooks/useOwner";
 import { useRuns } from "@/hooks/useRuns";
+import { useMapStyle } from "@/hooks/useMapStyle";
 import { useUnit } from "@/hooks/useUnit";
 import { appendStop, focusPointsFor, highlightFor, mapRunsFor, stopNames, trackedListLabel } from "@/lib/page-view";
 import { ROAD_NETWORK } from "@/lib/road-network";
@@ -26,6 +28,7 @@ export default function Home() {
   const { runs, loading, error, reload, createRun, updateRun, deleteRun } = useRuns();
   const { isOwner, login, logout } = useOwner();
   const [unit, setUnit] = useUnit();
+  const [mapStyle, setMapStyle] = useMapStyle();
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
@@ -121,7 +124,11 @@ export default function Home() {
               highlightPlaceIds={highlightPlaceIds}
               onPlaceClick={formOpen && !editingTracked ? (id) => setFormStops((s) => appendStop(s, id)) : undefined}
               focusPoints={focusPoints}
+              mapStyle={mapStyle}
             />
+          </div>
+          <div className="absolute right-2 top-2 z-[1000]">
+            <MapStyleSwitch style={mapStyle} onChange={setMapStyle} />
           </div>
         </main>
         <aside className="flex flex-col border-t border-sky-border bg-sky-surface md:w-80 md:shrink-0 md:overflow-y-auto md:border-l md:border-t-0">

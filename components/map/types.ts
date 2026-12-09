@@ -1,3 +1,4 @@
+import type { MapStyle } from "@/lib/map-style";
 import type { Route } from "@/lib/routing";
 
 export interface MapRun {
@@ -19,4 +20,6 @@ export interface SkyrimMapProps {
   onPlaceClick?: (placeId: string) => void;
   /** Fit the map to these points (map pixels) whenever they change. */
   focusPoints?: [number, number][] | null;
+  /** The map art shown under everything else (canvas by default). */
+  mapStyle?: MapStyle;
 }

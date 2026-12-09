@@ -5,6 +5,7 @@ import L from "leaflet";
 import { useEffect } from "react";
 import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import { containZoom, IMAGE_BOUNDS, MAP_TILES, pixelToLatLng, ZOOM_SNAP } from "@/lib/coords";
+import { DEFAULT_MAP_STYLE, MAP_STYLE_TILE_URL } from "@/lib/map-style";
 import { FightMarkers } from "./FightMarkers";
 import { PlaceIcons } from "./PlaceIcons";
 import { RunRoute } from "./RunRoute";
@@ -12,7 +13,14 @@ import type { SkyrimMapProps } from "./types";
 
 const DRAW_ORDER = { dim: 0, normal: 1, newest: 2, selected: 3 } as const;
 
-export default function SkyrimMapInner({ runs, previewRoute, highlightPlaceIds, onPlaceClick, focusPoints }: SkyrimMapProps) {
+export default function SkyrimMapInner({
+  runs,
+  previewRoute,
+  highlightPlaceIds,
+  onPlaceClick,
+  focusPoints,
+  mapStyle = DEFAULT_MAP_STYLE,
+}: SkyrimMapProps) {
   const ordered = [...runs].sort((a, b) => DRAW_ORDER[a.emphasis] - DRAW_ORDER[b.emphasis]);
   return (
     <MapContainer
@@ -26,9 +34,10 @@ export default function SkyrimMapInner({ runs, previewRoute, highlightPlaceIds, 
       attributionControl={false}
       className="h-full w-full"
     >
-      {/* The map art in tiles (public/map): only what's on screen loads, at the zoom shown. */}
+      {/* The map art in tiles (public/map or public/map-real): only what's on screen loads, at the zoom shown. */}
       <TileLayer
-        url={MAP_TILES.url}
+        key={mapStyle}
+        url={MAP_STYLE_TILE_URL[mapStyle]}
         tileSize={MAP_TILES.tileSize}
         minNativeZoom={MAP_TILES.minNativeZoom}
         maxNativeZoom={MAP_TILES.maxNativeZoom}

@@ -3,8 +3,9 @@
 A run log for treadmill runs taken through Skyrim VR. A run is either logged by hand as a trip from town to town
 (two stops or more) or tracked in the game, where it is the path you actually ran. Its route is drawn along the printed roads of the in-game
 "Province of Skyrim" paper map, with the towns' own map icons as markers. Alongside the map: totals, miles
-per week and holds visited. A km | mi switch at the top of the sidebar picks the units (km by default); each
-browser remembers its choice. Runs are stored in miles either way.
+per week and holds visited. A km | mi switch at the top of the sidebar picks the units (km by default), and a
+Canvas | Realistic switch over the map picks the paper map or the world itself seen from above;
+each browser remembers its choices. Runs are stored in miles either way.
 
 Anyone with the link can look. Only the owner, signed in with a passphrase, can log,
 edit or delete runs.
@@ -97,7 +98,7 @@ map markers" under "Re-tracing roads or icons" below to regenerate them.
 
 | Piece | Where |
 |---|---|
-| Map art as WebP tiles (only what's on screen loads), shown with Leaflet `CRS.Simple` | `public/map/`, `components/map/` |
+| Map art as WebP tiles (only what's on screen loads), shown with Leaflet `CRS.Simple`: the paper map, or the realistic one (Canvas / Realistic switch) | `public/map/`, `public/map-real/`, `components/map/`, `lib/map-style.ts` |
 | Map units: every coordinate is a pixel on the 2048×1536 UESP map; the sharper art shown is registered to it | `lib/places.ts`, `lib/map-view.json` |
 | Places: icon box and center in map units | `lib/places.json` |
 | Town icons cut out of the map art, layered above the routes | `public/icons/*.webp` |
@@ -130,6 +131,17 @@ cuts it into WebP tiles.
 ```bash
 python scripts/register_map.py   # writes scripts/data/map-registration.json (a few minutes)
 python scripts/build_map.py      # writes public/map/, lib/map-view.json and scripts/.cache/map-canvas.png
+```
+
+**Realistic map tiles.** `build_real_map.py` draws the world itself from the game's own files
+(read only): the terrain LOD textures from the `Skyrim - Textures*.bsa` archives for colour, and
+the landscape heights and water levels in `Skyrim.esm` for hill shading and water. It goes onto
+the same map units, view and tiles as the paper map (through the game-position fit in
+`lib/game-map.ts`), so everything drawn on the map sits in the same place on both. It also needs
+`lz4` (`pip install lz4`) and the game's `Data` folder:
+
+```bash
+python scripts/build_real_map.py "X:\...\SkyrimVR\Data"   # writes public/map-real/ (about a minute)
 ```
 
 **Roads.** `scripts/road-hints.json` lists junctions (`j-…` nodes, in map units) and
