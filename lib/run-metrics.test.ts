@@ -1,29 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatDuration,
-  formatPace,
-  formatRunDate,
-  paceSecPerMi,
-  parseDuration,
-  runTimeSec,
-  speedMph,
-} from "./run-metrics";
+import { formatDuration, formatRunDate, parseDuration, runTimeSec } from "./run-metrics";
 import type { Run } from "./types";
 import type { TrackedInfo } from "./tracked-types";
-
-describe("speed and pace", () => {
-  it("works out speed in mph from miles and seconds", () => {
-    expect(speedMph(5.2, 2890)).toBeCloseTo(6.478, 3);
-  });
-
-  it("works out pace in seconds per mile", () => {
-    expect(paceSecPerMi(5.2, 2890)).toBeCloseTo(555.77, 1);
-  });
-
-  it("formats pace as m:ss /mi", () => {
-    expect(formatPace(555.77)).toBe("9:16 /mi");
-  });
-});
 
 describe("formatDuration", () => {
   it("shows m:ss under an hour", () => {

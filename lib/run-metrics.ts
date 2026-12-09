@@ -1,4 +1,4 @@
-// Derived run numbers and their display formats. Speed and pace are never stored.
+// Derived run numbers and their display formats. Speed and pace (lib/units.ts) are never stored.
 import type { Run } from "./types";
 
 /**
@@ -9,14 +9,6 @@ export function runTimeSec(run: Run): number {
   return run.durationSec + (run.tracked?.fightStopSec ?? 0);
 }
 
-export function speedMph(distanceMi: number, durationSec: number): number {
-  return distanceMi / (durationSec / 3600);
-}
-
-export function paceSecPerMi(distanceMi: number, durationSec: number): number {
-  return durationSec / distanceMi;
-}
-
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
 export function formatDuration(sec: number): string {
@@ -25,11 +17,6 @@ export function formatDuration(sec: number): string {
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
   return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`;
-}
-
-export function formatPace(secPerMi: number): string {
-  const total = Math.round(secPerMi);
-  return `${Math.floor(total / 60)}:${pad2(total % 60)} /mi`;
 }
 
 /**

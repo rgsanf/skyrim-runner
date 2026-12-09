@@ -41,10 +41,12 @@ describe("formatting", () => {
   it("formats speed", () => {
     expect(formatSpeed(5, 3600, "mi")).toBe("5.0 mph");
     expect(formatSpeed(5, 3600, "km")).toBe("8.0 km/h");
+    expect(formatSpeed(5.2, 2890, "mi")).toBe("6.5 mph");
   });
   it("formats pace per unit", () => {
     expect(formatPace(1, 480, "mi")).toBe("8:00 /mi");
     expect(formatPace(1, 480, "km")).toBe("4:58 /km");
+    expect(formatPace(5.2, 2890, "mi")).toBe("9:16 /mi");
   });
   it("writes a distance for the form field", () => {
     expect(distanceFieldText(5.2, "mi")).toBe("5.2");
