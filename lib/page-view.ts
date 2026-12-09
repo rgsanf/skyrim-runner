@@ -1,7 +1,9 @@
 import type { MapRun } from "@/components/map/types";
+import { foeText } from "./foes";
 import { PLACE_BY_ID } from "./places";
 import { ROAD_NETWORK } from "./road-network";
 import { routeForStops } from "./routing";
+import type { Foe } from "./tracked-types";
 import type { Run } from "./types";
 
 /** Adds a stop clicked on the map; a click on the current last stop is ignored. */
@@ -58,11 +60,11 @@ function clock(totalSec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
-type FightTimes = { startSec: number; endSec: number; kills: number; hits: number };
+type FightTimes = { startSec: number; endSec: number; kills: number; hits: number; foes?: Foe[] };
 
-/** "1:42 · 2 kills · 9 hits" */
+/** "1:42 · 2 kills · 9 hits", or "1:42 · 2 Wolves · 9 hits" when the kills are named. */
 function fightSummary(f: FightTimes): string {
-  const kills = `${f.kills} ${f.kills === 1 ? "kill" : "kills"}`;
+  const kills = foeText(f.foes, f.kills) ?? `${f.kills} ${f.kills === 1 ? "kill" : "kills"}`;
   const hits = `${f.hits} ${f.hits === 1 ? "hit" : "hits"}`;
   return `${clock(f.endSec - f.startSec)} · ${kills} · ${hits}`;
 }

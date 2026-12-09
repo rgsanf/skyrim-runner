@@ -156,6 +156,27 @@ describe("deriveTrackedInfo", () => {
     expect(info.hits).toBe(6);
   });
 
+  it("counts only fights with a kill, and keeps their foes", () => {
+    const base = { x: 20329, y: -17991, z: -3615, onMap: true };
+    const fights = [
+      { ...base, startSec: 10, endSec: 20, kills: 0, hits: 0 },
+      { ...base, startSec: 30, endSec: 42, kills: 2, hits: 5, foes: [{ name: "Wolf", n: 2 }] },
+      { ...base, startSec: 50, endSec: 90, kills: 0, hits: 3 },
+    ];
+    const info = deriveTrackedInfo(upload({ fights }));
+    expect(info.fights).toHaveLength(1);
+    expect(info.fights[0]).toMatchObject({ startSec: 30, endSec: 42, kills: 2, hits: 5, foes: [{ name: "Wolf", n: 2 }] });
+    expect(info.fightSec).toBe(12);
+    expect(info.kills).toBe(2);
+    expect(info.hits).toBe(5);
+  });
+
+  it("an old helper's fights without foes still derive", () => {
+    const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
+    expect(info.fights).toHaveLength(1);
+    expect(info.fights[0]).not.toHaveProperty("foes");
+  });
+
   it("puts a fight marker on the drawn path", () => {
     const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
     const px = info.fights[0].px!;
@@ -172,7 +193,7 @@ describe("deriveTrackedInfo", () => {
   });
 
   it("falls back to the raw position when no track point is within 5 s of the fight", () => {
-    const f = { startSec: 400, endSec: 410, x: 20329, y: -17991, z: 0, onMap: true, kills: 0, hits: 0 };
+    const f = { startSec: 400, endSec: 410, x: 20329, y: -17991, z: 0, onMap: true, kills: 1, hits: 0 };
     const info = deriveTrackedInfo(upload({ track: [[[0, 19855, -7422, 0], [2, 19874, -7516, 0]]], fights: [f] }));
     expect(info.fights[0].px).toEqual(gameToMap(20329, -17991));
   });

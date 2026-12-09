@@ -1,6 +1,7 @@
 "use client";
 
 import { useRunDetail } from "@/hooks/useRunDetail";
+import { foeText, runFoes } from "@/lib/foes";
 import { fightLine } from "@/lib/page-view";
 import { formatDuration, formatPace, paceSecPerMi, speedMph } from "@/lib/run-metrics";
 import type { Run } from "@/lib/types";
@@ -23,6 +24,7 @@ export function RunDetails({ run }: { run: Run }) {
   const t = run.tracked;
   const { detail, loading, error } = useRunDetail(t ? run.id : null);
   if (!t) return null;
+  const foes = foeText(runFoes(t.fights).foes, t.kills);
 
   return (
     <div className="px-1 pb-2 pt-2">
@@ -45,6 +47,7 @@ export function RunDetails({ run }: { run: Run }) {
             {plural(t.fights.length, "fight", "fights")} · {formatDuration(t.fightSec)} · {plural(t.kills, "kill", "kills")} ·{" "}
             {plural(t.hits, "hit", "hits")}
           </p>
+          {foes && <p className="mt-0.5 font-fell text-xs text-sky-parchment">{foes}</p>}
           <ul className="mt-1 space-y-0.5">
             {t.fights.map((f, i) => (
               <li key={i} className="font-fell text-xs text-sky-muted">

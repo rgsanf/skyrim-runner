@@ -1,6 +1,12 @@
 /** One on-map sample: [tSec from startedAt, x, y, z], all integers, game units. */
 export type TrackPoint = [number, number, number, number];
 
+/** Kills of one name in a fight, as the game names the victim ("Wolf", "Frost Troll"). */
+export interface Foe {
+  name: string;
+  n: number;
+}
+
 export interface UploadFight {
   startSec: number;
   endSec: number;
@@ -10,6 +16,8 @@ export interface UploadFight {
   onMap: boolean;
   kills: number;
   hits: number;
+  /** Named kills, most first then by name; absent when none is named (older helpers name none). */
+  foes?: Foe[];
 }
 
 /** What the PC helper uploads when a run ends (formats section 4, v1). */
@@ -44,10 +52,11 @@ export interface TrackedInfo {
   skyrimClimbFt: number;
   storyMi: number;
   pathPx: [number, number][][];
-  fights: { startSec: number; endSec: number; px: [number, number] | null; kills: number; hits: number }[];
+  /** Fights with at least one kill. */
+  fights: { startSec: number; endSec: number; px: [number, number] | null; kills: number; hits: number; foes?: Foe[] }[];
   fightSec: number;
   kills: number;
   hits: number;
 }
 
-export const UPLOAD_LIMITS = { trackPoints: 30000, seriesLength: 30000, fights: 500, bodyBytes: 2_000_000 };
+export const UPLOAD_LIMITS = { trackPoints: 30000, seriesLength: 30000, fights: 500, bodyBytes: 2_000_000, foesPerFight: 50, foeName: 64 };

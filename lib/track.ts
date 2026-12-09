@@ -348,6 +348,8 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   const pathPx = snapped
     .map((p) => simplify(p).map((pt): Pt => [round1(pt[0]), round1(pt[1])]))
     .filter((p) => p.length >= 2);
+  // A fight is a stop with a kill: combat with none (enemies that fled, or only seen) isn't shown.
+  const fights = u.fights.filter((f) => f.kills >= 1);
   return {
     startedAt: u.startedAt,
     endedAt: u.endedAt,
@@ -355,15 +357,16 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
     skyrimClimbFt: skyrimClimbFt(u.track),
     storyMi: storyMiles(snapped),
     pathPx,
-    fights: u.fights.map((f) => ({
+    fights: fights.map((f) => ({
       startSec: f.startSec,
       endSec: f.endSec,
       px: f.onMap ? fightPx(f, u.track, snapped, pathPx) : null,
       kills: f.kills,
       hits: f.hits,
+      ...(f.foes && { foes: f.foes }),
     })),
-    fightSec: u.fights.reduce((s, f) => s + (f.endSec - f.startSec), 0),
-    kills: u.fights.reduce((s, f) => s + f.kills, 0),
-    hits: u.fights.reduce((s, f) => s + f.hits, 0),
+    fightSec: fights.reduce((s, f) => s + (f.endSec - f.startSec), 0),
+    kills: fights.reduce((s, f) => s + f.kills, 0),
+    hits: fights.reduce((s, f) => s + f.hits, 0),
   };
 }

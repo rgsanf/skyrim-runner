@@ -1,5 +1,6 @@
 import { validDate } from "./run-validation";
-import type { TrackedRunUpload, TrackPoint, UploadFight } from "./tracked-types";
+import { sortFoes } from "./foes";
+import type { Foe, TrackedRunUpload, TrackPoint, UploadFight } from "./tracked-types";
 import { UPLOAD_LIMITS } from "./tracked-types";
 
 /** `tooLarge` marks a count limit (points, series, fights) being exceeded; the route answers 413. */
@@ -125,12 +126,34 @@ export function validateTrackedUpload(input: unknown): TrackedValidation {
     climbFt: i.climbFt as number,
     series: { stepSec: 5, speedMph: series.speedMph, inclinePct: series.inclinePct },
     track: (i.track as number[][][]).map((piece) => piece.map((p) => [p[0], p[1], p[2], p[3]] as TrackPoint)),
-    fights: (i.fights as UploadFight[]).map((f) => ({
-      startSec: f.startSec, endSec: f.endSec, x: f.x, y: f.y, z: f.z, onMap: f.onMap, kills: f.kills, hits: f.hits,
-    })),
+    fights: (i.fights as UploadFight[]).map((f) => {
+      const fight: UploadFight = {
+        startSec: f.startSec, endSec: f.endSec, x: f.x, y: f.y, z: f.z, onMap: f.onMap, kills: f.kills, hits: f.hits,
+      };
+      const foes = cleanFoes((f as unknown as Record<string, unknown>).foes, f.kills);
+      if (foes) fight.foes = foes;
+      return fight;
+    }),
   };
   if (isInt(i.calories)) value.calories = i.calories;
   return { ok: true, value };
+}
+
+/**
+ * A fight's named kills, sorted, or undefined. Names are optional extras: a malformed list is
+ * dropped rather than rejecting the run (a rejected upload would sit in the helper's outbox).
+ */
+function cleanFoes(raw: unknown, kills: number): Foe[] | undefined {
+  if (raw === undefined || !Array.isArray(raw) || raw.length === 0 || raw.length > UPLOAD_LIMITS.foesPerFight) return undefined;
+  const ok = raw.every((f) => {
+    if (typeof f !== "object" || f === null) return false;
+    const { name, n } = f as Record<string, unknown>;
+    return typeof name === "string" && name.length >= 1 && name.length <= UPLOAD_LIMITS.foeName && isInt(n) && n >= 1;
+  });
+  if (!ok) return undefined;
+  const foes = (raw as Foe[]).map((f) => ({ name: f.name, n: f.n }));
+  if (foes.reduce((s, f) => s + f.n, 0) > kills) return undefined;
+  return sortFoes(foes);
 }
 
 const inWorld = (x: number, y: number, z: number) =>

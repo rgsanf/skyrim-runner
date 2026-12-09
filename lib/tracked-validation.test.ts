@@ -154,6 +154,49 @@ describe("validateTrackedUpload", () => {
     }
   });
 
+  describe("foes", () => {
+    const withFoes = (foes: unknown, kills = 2) => {
+      const s = base();
+      s.fights[0].kills = kills;
+      s.fights[0].foes = foes;
+      return validateTrackedUpload(s);
+    };
+    const foesOf = (r: ReturnType<typeof validateTrackedUpload>) => {
+      if (!r.ok) throw new Error(`expected ok, got ${JSON.stringify(r.errors)}`);
+      return r.value.fights[0].foes;
+    };
+
+    it("keeps valid foes, most first, then by name", () => {
+      expect(foesOf(withFoes([{ name: "Bear", n: 1 }, { name: "Wolf", n: 2 }, { name: "Bandit", n: 1 }], 4))).toEqual([
+        { name: "Wolf", n: 2 },
+        { name: "Bandit", n: 1 },
+        { name: "Bear", n: 1 },
+      ]);
+    });
+
+    it("keeps a name as plain text, markup and all", () => {
+      expect(foesOf(withFoes([{ name: "<b>x</b>", n: 1 }]))).toEqual([{ name: "<b>x</b>", n: 1 }]);
+    });
+
+    it("leaves foes out when there are none", () => {
+      expect(foesOf(withFoes(undefined))).toBeUndefined();
+    });
+
+    it.each([
+      ["a zero count", [{ name: "Wolf", n: 0 }]],
+      ["a fractional count", [{ name: "Wolf", n: 1.5 }]],
+      ["a 65-character name", [{ name: "x".repeat(65), n: 1 }]],
+      ["an empty name", [{ name: "", n: 1 }]],
+      ["a non-string name", [{ name: 7, n: 1 }]],
+      ["more named than killed", [{ name: "Wolf", n: 3 }]],
+      ["over 50 entries", Array.from({ length: 51 }, (_, k) => ({ name: `Foe ${k}`, n: 1 }))],
+      ["not a list", "Wolf"],
+    ])("drops foes with %s and keeps the upload", (_label, foes) => {
+      const kills = Array.isArray(foes) && foes.length > 50 ? 60 : 2;
+      expect(foesOf(withFoes(foes, kills))).toBeUndefined();
+    });
+  });
+
   it("drops unknown fields", () => {
     const r = validateTrackedUpload({ ...base(), extra: 1 });
     expect(r.ok && "extra" in r.value).toBe(false);

@@ -187,6 +187,15 @@ describe("trackedListLabel", () => {
 });
 
 describe("fightLine", () => {
+  it("names the foes instead of a kill count when it has them", () => {
+    expect(fightLine({ startSec: 207, endSec: 212, px: [1, 2], kills: 1, hits: 2, foes: [{ name: "Wolf", n: 1 }] })).toBe(
+      "At 3:27 · 0:05 · 1 Wolf · 2 hits",
+    );
+    expect(fightLabel({ startSec: 0, endSec: 5, kills: 3, hits: 4, foes: [{ name: "Wolf", n: 2 }] })).toBe(
+      "Fight · 0:05 · 2 Wolves · 1 unnamed · 4 hits",
+    );
+  });
+
   it("shows when it started, how long, kills and hits", () => {
     expect(fightLine({ startSec: 600, endSec: 702, px: [1, 2], kills: 2, hits: 9 })).toBe("At 10:00 · 1:42 · 2 kills · 9 hits");
   });
