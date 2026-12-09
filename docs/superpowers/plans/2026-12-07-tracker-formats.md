@@ -158,3 +158,22 @@ Responses:
 | 503 | `{ "error": "Database not configured" }` | Retry later |
 
 Game units: **1 unit = 0.5625 inch** (≈1.428 cm), so **112,640 units = 1 mile** and **21.333 units = 1 foot**.
+
+## 5. Belt share: helper writes, plugin reads
+
+The belt's speed, so the plugin can drive the character (`2026-12-08-belt-drives-character.md`). It's a named shared-memory block, not a file, so nothing is written to the (possibly OneDrive-synced) tracker folder every second.
+
+- **Name:** `Local\SkyrimRunnerBelt`. Either side may create it (Python `mmap.mmap(-1, 32, tagname=...)`; Win32 `OpenFileMappingW`), and it lives while either holds it.
+- **Size:** 32 bytes, little-endian:
+
+| Offset | Type | Value |
+|---|---|---|
+| 0 | u32 | magic `0x544C4542` (the bytes `BELT`) |
+| 4 | u32 | version 1 |
+| 8 | u32 | seq: odd while a write is under way, even when it's done, +2 per write |
+| 12 | f32 | belt speed in mph (0 to 30) |
+| 16 | u32 | moving: 0 or 1 |
+| 20–31 | | zero |
+
+- **Helper:** writes on every treadmill reading (about every 0.66 s while the belt moves): the reading's speed, or the last known speed when the reading has none, and moving = speed > 0. It writes speed 0 and moving 0 when the link drops and when it shuts down. A helper started while the block still exists carries on from its seq.
+- **Plugin:** reads it every 250 ms. A read is used only if the magic and version match, the seq is even and the same before and after reading the fields, and the values are in range. The belt counts as moving only while the seq has changed within the last 2 s, by the plugin's own clock. The first seq it sees is a baseline and doesn't count, so an old block from an earlier helper never drives the character.
