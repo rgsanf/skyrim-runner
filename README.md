@@ -218,6 +218,7 @@ A junction that only unprinted roads meet (`j-ivar-n`) isn't snapped onto the ma
 The realistic map draws logged runs on it, and the paper map matches tracked runs against it.
 `scripts/trace_game_roads.py` reads the game's `.esm` files (offline, like the map markers below; Python 3 with NumPy and SciPy) for what counts as road: the road pieces laid along the game's roads, bridges, terrain painted with the path textures, and long thin strips of the default dirt texture (some mountain roads, like the pass east of Helgen, are painted with it).
 Each edge is the cheapest way between its ends over those, staying near where the paper map draws the road; places sit at their map markers and each junction where its roads meet.
+Most road pieces are turned along their road, so a step from one piece to the next costs more the more it runs across the road there, or the more pieces of the road it skips: the way keeps to every bend and hairpin instead of cutting across them.
 Where the game has no road at all (the pass by Labyrinthian), the edge follows the paper's road carried into game units.
 It takes a few minutes.
 

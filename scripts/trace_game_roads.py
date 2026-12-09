@@ -6,15 +6,21 @@ each edge following the road it is in the game. The realistic map draws hand-log
 tracked runs are matched to it (lib/road-match.ts).
 
 What counts as road, from the game's master files (read from --data, nothing there is modified):
-  * Road pieces: placed STATs whose model is under Landscape\\Roads\\. They sit on the road's centre
-    line, about 800 units apart (farther in the snow).
+  * Road pieces: placed STATs whose model is under Landscape\\Roads\\: patches of cobbles strewn along
+    the road, most within ~500 units of the next (farther in the snow), most turned along the road
+    (their model's y axis; the small square ones less often). The way the road runs at a piece is the
+    way the pieces around it are turned, on the whole, and how sure that is is how well they agree
+    (where roads meet, they don't) and how many there are.
   * Bridges: a bridge joins the roads within reach of it (a reach per model, below).
   * Trails: terrain painted with a path texture (LDirtPath01, LDirtSnowPath01, LSnowCobble01).
   * Dirt strips: long, thin strips of the default landscape texture (form id 0), which some
     mountain roads are painted with (the pass east of Helgen). Broad patches of it are not roads.
 Each paper edge is the cheapest way between its two ends over those, where a unit along a road piece
-costs 1, along a trail or dirt strip a little more, and a jump between them more the longer it is. A
-road may run some way from where the paper map draws it at no cost, farther costs more. Where the
+costs 1, along a trail or dirt strip a little more, and a jump between them more the longer it is.
+Between two road pieces the cost also grows the more the step runs across the way the road runs at
+either, so the way goes from piece to piece along the road, round its bends and hairpins, instead of
+cutting across them to a piece of the same road farther on. A road may run some way from where the paper map
+draws it at no cost, farther costs more. Where the
 game has no road at all (the pass by Labyrinthian), the edge follows the paper road itself, carried
 into game units by the same fit as lib/game-map.ts's mapToGame, at 15 a unit: dearer than any jump
 under ~5600 units.
@@ -70,11 +76,19 @@ def bridge_reach(model):
 
 
 # What it costs, per game unit.
-PIECE_LINK = 3000  # road pieces this close are one road; farther, cost grows by 1 per 1000 beyond
-CELL_LINK = 600  # terrain vertices sit 128 apart; this closes breaks of a few vertices
-PIECE_TO_CELL = 800  # a road piece joins the trail or strip beside it within this
+PIECE_LINK = 3000  # road pieces at most this far apart are one road (in the snow they lie 2000 or more apart)...
+SKIP = 1.5  # ...but a step may only be this much longer than the way to the next piece along the road from
+#             either end (it would skip pieces on the road between); farther costs 1 more per unit for
+#             every 1000 beyond
+ALONG = np.sin(np.radians(25))  # a step within 25 degrees of the way the road runs at both ends runs along it...
+ACROSS_COST = 5  # ...and one square across it costs 1 + ACROSS_COST times as much, between them in proportion
+SQUARE_TURN = 0.5  # a small square piece's turn counts half toward the way the road runs...
+ROAD_WAY_RADIUS = 400  # ...which is taken from the pieces this close...
+ROAD_WAY_SUPPORT = 3  # ...and is only sure where they weigh this much in all (a lone piece says little)
+CELL_LINK = 300  # terrain vertices sit 128 apart; this closes breaks of a vertex or two
+PIECE_TO_CELL = 400  # a road piece joins the trail or strip beside it within this
 TRAIL_COST, DIRT_COST = 1.5, 1.8  # against 1 along road pieces: where both run, the road wins
-GAP_SCALE = 400  # a jump of d costs d * (1 + d / GAP_SCALE): the longer, the less likely it is road
+GAP_SCALE = 250  # a jump of d costs d * (1 + d / GAP_SCALE): the longer, the less likely it is road
 GAP_SAMPLE = 4  # jumps leave from every 4th trail or strip vertex (and every road piece)
 GAP_MAX = 8000  # from a trail or strip vertex
 FAR = 25000  # the longest jump between road pieces, and from an edge's end
@@ -84,9 +98,10 @@ JUNCTION_PULL = 1.5  # per unit a junction moves from where the paper map puts i
 JUNCTION_RANGE = 12000  # and no farther
 
 # The output.
-RESAMPLE = 200  # each edge is resampled this finely...
-SMOOTH_SIGMA = 1.0  # ...smoothed over this many samples (trails zig-zag across the 128-unit grid)...
-SIMPLIFY_TOL = 40  # ...and simplified to within this many units
+RESAMPLE = 100  # each edge is resampled this finely...
+SMOOTH_SIGMA = 2.0  # ...smoothed over this many samples (the pieces lie across the road's width, and
+#                      trails zig-zag across the 128-unit grid)...
+SIMPLIFY_TOL = 30  # ...and simplified to within this many units
 
 
 def gap_cost(d):
@@ -97,8 +112,9 @@ def gap_cost(d):
 
 
 def read_game(data_dir):
-    """Road pieces and bridges (x, y, reach) and the terrain's path and default-texture weights on the
-    128-unit vertex grid, from Tamriel over all plugins (later plugins override, deletions remove)."""
+    """Road pieces (x, y, the way it is turned in radians clockwise from north, how much that counts),
+    bridges (x, y, reach) and the terrain's path and default-texture weights on the 128-unit vertex
+    grid, from Tamriel over all plugins (later plugins override, deletions remove)."""
     by_name = {n.lower(): i for i, n in enumerate(PLUGINS)}
     stats, ltex, cells, lands, refs = {}, {}, {}, {}, {}
     for i, name in enumerate(PLUGINS):
@@ -153,7 +169,7 @@ def read_game(data_dir):
                                 if t == "NAME":
                                     base = resolve(struct.unpack("<I", sub)[0])
                                 elif t == "DATA":
-                                    pos = struct.unpack_from("<2f", sub)
+                                    pos = struct.unpack_from("<6f", sub)  # position, then rotation
                             if base is not None and pos is not None:
                                 refs[key] = (base, pos)
                 p += 24 + size
@@ -176,12 +192,12 @@ def read_game(data_dir):
         print(f"{name}: {len(refs)} references, {len(lands)} terrain cells so far", file=sys.stderr)
 
     pieces, bridges = [], []
-    for base, (x, y) in refs.values():
+    for base, (x, y, _, _, _, turn) in refs.values():
         model = stats.get(base)
         if model is None:
             continue
         if model.lower().startswith("landscape\\roads\\"):
-            pieces.append((x, y))
+            pieces.append((x, y, turn, SQUARE_TURN if model.lower().startswith("landscape\\roads\\roadchunks") else 1.0))
         elif bridge_reach(model):
             bridges.append((x, y, bridge_reach(model)))
 
@@ -228,7 +244,34 @@ def read_game(data_dir):
             path_w[win] = np.maximum(path_w[win], wp.reshape(17, 17))
             dirt_w[win] = np.maximum(dirt_w[win], wd.reshape(17, 17))
     grid = {"x0": gx0 * 4096, "y0": gy0 * 4096, "step": 128}
-    return np.array(pieces, float), np.array(bridges, float).reshape(-1, 3), path_w, dirt_w, grid
+    return np.array(pieces, float).reshape(-1, 4), np.array(bridges, float).reshape(-1, 3), path_w, dirt_w, grid
+
+
+def road_way(pieces):
+    """The way the road runs at each piece, as a unit vector (either way along it); how sure that is
+    (0 to 1); and how far the next piece lies along the road, ahead and behind (that vector's way and
+    the other; PIECE_LINK if none is that close). The way: the mean of the turns of the pieces within
+    ROAD_WAY_RADIUS, each counted by its weight; a turn and its opposite are the same way, so they are
+    averaged as doubled angles. How sure: how well they agree, and less where they weigh under
+    ROAD_WAY_SUPPORT in all. Along the road: within 35 degrees of its way."""
+    double = np.c_[np.cos(2 * pieces[:, 2]), np.sin(2 * pieces[:, 2])] * pieces[:, 3:4]
+    total, weight = np.zeros_like(double), np.zeros(len(pieces))
+    for i, near in enumerate(cKDTree(pieces[:, :2]).query_ball_point(pieces[:, :2], ROAD_WAY_RADIUS)):
+        total[i] = double[near].sum(0)
+        weight[i] = pieces[near, 3].sum()
+    angle = np.arctan2(total[:, 1], total[:, 0]) / 2
+    way = np.c_[np.sin(angle), np.cos(angle)]
+    ahead = np.full((len(pieces), 2), float(PIECE_LINK))
+    cone = np.cos(np.radians(35))
+    for i, near in enumerate(cKDTree(pieces[:, :2]).query_ball_point(pieces[:, :2], PIECE_LINK)):
+        v = pieces[near, :2] - pieces[i, :2]
+        d = np.hypot(*v.T)
+        along = (v @ way[i]) / np.maximum(d, 1)
+        for side, on in enumerate((along >= cone, along <= -cone)):
+            on &= d > 1
+            if on.any():
+                ahead[i, side] = d[on].min()
+    return way, np.hypot(*total.T) / np.maximum(weight, ROAD_WAY_SUPPORT), ahead
 
 
 def dirt_strips(dirt_w):
@@ -349,7 +392,7 @@ class Roads:
             return np.c_[grid["x0"] + c * grid["step"], grid["y0"] + r * grid["step"]].astype(float)
 
         trail_v, dirt_v = vertices(trail), vertices(dirt & ~trail)
-        self.P = np.vstack([pieces, bridges[:, :2], trail_v, dirt_v])
+        self.P = np.vstack([pieces[:, :2], bridges[:, :2], trail_v, dirt_v])
         self.kind = np.repeat([self.PIECE, self.BRIDGE, self.TRAIL, self.DIRT], [len(pieces), len(bridges), len(trail_v), len(dirt_v)])
         self.unit = np.array([1.0, 1.0, TRAIL_COST, DIRT_COST])[self.kind]
         self.n = len(self.P)
@@ -368,8 +411,22 @@ class Roads:
         bridge = np.nonzero(self.kind == self.BRIDGE)[0]
         cell = np.nonzero(self.kind >= self.TRAIL)[0]
         pairs = cKDTree(P[piece]).query_pairs(FAR, output_type="ndarray")
-        d = np.hypot(*(P[piece[pairs[:, 0]]] - P[piece[pairs[:, 1]]]).T)
-        link(piece[pairs[:, 0]], piece[pairs[:, 1]], np.where(d <= PIECE_LINK, d, d * (1 + (d - PIECE_LINK) / 1000)))
+        a, b = piece[pairs[:, 0]], piece[pairs[:, 1]]
+        step = P[b] - P[a]
+        d = np.hypot(*step.T)
+        heading, sure, ahead = road_way(pieces)
+
+        def across(k):  # 0 along the road at the step's kth end (within ALONG), 1 square across it
+            h = heading[pairs[:, k]]
+            sine = np.abs(step[:, 0] * h[:, 1] - step[:, 1] * h[:, 0]) / np.maximum(d, 1)
+            return sure[pairs[:, k]] * np.clip((sine - ALONG) / (1 - ALONG), 0, 1)
+
+        def next_piece(k, toward):  # how far the next piece along the road lies from the kth end, toward the other
+            forward = (toward * heading[pairs[:, k]]).sum(1) >= 0
+            return np.where(forward, ahead[pairs[:, k], 0], ahead[pairs[:, k], 1])
+
+        free = np.minimum(PIECE_LINK, SKIP * np.minimum(next_piece(0, step), next_piece(1, -step)))
+        link(a, b, d * (1 + ACROSS_COST * np.maximum(across(0), across(1))) * (1 + np.maximum(0, d - free) / 1000))
         cell_tree = cKDTree(P[cell])
         pairs = cell_tree.query_pairs(CELL_LINK, output_type="ndarray")
         a, b = cell[pairs[:, 0]], cell[pairs[:, 1]]
