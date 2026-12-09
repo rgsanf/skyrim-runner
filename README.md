@@ -70,8 +70,9 @@ color.
 - `GET /api/runs/:id/detail` returns the heavy data for one run (path points, fights, height
   series). `GET /api/runs` stays small and leaves it out.
 - `POST /api/tracked-runs/rederive` (owner only) redraws every tracked run from its stored
-  detail, so a better map calibration applies to old runs. It answers
-  `{ "updated": n, "skipped": [ids with no detail] }`.
+  detail, so a better map calibration or line drawing applies to old runs, keeping each run's notes
+  and colour. It answers `{ "updated": n, "skipped": [ids with no detail] }`. Signed in as owner,
+  the **Redraw tracked runs** link at the foot of the sidebar calls it and reloads the list.
 - The body format and its limits are in `docs/superpowers/plans/2026-12-07-tracker-formats.md`
   (section 4).
 

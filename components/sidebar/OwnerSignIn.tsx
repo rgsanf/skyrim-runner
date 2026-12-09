@@ -10,6 +10,8 @@ interface Props {
   isOwner: boolean;
   login: (passphrase: string) => Promise<string | null>; // null = signed in, else the reason
   logout: () => Promise<void>;
+  /** Shown above "Signed in as owner" while signed in. */
+  ownerTools?: React.ReactNode;
 }
 
 /**
@@ -17,7 +19,7 @@ interface Props {
  * the passphrase anywhere on the page signs in. On a touch screen, a faint Winterhold crest at the
  * foot of the sidebar opens a passphrase field.
  */
-export function OwnerSignIn({ isOwner, login, logout }: Props) {
+export function OwnerSignIn({ isOwner, login, logout, ownerTools }: Props) {
   usePassphraseListener(!isOwner, login);
   const [open, setOpen] = useState(false);
   const [passphrase, setPassphrase] = useState("");
@@ -28,11 +30,14 @@ export function OwnerSignIn({ isOwner, login, logout }: Props) {
 
   if (isOwner) {
     return (
-      <footer className="mt-auto flex items-center justify-between border-t border-sky-border px-4 py-2">
-        <span className="font-fell text-xs text-sky-muted">Signed in as owner</span>
-        <button type="button" className={linkClass} onClick={() => void logout()}>
-          Sign out
-        </button>
+      <footer className="mt-auto border-t border-sky-border px-4 py-2">
+        {ownerTools}
+        <div className="flex items-center justify-between">
+          <span className="font-fell text-xs text-sky-muted">Signed in as owner</span>
+          <button type="button" className={linkClass} onClick={() => void logout()}>
+            Sign out
+          </button>
+        </div>
       </footer>
     );
   }

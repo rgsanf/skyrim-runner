@@ -5,6 +5,7 @@ import { RunForm } from "@/components/forms/RunForm";
 import { SkyrimMap } from "@/components/map/SkyrimMap";
 import { Button } from "@/components/ui/button";
 import { OwnerSignIn } from "@/components/sidebar/OwnerSignIn";
+import { RedrawButton } from "@/components/sidebar/RedrawButton";
 import { RunDetails } from "@/components/sidebar/RunDetails";
 import { RunList } from "@/components/sidebar/RunList";
 import { StatsPanel } from "@/components/sidebar/StatsPanel";
@@ -20,7 +21,7 @@ import type { RunInput } from "@/lib/types";
 type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; runId: string };
 
 export default function Home() {
-  const { runs, loading, error, createRun, updateRun, deleteRun } = useRuns();
+  const { runs, loading, error, reload, createRun, updateRun, deleteRun } = useRuns();
   const { isOwner, login, logout } = useOwner();
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
@@ -158,7 +159,7 @@ export default function Home() {
               />
             </>
           )}
-          <OwnerSignIn isOwner={isOwner} login={login} logout={signOut} />
+          <OwnerSignIn isOwner={isOwner} login={login} logout={signOut} ownerTools={<RedrawButton onDone={reload} />} />
         </aside>
       </div>
     </div>

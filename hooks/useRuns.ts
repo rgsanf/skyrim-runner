@@ -72,5 +72,5 @@ export function useRuns() {
     setRuns((rs) => rs.filter((r) => r.id !== id));
   }, []);
 
-  return { runs, loading, error, createRun, updateRun, deleteRun };
+  return { runs, loading, error, reload, createRun, updateRun, deleteRun };
 }

@@ -399,6 +399,32 @@ describe("tracked upload API", () => {
       expect(await store.get(manual.id)).toEqual(manual);
     });
 
+    it("brings an older run up to date, keeping notes and colour", async () => {
+      const cookie = await signIn();
+      const noKill = { ...sample.fights[0], startSec: 400, endSec: 420, kills: 0, hits: 3 };
+      await upload({ ...sample, fights: [...sample.fights, noKill] });
+      await PUT(req("PUT", { color: "#123456", notes: "felt good" }, cookie), ctx(ID));
+      const store = getRunStore();
+      const now = (await store.get(ID))!;
+      // As a run uploaded before this change was stored: heart rate, in-game miles, every fight shown.
+      const old = {
+        ...now,
+        avgHr: 128,
+        tracked: { ...now.tracked!, inGameMi: 0.4, fights: [...now.tracked!.fights, { startSec: 400, endSec: 420, px: null, kills: 0, hits: 3 }] },
+      } as Run;
+      await store.put(old);
+
+      const res = await rederive(cookie);
+      expect(await res.json()).toEqual({ updated: 1, skipped: [] });
+      const after = (await store.get(ID))!;
+      expect(after).toMatchObject({ color: "#123456", notes: "felt good" });
+      expect(after).not.toHaveProperty("avgHr");
+      expect(after.tracked).not.toHaveProperty("inGameMi");
+      expect(after.tracked!.fights.map((f) => f.kills)).toEqual([2]);
+      // The stored detail still keeps every fight that was uploaded.
+      expect((await store.getDetail(ID))!.fights).toHaveLength(2);
+    });
+
     it("answers 401 for anyone but the owner", async () => {
       await upload(sample);
       const res = await rederive();
