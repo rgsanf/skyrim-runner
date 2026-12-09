@@ -145,6 +145,13 @@ describe("matchPx", () => {
     }
   });
 
+  it("never draws a short excursion off the road on the road's other side", () => {
+    // On the road, one sample 60 px below it, then on the road again.
+    const pts: Pt[] = [...walk([[150, 500], [300, 500]]), [301, 560], ...walk([[302, 500], [450, 500]])];
+    const { line } = matchPx(times(pts.length), pts, [], NET);
+    for (const p of line) expect(p[1]).toBeGreaterThan(497);
+  });
+
   it("gives one drawn position per input point", () => {
     const pts = walk([[200, 500], [260, 500]]);
     expect(matchPx(times(pts.length), pts, [], NET).pointPx).toHaveLength(pts.length);
@@ -182,6 +189,11 @@ describe("the 2026-12-08 run", () => {
       const px = piece.map((p) => gameToMap(p[1], p[2]));
       expect(longestStep(matched[k].line)).toBeLessThanOrEqual(Math.max(longestStep(px), maxRoadSegment) + 1);
     });
+  });
+
+  it("draws one unbroken line once on the map: the track's short gaps don't split it", () => {
+    const length = (l: Pt[]) => l.slice(1).reduce((sum, p, k) => sum + Math.hypot(p[0] - l[k][0], p[1] - l[k][1]), 0);
+    expect(info.pathPx.filter((l) => length(l) > 1)).toHaveLength(1);
   });
 
   it("puts every fight marker on the drawn line", () => {

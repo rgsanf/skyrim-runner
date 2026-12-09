@@ -403,12 +403,18 @@ export function matchPx(
       const from = i > 0 ? pos[i - 1] : null;
       const to = j < n ? cands[j][states[j] - 1].pt : null;
       const m = seg.length;
-      const ds = from ? [from[0] - seg[0][0], from[1] - seg[0][1]] : [0, 0];
-      const de = to ? [to[0] - seg[m - 1][0], to[1] - seg[m - 1][1]] : [0, 0];
+      // Each end eases onto its road by blending toward the road point, never by shifting: a shift by
+      // the end's offset throws the neighbours of an outlying end across the road (a dip below drawn
+      // above). Blended, a point lies between where the runner was and the road. A stretch too short
+      // for both easings splits it, so the two blends never add up past the road.
+      const ease = from && to ? Math.min(SHIFT_POINTS, (m - 1) / 2) : SHIFT_POINTS;
       seg.forEach((p, q) => {
-        const ws = from ? Math.max(0, 1 - q / SHIFT_POINTS) : 0;
-        const we = to ? Math.max(0, 1 - (m - 1 - q) / SHIFT_POINTS) : 0;
-        const moved: Pt = [p[0] + ws * ds[0] + we * de[0], p[1] + ws * ds[1] + we * de[1]];
+        const ws = from && ease > 0 ? Math.max(0, 1 - q / ease) : 0;
+        const we = to && ease > 0 ? Math.max(0, 1 - (m - 1 - q) / ease) : 0;
+        const moved: Pt = [
+          p[0] + (from ? ws * (from[0] - p[0]) : 0) + (to ? we * (to[0] - p[0]) : 0),
+          p[1] + (from ? ws * (from[1] - p[1]) : 0) + (to ? we * (to[1] - p[1]) : 0),
+        ];
         pos[i + q] = moved;
         line.push(moved);
       });

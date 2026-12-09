@@ -171,6 +171,31 @@ function fightPx(f: UploadFight, track: TrackPoint[][], drawnAt: Pt[][], pathPx:
   return on && on.d <= 3 ? [round1(on.pt[0]), round1(on.pt[1])] : best;
 }
 
+const JOIN_PX = 12; // a piece that picks up within this distance of where the last stopped continues its line
+
+/**
+ * The track's pieces as stretches to draw: a piece that picks up where the last one stopped (the
+ * game's samples paused a moment, or a door led back out where it went in) continues the same
+ * line, so only a real jump (fast travel, a far exit) starts a new one.
+ */
+function joinPieces(track: TrackPoint[][]): TrackPoint[][] {
+  const out: TrackPoint[][] = [];
+  for (const piece of track) {
+    if (piece.length === 0) continue;
+    const last = out[out.length - 1];
+    if (last) {
+      const [ax, ay] = gameToMap(last[last.length - 1][1], last[last.length - 1][2]);
+      const [bx, by] = gameToMap(piece[0][1], piece[0][2]);
+      if (Math.hypot(bx - ax, by - ay) <= JOIN_PX) {
+        out[out.length - 1] = [...last, ...piece];
+        continue;
+      }
+    }
+    out.push(piece);
+  }
+  return out;
+}
+
 /**
  * Seconds the belt stood still inside the given fights, from the speed series (one sample per
  * step, held for the step). Overlapping fights count once; past the series' end the belt has stopped.
@@ -196,7 +221,8 @@ function beltStoppedSec(series: TrackedRunUpload["series"], fights: { startSec: 
 
 export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   // Every uploaded fight holds the line still while it lasts, kill or not (lib/road-match.ts).
-  const matched = u.track.map((piece) => matchPiece(piece, u.fights));
+  const pieces = joinPieces(u.track);
+  const matched = pieces.map((piece) => matchPiece(piece, u.fights));
   const lines = matched.map((m) => m.line);
   const pathPx = lines
     .map((l) => simplify(l, 0.5).map((pt): Pt => [round1(pt[0]), round1(pt[1])]))
@@ -213,7 +239,7 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
     fights: fights.map((f) => ({
       startSec: f.startSec,
       endSec: f.endSec,
-      px: f.onMap ? fightPx(f, u.track, matched.map((m) => m.pointPx), pathPx) : null,
+      px: f.onMap ? fightPx(f, pieces, matched.map((m) => m.pointPx), pathPx) : null,
       kills: f.kills,
       hits: f.hits,
       ...(f.foes && { foes: f.foes }),

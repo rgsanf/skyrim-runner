@@ -123,6 +123,25 @@ describe("deriveTrackedInfo", () => {
     });
   });
 
+  describe("pieces of the track", () => {
+    // A straight walk east in game units from an on-map spot, one point a second.
+    const walkFrom = (t0: number, x0: number, n: number): TrackPoint[] =>
+      Array.from({ length: n }, (_, k): TrackPoint => [t0 + k, x0 + k * 100, -17991, -3615]);
+
+    it("draws one line where the track picks up where it stopped (a short gap in the game's samples)", () => {
+      const first = walkFrom(0, 20000, 30);
+      const last = first[first.length - 1];
+      const second = walkFrom(last[0] + 5, last[1], 30); // same spot, 5 s later
+      const info = deriveTrackedInfo(upload({ track: [first, second], fights: [] }));
+      expect(info.pathPx).toHaveLength(1);
+    });
+
+    it("starts a new line after a jump (fast travel)", () => {
+      const info = deriveTrackedInfo(upload({ track: [walkFrom(0, 20000, 30), walkFrom(40, 120000, 30)], fights: [] }));
+      expect(info.pathPx).toHaveLength(2);
+    });
+  });
+
   it("an old helper's fights without foes still derive", () => {
     const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
     expect(info.fights).toHaveLength(1);
