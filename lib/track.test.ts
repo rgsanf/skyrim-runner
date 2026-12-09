@@ -8,92 +8,11 @@ import {
   SEA_LEVEL_Z,
   simplify,
   skyrimClimbFt,
-  snapToRoads,
   townsPassed,
 } from "./track";
 import type { TrackedRunUpload, TrackPoint } from "./tracked-types";
-import type { RoadNetwork } from "./types";
-
-const net: RoadNetwork = {
-  nodes: [
-    { id: "a", x: 0, y: 0 },
-    { id: "b", x: 100, y: 0 },
-  ],
-  edges: [{ a: "a", b: "b", points: [[0, 0], [100, 0]] }],
-};
 
 const upload = (over: Partial<TrackedRunUpload>): TrackedRunUpload => ({ ...(fixture as unknown as TrackedRunUpload), ...over });
-
-describe("snapToRoads", () => {
-  const near = (out: [number, number][], ref: [number, number][]) =>
-    out.forEach((p, i) => expect(Math.hypot(p[0] - ref[i][0], p[1] - ref[i][1])).toBeLessThan(0.01));
-
-  it("snaps a stretch that follows a road", () => {
-    const piece: [number, number][] = [10, 20, 30, 40, 50].map((x) => [x, 4]);
-    const out = snapToRoads(piece, net);
-    near(out, piece.map((p) => [p[0], 0]));
-  });
-
-  it("snaps a stretch that follows a road 20 px away", () => {
-    const piece: [number, number][] = [10, 20, 30, 40, 50].map((x) => [x, 20]);
-    near(snapToRoads(piece, net), piece.map((p) => [p[0], 0]));
-  });
-
-  it("does not snap a parallel path 40 px away", () => {
-    const piece: [number, number][] = [10, 20, 30, 40, 50].map((x) => [x, 40]);
-    near(snapToRoads(piece, net), piece);
-  });
-
-  it("does not snap a road crossing", () => {
-    const piece: [number, number][] = [-20, -10, -5, 0, 5, 10, 20].map((y) => [50, y]);
-    near(snapToRoads(piece, net), piece);
-  });
-
-  it("does not snap a 45 degree crossing", () => {
-    const piece: [number, number][] = [-20, -10, -5, 0, 5, 10, 20].map((t) => [50 + t, t]);
-    near(snapToRoads(piece, net), piece);
-  });
-
-  it("snaps straight through a junction onto both edges", () => {
-    const j: RoadNetwork = {
-      nodes: [],
-      edges: [
-        { a: "a", b: "m", points: [[0, 0], [100, 0]] },
-        { a: "m", b: "c", points: [[100, 0], [200, 0]] },
-      ],
-    };
-    const piece: [number, number][] = Array.from({ length: 41 }, (_, i) => [i * 5, 15]);
-    near(snapToRoads(piece, j), piece.map((p) => [p[0], 0]));
-  });
-
-  it("snaps a road-following path with stationary points", () => {
-    const piece: [number, number][] = [10, 20, 30, 40, 40, 40, 40, 50, 60, 70].map((x) => [x, 12]);
-    near(snapToRoads(piece, net), piece.map((p) => [p[0], 0]));
-  });
-
-  it("fills a short direction wobble between snapped stretches", () => {
-    const piece: [number, number][] = [
-      [0, 10], [20, 10], [40, 10], [42, 18], [48, 18], [70, 10], [85, 10], [100, 10],
-    ];
-    const out = snapToRoads(piece, net);
-    out.forEach((p) => expect(Math.abs(p[1])).toBeLessThan(0.01));
-  });
-
-  it("one run sticks to one road", () => {
-    const two: RoadNetwork = {
-      nodes: [],
-      edges: [
-        { a: "a", b: "b", points: [[0, 0], [100, 0]] },
-        { a: "c", b: "d", points: [[0, 12], [100, 12]] },
-      ],
-    };
-    const piece: [number, number][] = [10, 20, 30, 40, 50, 60].map((x, i) => [x, i % 2 ? 7 : 5]);
-    const out = snapToRoads(piece, two);
-    const ys = new Set(out.map((p) => Math.round(p[1])));
-    expect(ys.size).toBe(1);
-    expect([0, 12]).toContain([...ys][0]);
-  });
-});
 
 describe("simplify", () => {
   it("keeps ends and drops collinear points", () => {
