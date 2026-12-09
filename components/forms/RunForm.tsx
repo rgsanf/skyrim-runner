@@ -28,7 +28,7 @@ interface Props {
   onCancel: () => void;
   /** Tracked runs: only notes and color can be edited; there are no stops and no route preview. */
   trackedOnly?: boolean;
-  /** The unit distances are typed and shown in (stored in miles either way). */
+  /** The page's unit when the form opens; the form keeps it (stored in miles either way). */
   unit: Unit;
 }
 
@@ -83,6 +83,7 @@ function Readout({ label, value }: { label: string; value: string }) {
 /** Logs or edits a run in the sidebar; stops are lifted so map clicks can add them. */
 export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, trackedOnly, unit }: Props) {
   const [fields, setFields] = useState<RunFormFields>(() => fieldsFromRun(initial, new Date(), unit));
+  const formUnit = fields.unit; // fixed when the form opened, even if another tab switches units
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [errorStops, setErrorStops] = useState<string[] | null>(null); // the stops the errors were about
   const [busy, setBusy] = useState(false);
@@ -112,7 +113,7 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
 
   const route = useMemo(() => (stops.length >= 2 ? routeForStops(ROAD_NETWORK, stops) : null), [stops]);
   const durationSec = parseDuration(fields.time);
-  const distanceMi = toMiles(Number(fields.distance), unit);
+  const distanceMi = toMiles(Number(fields.distance), formUnit);
   const haveBoth = durationSec !== null && fields.distance.trim() !== "" && distanceMi > 0;
 
   const submit = async (e: React.FormEvent) => {
@@ -137,7 +138,7 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
       });
       return;
     }
-    const v = formToInput(fields, stops, unit, initial);
+    const v = formToInput(fields, stops, initial);
     if (!v.ok) {
       showErrors(v.errors);
       return;
@@ -227,7 +228,7 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
           <div className="grid grid-cols-2 gap-3">
             {textField("date", "Date", { type: "date", className: "mt-1 h-8 font-fell [color-scheme:dark]" })}
             {textField("time", "Time", { placeholder: "48:10" }) /* full keyboard: phone number pads have no colon */}
-            {textField("distance", UNIT_TEXT[unit].formDistance, { placeholder: unit === "km" ? "8.4" : "5.2", inputMode: "decimal" })}
+            {textField("distance", UNIT_TEXT[formUnit].formDistance, { placeholder: formUnit === "km" ? "8.4" : "5.2", inputMode: "decimal" })}
             {textField("incline", "Incline %", { placeholder: "optional", inputMode: "decimal" })}
             {textField("calories", "Calories", { placeholder: "optional", inputMode: "numeric" })}
           </div>
@@ -285,9 +286,9 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
 
       {!trackedOnly && (
         <div className="grid grid-cols-3 gap-2">
-          <Readout label="Speed" value={haveBoth ? formatSpeed(distanceMi, durationSec, unit) : "—"} />
-          <Readout label="Pace" value={haveBoth ? formatPace(distanceMi, durationSec, unit) : "—"} />
-          <Readout label={UNIT_TEXT[unit].storyShort} value={route ? distanceIn(skyrimMiles(route.lengthPx), unit).toFixed(1) : "—"} />
+          <Readout label="Speed" value={haveBoth ? formatSpeed(distanceMi, durationSec, formUnit) : "—"} />
+          <Readout label="Pace" value={haveBoth ? formatPace(distanceMi, durationSec, formUnit) : "—"} />
+          <Readout label={UNIT_TEXT[formUnit].storyShort} value={route ? distanceIn(skyrimMiles(route.lengthPx), formUnit).toFixed(1) : "—"} />
         </div>
       )}
 

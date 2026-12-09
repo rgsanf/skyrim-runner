@@ -10,6 +10,7 @@ const blank: RunFormFields = {
   calories: "",
   notes: "  ",
   color: null,
+  unit: "mi",
 };
 const stops = ["whiterun", "riverwood"];
 
@@ -29,6 +30,7 @@ describe("fieldsFromRun", () => {
       calories: "",
       notes: "",
       color: null,
+      unit: "mi",
     });
   });
 
@@ -53,6 +55,7 @@ describe("fieldsFromRun", () => {
       calories: "410",
       notes: "Windy",
       color: "#1f4e9c",
+      unit: "mi",
     });
   });
 
@@ -64,14 +67,14 @@ describe("fieldsFromRun", () => {
 
 describe("formToInput", () => {
   it("turns filled fields into a run, leaving blank optional fields out", () => {
-    expect(formToInput(blank, stops, "mi")).toEqual({
+    expect(formToInput(blank, stops)).toEqual({
       ok: true,
       value: { date: "2026-12-04", stops, durationSec: 2890, distanceMi: 5.2 },
     });
   });
 
   it("includes optional numbers, notes and color when given", () => {
-    const r = formToInput({ ...blank, incline: "2.5", calories: "410", notes: " Windy ", color: "#9b1c1c" }, stops, "mi");
+    const r = formToInput({ ...blank, incline: "2.5", calories: "410", notes: " Windy ", color: "#9b1c1c" }, stops);
     expect(r).toEqual({
       ok: true,
       value: {
@@ -89,14 +92,14 @@ describe("formToInput", () => {
 
   it("explains the time format when the time can't be read", () => {
     for (const time of ["abc", "", "5:75"]) {
-      const r = formToInput({ ...blank, time }, stops, "mi");
+      const r = formToInput({ ...blank, time }, stops);
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.errors.durationSec).toBe("Use mm:ss or h:mm:ss");
     }
   });
 
   it("reports the same field errors the server would", () => {
-    const r = formToInput({ ...blank, distance: "", calories: "lots" }, ["whiterun"], "mi");
+    const r = formToInput({ ...blank, distance: "", calories: "lots" }, ["whiterun"]);
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.errors.distanceMi).toBe("Enter a distance between 0 and 100 miles");
@@ -122,18 +125,26 @@ describe("the form in km", () => {
   });
 
   it("saves typed km as miles", () => {
-    const v = formToInput({ ...blank, distance: "10" }, stops, "km");
+    const v = formToInput({ ...blank, distance: "10", unit: "km" }, stops);
     expect(v.ok && v.value.distanceMi).toBeCloseTo(6.2137119, 6);
   });
 
   it("keeps a run's exact miles when its distance wasn't changed", () => {
     const f = fieldsFromRun(run, new Date(2026, 11, 5), "km");
-    const v = formToInput(f, stops, "km", run);
+    const v = formToInput(f, stops, run);
     expect(v.ok && v.value.distanceMi).toBe(5.2);
   });
 
   it("names the limit in km", () => {
-    const v = formToInput({ ...blank, distance: "200" }, stops, "km");
+    const v = formToInput({ ...blank, distance: "200", unit: "km" }, stops);
     expect(!v.ok && v.errors.distanceMi).toBe("Enter a distance between 0 and 160.9 km");
+  });
+});
+
+describe("the form's unit", () => {
+  it("reads the distance in the unit the form opened with, whatever the page shows by the time it's saved", () => {
+    const f = fieldsFromRun(undefined, new Date(2026, 11, 5), "km");
+    const v = formToInput({ ...f, time: "48:10", distance: "10" }, stops);
+    expect(v.ok && v.value.distanceMi).toBeCloseTo(6.2137119, 6);
   });
 });

@@ -12,6 +12,8 @@ export interface RunFormFields {
   calories: string;
   notes: string;
   color: string | null;
+  /** The unit `distance` is typed in: the page's unit when the form opened, fixed for the form's life. */
+  unit: Unit;
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -26,7 +28,7 @@ const str = (n: number | undefined) => (n === undefined ? "" : String(n));
 /** The form's fields for a new run, or for editing `run`, with its distance in `unit`. */
 export function fieldsFromRun(run: Run | undefined, today: Date, unit: Unit): RunFormFields {
   if (!run) {
-    return { date: localIsoDate(today), time: "", distance: "", incline: "", calories: "", notes: "", color: null };
+    return { date: localIsoDate(today), time: "", distance: "", incline: "", calories: "", notes: "", color: null, unit };
   }
   return {
     date: run.date,
@@ -36,6 +38,7 @@ export function fieldsFromRun(run: Run | undefined, today: Date, unit: Unit): Ru
     calories: str(run.calories),
     notes: run.notes ?? "",
     color: run.color,
+    unit,
   };
 }
 
@@ -51,9 +54,10 @@ function typedMiles(text: string, unit: Unit, initial?: Run): number | undefined
 
 /**
  * Checks the form with the server's own rules, plus the time format only the form knows. The
- * distance is typed in `unit` and checked as miles; `initial` is the run being edited.
+ * distance is typed in the form's own unit and checked as miles; `initial` is the run being edited.
  */
-export function formToInput(f: RunFormFields, stops: string[], unit: Unit, initial?: Run): Validation {
+export function formToInput(f: RunFormFields, stops: string[], initial?: Run): Validation {
+  const unit = f.unit;
   const durationSec = parseDuration(f.time);
   const checked = validateRunInput({
     date: f.date,
