@@ -1,0 +1,545 @@
+#include "BeltDriver.h"
+
+#include "BoundedQueue.h"
+#include "Sampler.h"
+#include "SessionWriter.h"
+
+#ifndef WIN32_LEAN_AND_MEAN
+#	define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#	define NOMINMAX
+#endif
+#include <Windows.h>
+
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <exception>
+#include <mutex>
+#include <span>
+#include <vector>
+
+namespace sr {
+
+namespace {
+
+using namespace std::chrono_literals;
+
+constexpr auto kPoll = 250ms;
+constexpr std::int64_t kOpenRetryMs = 5000;
+constexpr std::int64_t kReportEveryMs = 60000;
+constexpr const wchar_t* kBlockName = L"Local\\SkyrimRunnerBelt";
+
+constexpr std::uint32_t kCoSaveId = 'SKRN';
+constexpr std::uint32_t kRecordType = 'BLTD';
+constexpr std::uint32_t kRecordVersion = 1;
+constexpr float kMaxDelta = 1000.0f;  // a co-save value beyond this isn't ours
+
+// ---- Shared between the game thread and the driver's thread ------------------------
+
+std::atomic<bool> g_enabled{ true };
+std::atomic<bool> g_enabledSet{ false };  // config.ini has been read at least once
+std::atomic<bool> g_driving{ false };       // the game thread's last decision
+std::atomic<float> g_delta{ 0.0f };         // our SpeedMult change now on the player
+std::atomic<float> g_pendingUndo{ 0.0f };   // the change the loaded save holds
+std::atomic<bool> g_reverted{ false };      // a revert since the last task: re-apply
+
+// What the game thread tells the driver's thread to log. text is always a literal.
+enum class NoteKind : std::uint8_t
+{
+	Driving,
+	Stopped,
+	Gait,
+	Undid,
+	Failed
+};
+
+struct Note
+{
+	NoteKind kind{ NoteKind::Failed };
+	float a{ 0.0f };
+	float b{ 0.0f };
+	Gait from{ Gait::Run };
+	Gait to{ Gait::Run };
+	const char* text{ nullptr };
+	std::uint32_t count{ 0 };
+};
+
+struct Sample
+{
+	std::int64_t ms;
+	float x;
+	float y;
+};
+
+constexpr std::size_t kRingSize = 40;  // 10 s at 4 a second
+
+// Every member is guarded by mutex. Created once and leaked, like everything else.
+struct Shared
+{
+	std::mutex mutex;
+	BoundedQueue<Note> notes{ 64 };
+	// While driving, for the minute report.
+	float mph{ 0.0f };
+	float speedMult{ 0.0f };
+	Gait gait{ Gait::Run };
+	std::uint32_t cleared{ 0 };
+	std::array<Sample, kRingSize> ring{};
+	std::size_t ringHead{ 0 };
+	std::size_t ringCount{ 0 };
+};
+
+Shared& Share()
+{
+	static Shared* const shared = new Shared;
+	return *shared;
+}
+
+void PushNote(const Note& note) noexcept
+{
+	try {
+		auto& s = Share();
+		std::lock_guard lock(s.mutex);
+		s.notes.Push(note);
+	} catch (...) {
+	}
+}
+
+// ---- Game thread only ------------------------------------------------------------------
+
+struct GameSide
+{
+	bool driving{ false };
+	bool savedRunning{ false };  // PlayerControls' walk/run before driving began
+	bool autoMoveSet{ false };
+	bool haveGait{ false };
+	Gait gait{ Gait::Run };
+	float target{ 0.0f };
+	std::uint32_t cleared{ 0 };  // times the game cleared auto-move while driving
+};
+
+GameSide g_game;
+
+// A SpeedMult change only takes effect when the game recomputes the player's speed;
+// a tiny carry weight change, made and taken back, makes it do that now.
+void NudgeSpeed(RE::ActorValueOwner* avo)
+{
+	avo->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kCarryWeight, 0.01f);
+	avo->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kCarryWeight, -0.01f);
+}
+
+// Moves our SpeedMult change to newDelta (from g_delta).
+void SetDelta(RE::ActorValueOwner* avo, float newDelta)
+{
+	const float old = g_delta.load();
+	if (newDelta == old)
+		return;
+	avo->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kSpeedMult, newDelta - old);
+	g_delta.store(newDelta);
+	NudgeSpeed(avo);
+}
+
+void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
+{
+	auto& data = controls->data;
+	auto& g = g_game;
+	if (!g.driving) {
+		g.driving = true;
+		g.savedRunning = data.running;
+		g.autoMoveSet = false;
+		g.haveGait = false;
+		g.cleared = 0;
+		{
+			auto& s = Share();
+			std::lock_guard lock(s.mutex);
+			s.ringCount = 0;
+			s.ringHead = 0;
+		}
+		PushNote({ .kind = NoteKind::Driving, .a = mph });
+	}
+
+	if (g.autoMoveSet && !data.autoMove)
+		++g.cleared;
+	data.autoMove = true;
+	g.autoMoveSet = true;
+	data.running = mph >= kRunFromMph;
+
+	const auto* const state = player->AsActorState();
+	const Gait gait = GaitFor(mph, state && state->IsSprinting(), state && state->IsSneaking());
+	const float target = SpeedMultFor(mph, gait);
+	auto* const avo = player->AsActorValueOwner();
+	const float current = avo->GetActorValue(RE::ActorValue::kSpeedMult);
+	if (!g.haveGait || gait != g.gait || std::fabs(current - target) > 0.5f) {
+		const float natural = current - g_delta.load();
+		SetDelta(avo, target - natural);
+		if (g.haveGait && gait != g.gait)
+			PushNote({ .kind = NoteKind::Gait, .a = g.target, .b = target, .from = g.gait, .to = gait });
+		g.gait = gait;
+		g.target = target;
+		g.haveGait = true;
+	}
+
+	const RE::NiPoint3 pos = player->GetPosition();
+	auto& s = Share();
+	std::lock_guard lock(s.mutex);
+	s.mph = mph;
+	s.speedMult = target;
+	s.gait = gait;
+	s.cleared = g.cleared;
+	if (std::isfinite(pos.x) && std::isfinite(pos.y)) {
+		s.ring[(s.ringHead + s.ringCount) % kRingSize] = Sample{ SteadyNowMs(), pos.x, pos.y };
+		if (s.ringCount < kRingSize)
+			++s.ringCount;
+		else
+			s.ringHead = (s.ringHead + 1) % kRingSize;
+	}
+}
+
+// actorValues: the player is there and in a game, so our SpeedMult change can be taken
+// back now. Otherwise it stays recorded in g_delta: the next save records it, and the
+// next load's revert drops it with the old game's player.
+void Stop(RE::PlayerCharacter* player, RE::PlayerControls* controls, bool actorValues, const char* reason)
+{
+	auto& g = g_game;
+	if (controls) {
+		if (g.autoMoveSet)
+			controls->data.autoMove = false;
+		controls->data.running = g.savedRunning;
+	}
+	if (actorValues && player)
+		SetDelta(player->AsActorValueOwner(), 0.0f);
+	g.driving = false;
+	g.autoMoveSet = false;
+	g.haveGait = false;
+	PushNote({ .kind = NoteKind::Stopped, .text = reason, .count = g.cleared });
+}
+
+void DriveTask(bool enabled, bool fresh, bool moving, float mph)
+{
+	if (g_reverted.exchange(false))
+		g_game.haveGait = false;  // a new game's player: apply the SpeedMult change afresh
+
+	DriveInputs in{ .enabled = enabled, .fresh = fresh, .moving = moving, .gameLoaded = Sampler::GameLoaded(), .menuOpen = false, .mounted = false, .dead = false, .sitting = false, .mph = mph };
+	if (auto* const ui = RE::UI::GetSingleton()) {
+		in.menuOpen = ui->GameIsPaused() || ui->IsMenuOpen(RE::MainMenu::MENU_NAME) ||
+		              ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME);
+	}
+	auto* const player = RE::PlayerCharacter::GetSingleton();
+	auto* const controls = RE::PlayerControls::GetSingleton();
+	if (!player || !controls) {
+		in.gameLoaded = false;
+	} else if (in.gameLoaded) {
+		in.mounted = player->IsOnMount();
+		in.dead = player->IsDead();
+		if (const auto* const state = player->AsActorState())
+			in.sitting = state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal;
+	}
+
+	const DriveDecision d = Decide(in);
+	if (d.drive)
+		Drive(player, controls, mph);
+	else if (g_game.driving)
+		Stop(player, controls, in.gameLoaded && player, d.reason);
+	g_driving.store(g_game.driving);
+}
+
+// ---- The co-save -----------------------------------------------------------------------
+
+void OnSave(SKSE::SerializationInterface* intfc)
+{
+	try {
+		const float delta = g_delta.load();
+		intfc->WriteRecord(kRecordType, kRecordVersion, delta);
+	} catch (...) {
+	}
+}
+
+void OnLoad(SKSE::SerializationInterface* intfc)
+{
+	try {
+		std::uint32_t type = 0;
+		std::uint32_t version = 0;
+		std::uint32_t length = 0;
+		while (intfc->GetNextRecordInfo(type, version, length)) {
+			if (type != kRecordType || version != kRecordVersion || length != sizeof(float))
+				continue;
+			float delta = 0.0f;
+			if (intfc->ReadRecordData(delta) == sizeof delta && std::isfinite(delta) && std::fabs(delta) <= kMaxDelta)
+				g_pendingUndo.store(delta);
+		}
+	} catch (...) {
+	}
+}
+
+// Before a load or a new game: our change belonged to the game being left.
+void OnRevert(SKSE::SerializationInterface*)
+{
+	g_delta.store(0.0f);
+	g_pendingUndo.store(0.0f);
+	g_reverted.store(true);
+}
+
+const char* const kNoSerialization =
+	"belt drive: no SKSE serialization interface; a save made while driving keeps the slower speed until the belt next "
+	"stops";
+
+}  // namespace
+
+// ---- BeltDriver --------------------------------------------------------------------------
+
+void BeltDriver::SetEnabled(bool enabled) noexcept
+{
+	g_enabled.store(enabled);
+	g_enabledSet.store(true);
+}
+
+void BeltDriver::RegisterCoSave() noexcept
+{
+	try {
+		const auto* const ser = SKSE::GetSerializationInterface();
+		if (!ser) {
+			spdlog::warn("{}", kNoSerialization);
+			return;
+		}
+		ser->SetUniqueID(kCoSaveId);
+		ser->SetSaveCallback(OnSave);
+		ser->SetLoadCallback(OnLoad);
+		ser->SetRevertCallback(OnRevert);
+	} catch (...) {
+	}
+}
+
+void BeltDriver::OnPostLoad() noexcept
+{
+	try {
+		const float undo = g_pendingUndo.exchange(0.0f);
+		if (undo == 0.0f)
+			return;
+		auto* const player = RE::PlayerCharacter::GetSingleton();
+		if (!player) {
+			PushNote({ .kind = NoteKind::Failed, .a = undo, .text = "no player to undo the save's SpeedMult change on" });
+			return;
+		}
+		auto* const avo = player->AsActorValueOwner();
+		avo->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kSpeedMult, -undo);
+		NudgeSpeed(avo);
+		PushNote({ .kind = NoteKind::Undid, .a = undo });
+	} catch (...) {
+		PushNote({ .kind = NoteKind::Failed, .text = "an exception undoing the save's SpeedMult change" });
+	}
+}
+
+bool BeltDriver::Start() noexcept
+{
+	try {
+		if (!SKSE::GetTaskInterface())
+			return false;
+		_thread = std::jthread([this](std::stop_token stop) { Run(stop); });
+		return true;
+	} catch (...) {
+		return false;
+	}
+}
+
+void BeltDriver::Run(std::stop_token stop) noexcept
+{
+	using Clock = std::chrono::steady_clock;
+	auto next = Clock::now() + kPoll;
+	while (!stop.stop_requested()) {
+		std::this_thread::sleep_until(next);
+		next += kPoll;
+		if (const auto now = Clock::now(); now > next)
+			next = now + kPoll;  // fell behind (PC asleep, debugger): resync rather than burst
+		Poll();
+	}
+}
+
+void BeltDriver::TryOpen(std::int64_t nowMs) noexcept
+{
+	_nextOpenMs = nowMs + kOpenRetryMs;
+	try {
+		HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, kBlockName);
+		if (!mapping) {
+			if (!_loggedNoBlock) {
+				_loggedNoBlock = true;
+				spdlog::info("belt drive: the helper's belt block isn't there yet; looking every 5 s");
+			}
+			return;
+		}
+		const void* view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, kBeltBlockSize);
+		if (!view) {
+			spdlog::warn("belt drive: found the helper's belt block but could not map it (error {})", GetLastError());
+			CloseHandle(mapping);
+			return;
+		}
+		_mapping = mapping;
+		_view = view;
+		spdlog::info("belt drive: found the helper's belt block");
+	} catch (...) {
+	}
+}
+
+bool BeltDriver::QueueTask(const BeltNow& belt) noexcept
+{
+	if (_pending.exchange(true))
+		return false;  // the last task hasn't run yet: never pile tasks up
+	try {
+		const auto* const tasks = SKSE::GetTaskInterface();
+		if (!tasks) {
+			_pending.store(false);
+			return false;
+		}
+		tasks->AddTask([this, belt]() { OnGameThread(belt); });
+		return true;
+	} catch (...) {
+		_pending.store(false);
+		return false;
+	}
+}
+
+void BeltDriver::OnGameThread(const BeltNow& belt) noexcept
+{
+	try {
+		DriveTask(belt.enabled, belt.fresh, belt.moving, belt.mph);
+	} catch (...) {
+		PushNote({ .kind = NoteKind::Failed, .text = "an exception on the game thread" });
+	}
+	_pending.store(false);
+}
+
+void BeltDriver::Poll() noexcept
+{
+	try {
+		const std::int64_t now = SteadyNowMs();
+		if (!_view && now >= _nextOpenMs)
+			TryOpen(now);
+		if (_view) {
+			const std::span<const std::byte, kBeltBlockSize> block(static_cast<const std::byte*>(_view), kBeltBlockSize);
+			if (const auto r = ReadBelt(block)) {
+				_freshness.Seen(r->seq, now);
+				_moving = r->moving;
+				_mph = r->mph;
+			}
+		}
+
+		const BeltNow belt{ .enabled = g_enabled.load(), .fresh = _view != nullptr && _freshness.Fresh(now), .moving = _moving, .mph = _mph };
+		if (g_enabledSet.load() && (!_enabledLogged || belt.enabled != _lastEnabled)) {
+			_enabledLogged = true;
+			_lastEnabled = belt.enabled;
+			spdlog::info(belt.enabled ? "belt drive: on (config.ini belt_drives)" : "belt drive: off (config.ini belt_drives)");
+		}
+
+		// Queue while driving (to keep the speed right and stop on time), while the belt
+		// moves (a menu may have closed), and whenever what this thread knows changed.
+		const auto tenths = [](float mph) { return std::lround(mph * 10.0f); };
+		const bool changed = belt.enabled != _queued.enabled || belt.fresh != _queued.fresh ||
+		                     belt.moving != _queued.moving || tenths(belt.mph) != tenths(_queued.mph);
+		const bool live = belt.enabled && belt.fresh && belt.moving;
+		if ((changed || live || g_driving.load()) && QueueTask(belt))
+			_queued = belt;
+
+		LogNotes();
+		MaybeReport(now);
+	} catch (...) {
+	}
+}
+
+void BeltDriver::LogNotes() noexcept
+{
+	try {
+		std::vector<Note> notes;
+		std::uint64_t dropped = 0;
+		{
+			auto& s = Share();
+			std::lock_guard lock(s.mutex);
+			s.notes.DrainTo(notes);
+			dropped = s.notes.TakeDropped();
+		}
+		for (const auto& n : notes) {
+			switch (n.kind) {
+			case NoteKind::Driving:
+				spdlog::info("belt drive: driving at {:.1f} mph", n.a);
+				break;
+			case NoteKind::Stopped:
+				if (n.count)
+					spdlog::info("belt drive: stopped ({}); the game cleared auto-move {} times while driving", n.text ? n.text : "?", n.count);
+				else
+					spdlog::info("belt drive: stopped ({})", n.text ? n.text : "?");
+				break;
+			case NoteKind::Gait:
+				spdlog::info("belt drive: gait {} -> {}, SpeedMult {:.1f} -> {:.1f}", GaitName(n.from), GaitName(n.to), n.a, n.b);
+				break;
+			case NoteKind::Undid:
+				spdlog::info("belt drive: undid SpeedMult delta {:.1f} from the save", n.a);
+				break;
+			case NoteKind::Failed:
+				spdlog::warn("belt drive: {}", n.text ? n.text : "?");
+				break;
+			}
+		}
+		if (dropped)
+			spdlog::warn("belt drive: {} log notes dropped", dropped);
+	} catch (...) {
+	}
+}
+
+void BeltDriver::MaybeReport(std::int64_t nowMs) noexcept
+{
+	try {
+		const bool driving = g_driving.load();
+		if (driving && !_wasDriving)
+			_nextReportMs = nowMs + kReportEveryMs;
+		_wasDriving = driving;
+		if (!driving || nowMs < _nextReportMs)
+			return;
+		_nextReportMs = nowMs + kReportEveryMs;
+
+		float mph = 0.0f;
+		float speedMult = 0.0f;
+		Gait gait = Gait::Run;
+		std::uint32_t cleared = 0;
+		std::vector<Sample> samples;
+		{
+			auto& s = Share();
+			std::lock_guard lock(s.mutex);
+			mph = s.mph;
+			speedMult = s.speedMult;
+			gait = s.gait;
+			cleared = s.cleared;
+			samples.reserve(s.ringCount);
+			for (std::size_t i = 0; i < s.ringCount; ++i)
+				samples.push_back(s.ring[(s.ringHead + i) % kRingSize]);
+		}
+
+		// Horizontal path length over the ring (turns included), skipping jumps no
+		// runner makes (fast travel, a load door).
+		double path = 0.0;
+		double spanMs = 0.0;
+		for (std::size_t i = 1; i < samples.size(); ++i) {
+			const double dt = static_cast<double>(samples[i].ms - samples[i - 1].ms);
+			const double d = std::hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
+			if (dt <= 0.0 || d / dt > 2.0)  // over 2000 units/s
+				continue;
+			path += d;
+			spanMs += dt;
+		}
+		const double targetUps = mph * kUnitsPerSecPerMph;
+		if (spanMs >= 3000.0) {
+			const double ups = path / (spanMs / 1000.0);
+			spdlog::info(
+				"belt drive: target {:.1f} mph ({:.0f} u/s), gait {}, SpeedMult {:.1f}, actual {:.0f} u/s ({:.1f} mph), "
+				"auto-move cleared {} times",
+				mph, targetUps, GaitName(gait), speedMult, ups, ups / kUnitsPerSecPerMph, cleared);
+		} else {
+			spdlog::info(
+				"belt drive: target {:.1f} mph ({:.0f} u/s), gait {}, SpeedMult {:.1f}, actual not measured yet, "
+				"auto-move cleared {} times",
+				mph, targetUps, GaitName(gait), speedMult, cleared);
+		}
+	} catch (...) {
+	}
+}
+
+}  // namespace sr

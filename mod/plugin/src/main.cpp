@@ -1,5 +1,6 @@
 #include "PCH.h"
 
+#include "BeltDriver.h"
 #include "Events.h"
 #include "Format.h"
 #include "GodMode.h"
@@ -250,6 +251,28 @@ namespace
         }
     }
 
+    // Game thread, at kDataLoaded: the belt drive's thread (it reads the helper's belt
+    // block; the game-thread work is its SKSE tasks). Leaked on purpose, like the sampler.
+    void StartBeltDriver()
+    {
+        static bool started = false;
+        if (started) {
+            return;
+        }
+        started = true;
+
+        try {
+            auto* const driver = new sr::BeltDriver();
+            if (driver->Start()) {
+                spdlog::info("belt driver started (belt block every 250 ms)");
+            } else {
+                spdlog::error("belt driver did not start: the belt won't move the character this session");
+            }
+        } catch (const std::exception& e) {
+            spdlog::error("belt driver: start failed: {}", e.what());
+        }
+    }
+
     // ---- config.ini, read off the game thread on each load event ----------------------
     //
     // Each load event (kDataLoaded, kPostLoadGame, kNewGame) takes a number and
@@ -324,6 +347,7 @@ namespace
                 return;
             }
             sr::ApplyVolumeBoost(settings.volumeBoost);
+            sr::BeltDriver::SetEnabled(settings.beltDrives);
             if (gameLoaded) {
                 sr::EnsureGodMode(settings.godMode);
             }
@@ -379,6 +403,7 @@ namespace
                 spdlog::info("data loaded");
                 StartTracking();
                 StartHelper();
+                StartBeltDriver();
                 OnLoadEvent(false);  // the main menu: no game loaded yet
                 break;
             case SKSE::MessagingInterface::kPreLoadGame:
@@ -388,12 +413,16 @@ namespace
                 // data is the load's success flag, cast to a pointer.
                 const bool loaded = message->data != nullptr;
                 sr::Sampler::SetGameLoaded(loaded);
+                if (loaded) {
+                    sr::BeltDriver::OnPostLoad();  // undo the save's SpeedMult change, if any
+                }
                 RegisterAtExit();
                 OnLoadEvent(loaded);
                 break;
             }
             case SKSE::MessagingInterface::kNewGame:
                 sr::Sampler::SetGameLoaded(true);
+                sr::BeltDriver::OnPostLoad();
                 RegisterAtExit();
                 OnLoadEvent(true);
                 break;
@@ -415,6 +444,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
         if (const auto* messaging = SKSE::GetMessagingInterface()) {
             messaging->RegisterListener(OnMessage);
         }
+        sr::BeltDriver::RegisterCoSave();
     } catch (...) {
     }
     return true;

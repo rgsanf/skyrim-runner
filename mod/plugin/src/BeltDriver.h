@@ -1,0 +1,80 @@
+#pragma once
+// The treadmill belt drives the character (config.ini [game] belt_drives).
+//
+// The driver's own thread reads the helper's belt block (formats section 5) every
+// 250 ms and queues at most one SKSE task at a time. The task runs on the game thread:
+// it decides (sr::Decide) and acts. While driving it holds:
+// - PlayerControls' auto-move and walk/run;
+// - one tracked temporary SpeedMult change, so the gait the player is in moves at the
+//   belt's speed.
+// When it stops, it takes all of that back.
+//
+// An SKSE co-save record holds the SpeedMult change at save time. Loading that save
+// undoes it, so a save never keeps it.
+//
+// Game-thread code never logs: it hands notes to the driver's thread, which logs them.
+// Nothing is sent to the treadmill; the helper only reads it.
+#include <atomic>
+#include <cstdint>
+#include <stop_token>
+#include <thread>
+
+#include "BeltDrive.h"
+
+namespace sr {
+
+class BeltDriver
+{
+public:
+	BeltDriver() = default;
+	BeltDriver(const BeltDriver&) = delete;
+	BeltDriver& operator=(const BeltDriver&) = delete;
+
+	// At kDataLoaded. False (logged by the caller) if the thread didn't start.
+	bool Start() noexcept;
+
+	// Any thread: config.ini's belt_drives, applied on every load event.
+	static void SetEnabled(bool enabled) noexcept;
+	// At SKSEPluginLoad: the co-save record that undoes the SpeedMult change in a save.
+	static void RegisterCoSave() noexcept;
+	// Game thread, at kPostLoadGame (a game loaded) and kNewGame: undoes the SpeedMult
+	// change the loaded save holds, if any.
+	static void OnPostLoad() noexcept;
+
+private:
+	struct BeltNow
+	{
+		bool enabled{ false };
+		bool fresh{ false };
+		bool moving{ false };
+		float mph{ 0.0f };
+	};
+
+	void Run(std::stop_token stop) noexcept;
+	void Poll() noexcept;
+	void TryOpen(std::int64_t nowMs) noexcept;
+	bool QueueTask(const BeltNow& belt) noexcept;
+	void OnGameThread(const BeltNow& belt) noexcept;
+	void LogNotes() noexcept;
+	void MaybeReport(std::int64_t nowMs) noexcept;
+
+	// The driver's thread only.
+	void* _mapping{ nullptr };  // HANDLE
+	const void* _view{ nullptr };
+	std::int64_t _nextOpenMs{ 0 };
+	bool _loggedNoBlock{ false };
+	BeltFreshness _freshness;
+	bool _moving{ false };
+	float _mph{ 0.0f };
+	BeltNow _queued{};
+	bool _enabledLogged{ false };
+	bool _lastEnabled{ true };
+	bool _wasDriving{ false };
+	std::int64_t _nextReportMs{ 0 };
+	std::uint64_t _exceptions{ 0 };
+
+	std::atomic<bool> _pending{ false };  // a task is queued and hasn't run yet
+	std::jthread _thread;                 // never joined: the plugin never destroys its BeltDriver
+};
+
+}  // namespace sr
