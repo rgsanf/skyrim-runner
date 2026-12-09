@@ -43,7 +43,13 @@ export default function SkyrimMapInner({
         .map((r) => ({ run: r, positions: projectLines(base, r.lines, r.gameLines) })),
     [runs, base],
   );
-  const preview = useMemo(() => (previewRoute ? projectLines(base, [previewRoute.points]) : null), [previewRoute, base]);
+  const preview = useMemo(
+    () =>
+      previewRoute
+        ? projectLines(base, [previewRoute.points], previewRoute.gamePoints && [previewRoute.gamePoints])
+        : null,
+    [previewRoute, base],
+  );
 
   return (
     <MapContainer

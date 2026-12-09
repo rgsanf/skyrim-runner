@@ -113,7 +113,9 @@ export const gameToMap: (x: number, y: number) => [number, number] = fitGameToMa
 /**
  * Map pixel -> game world position: the same kind of fit from the same control points, the other
  * way. Exact at the places; between them it is only as good as the paper map's proportions, so
- * the realistic map uses it only for what has no game position of its own (manual runs' routes).
+ * the realistic map uses it only for what has no game position of its own (tracked runs stored
+ * before they kept their game path). scripts/trace_game_roads.py fits the same way to carry the
+ * paper's roads into game units, as a guide to where the game's roads run.
  */
 export const mapToGame: (x: number, y: number) => [number, number] = fitGameToMap(
   CONTROL.map((c) => ({ game: c.px, px: c.game })),

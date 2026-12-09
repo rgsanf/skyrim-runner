@@ -4,6 +4,8 @@ type Pt = [number, number];
 
 export interface Route {
   points: Pt[];
+  /** The same path in game units, edge for edge, when routed with the game network too. */
+  gamePoints?: Pt[];
   lengthPx: number;
   /** Places on the path in order (junctions omitted), consecutive duplicates removed. */
   placeIds: string[];
@@ -45,7 +47,12 @@ function pushDistinct(list: string[], id: string) {
   if (list.at(-1) !== id) list.push(id);
 }
 
-export function shortestPath(net: RoadNetwork, from: string, to: string): Route | null {
+/**
+ * The shortest road from one node to another, by `net`'s lengths. With `game`, the same network in
+ * game units (ROAD_NETWORK_GAME: the same nodes and edges in the same order), the route carries the
+ * same edges' game-unit path too, so both maps draw one route.
+ */
+export function shortestPath(net: RoadNetwork, from: string, to: string, game?: RoadNetwork): Route | null {
   const adj = adjacency(net);
   if (!adj.has(from) || !adj.has(to)) return null;
 
@@ -77,9 +84,17 @@ export function shortestPath(net: RoadNetwork, from: string, to: string): Route 
   const steps: Step[] = [];
   for (let id = to; id !== from; id = prev.get(id)!.node) steps.unshift(prev.get(id)!.step);
 
-  const points: Pt[] = [];
   const placeIds: string[] = [];
   if (isPlace(from)) placeIds.push(from);
+  for (const step of steps) if (isPlace(step.to)) pushDistinct(placeIds, step.to);
+  const route: Route = { points: pathAlong(net, from, steps), lengthPx: dist.get(to)!, placeIds };
+  if (game) route.gamePoints = pathAlong(game, from, steps);
+  return route;
+}
+
+/** The polyline along `steps` from `from` on `net` (one point when there are no steps). */
+function pathAlong(net: RoadNetwork, from: string, steps: Step[]): Pt[] {
+  const points: Pt[] = [];
   if (steps.length === 0) {
     const n = net.nodes.find((x) => x.id === from)!;
     points.push([n.x, n.y]);
@@ -88,18 +103,21 @@ export function shortestPath(net: RoadNetwork, from: string, to: string): Route 
     const pts = net.edges[step.edge].points;
     const ordered = step.reversed ? [...pts].reverse() : pts;
     points.push(...(points.length ? ordered.slice(1) : ordered));
-    if (isPlace(step.to)) pushDistinct(placeIds, step.to);
   }
-  return { points, lengthPx: dist.get(to)!, placeIds };
+  return points;
 }
 
-export function routeForStops(net: RoadNetwork, stops: string[]): Route | null {
+/** The route through every stop in order, leg by leg (see shortestPath for `game`). */
+export function routeForStops(net: RoadNetwork, stops: string[], game?: RoadNetwork): Route | null {
   if (stops.length < 2) return null;
-  const route: Route = { points: [], lengthPx: 0, placeIds: [] };
+  const route: Route = { points: [], lengthPx: 0, placeIds: [], ...(game && { gamePoints: [] }) };
   for (let i = 1; i < stops.length; i++) {
-    const leg = shortestPath(net, stops[i - 1], stops[i]);
+    const leg = shortestPath(net, stops[i - 1], stops[i], game);
     if (!leg) return null;
     route.points.push(...(route.points.length ? leg.points.slice(1) : leg.points));
+    if (route.gamePoints && leg.gamePoints) {
+      route.gamePoints.push(...(route.gamePoints.length ? leg.gamePoints.slice(1) : leg.gamePoints));
+    }
     route.lengthPx += leg.lengthPx;
     for (const id of leg.placeIds) pushDistinct(route.placeIds, id);
   }

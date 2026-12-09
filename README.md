@@ -64,9 +64,9 @@ The realistic map is laid out in game units, so everything on it sits where it i
 - A tracked run is drawn along the path it recorded, with no road matching, fights included: the paper map holds a run's line still while a fight lasts, but here a chase is drawn where it went.
   Its fights sit where they happened.
 - Towns are drawn at their in-game map markers, using the paper map's icons.
-- A run logged by hand, and the run form's preview, follow the paper map's roads carried over by the inverse of the game-to-map fit (`mapToGame` in `lib/game-map.ts`).
-  That fit is exact at the towns but only as good as the paper map's proportions in between, so these routes can sit beside the real roads.
-- Tracked runs stored before the realistic map existed have no recorded path on the run yet, so they fall back the same way until the owner clicks **Redraw tracked runs**.
+- A run logged by hand, and the run form's preview, take the same route as on the paper map, drawn along the game's own roads (`lib/road-network-game.json`, see "Roads in game units" below).
+- Tracked runs stored before the realistic map existed have no recorded path on the run yet, so they fall back to their paper line carried over by the inverse of the game-to-map fit (`mapToGame` in `lib/game-map.ts`) until the owner clicks **Redraw tracked runs**.
+  That fit is exact at the towns but only as good as the paper map's proportions in between, so such a line can sit beside the real roads.
 
 **The tiles.** Each of UESP's renders, day and night, comes as 120 PNGs (`overhead_<cx>_<cy>.png`, each 4500×4500 px covering 9×9 game cells, centred on cell `cx, cy`), about 4 GB.
 `scripts/build_satellite.py` pastes them into one 54000×45000 px canvas (8.192 game units per pixel) and cuts it into 512 px WebP tiles, zoom 0 being full resolution: about 12,500 files and 0.4 GB.
@@ -112,6 +112,12 @@ path and a crossed-swords marker at each fight, and the run list shows the numbe
 fights and a height profile under the selected run. The owner can edit only its notes and
 color.
 
+On the paper map a tracked run keeps to the printed roads wherever the runner was on a road, and is drawn where they went only where they left the roads (`lib/road-match.ts`).
+Two things put the runner on a road: being near it where the game has it (the same roads in game units), or near where the paper draws it once the path is carried onto the paper map.
+The first keeps the line on a printed road the paper draws up to about 40 map units from where the road really runs; the second covers roads the paper draws but the game only has as a worn path.
+A place along a game road is drawn at the matching place along the paper's drawing of it, so the line doesn't jump where the two are drawn in different proportions.
+Runs uploaded before this get it when the owner clicks "Redraw tracked runs".
+
 A tracked run's Time counts the fighting too. The treadmill's clock stops whenever the belt
 stops, so the site adds the seconds the belt stood still during fights with a kill. A stop
 with no kill isn't added, and combat while the belt kept moving isn't counted twice. Pace and
@@ -155,6 +161,7 @@ map markers" under "Re-tracing roads or icons" below to regenerate them.
 | Places: icon box and center in map units | `lib/places.json` |
 | Town icons cut out of the map art, layered above the routes | `public/icons/*.webp` |
 | Road network: places, junctions, and traced road polylines | `lib/road-network.json` |
+| The same roads in game units, along the game's own roads | `lib/road-network-game.json`, `scripts/trace_game_roads.py` |
 | Shortest road route through the stops (Dijkstra) | `lib/routing.ts` |
 | Story miles (stored with tracked runs, not shown): one miles-per-pixel factor fitted to 36 known capital-to-capital road distances | `lib/skyrim-miles.ts` |
 | Totals, holds visited, miles per week | `lib/stats.ts` |
@@ -206,6 +213,21 @@ The lines were then smoothed along their length (Gaussian, sigma 10 map units, e
 The south road, from Ivarstead to the Helgen-Riften road, was drawn by hand on this map so it passes clear of the town's label.
 Where a traced road is one the map prints, the printed road is kept.
 A junction that only unprinted roads meet (`j-ivar-n`) isn't snapped onto the map's ink.
+
+**Roads in game units.** `lib/road-network-game.json` has the same nodes and edges as `lib/road-network.json`, in the same order, each edge following its road as it runs in the game.
+The realistic map draws logged runs on it, and the paper map matches tracked runs against it.
+`scripts/trace_game_roads.py` reads the game's `.esm` files (offline, like the map markers below; Python 3 with NumPy and SciPy) for what counts as road: the road pieces laid along the game's roads, bridges, terrain painted with the path textures, and long thin strips of the default dirt texture (some mountain roads, like the pass east of Helgen, are painted with it).
+Each edge is the cheapest way between its ends over those, staying near where the paper map draws the road; places sit at their map markers and each junction where its roads meet.
+Where the game has no road at all (the pass by Labyrinthian), the edge follows the paper's road carried into game units.
+It takes a few minutes.
+
+```bash
+python -I scripts/trace_game_roads.py --data "X:/Program Files (x86)/Steam/steamapps/common/SkyrimVR/Data"
+npm test   # checks it has the paper network's nodes and edges
+```
+
+It prints each edge's length, how much of it runs on road pieces, trails, dirt strips or the paper's line, and its longest jump between them.
+Re-run it after changing `lib/road-network.json`.
 
 **Icons.** Each place's `box` in `lib/places.json` is the icon's bounding box, in map units.
 The icons are cut from the canvas `build_map.py` writes, so run that first. After changing a box:

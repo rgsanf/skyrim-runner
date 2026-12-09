@@ -1,7 +1,7 @@
 import type { MapFocus, MapRun } from "@/components/map/types";
 import { foeText } from "./foes";
 import { PLACE_BY_ID } from "./places";
-import { ROAD_NETWORK } from "./road-network";
+import { ROAD_NETWORK, ROAD_NETWORK_GAME } from "./road-network";
 import { routeForStops } from "./routing";
 import type { Foe } from "./tracked-types";
 import type { Run } from "./types";
@@ -36,9 +36,11 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
       for (const f of run.tracked.fights) if (f.px) fights.push({ px: f.px, game: f.game, label: fightLabel(f) });
       if (lines.length === 0 && fights.length === 0) return;
     } else {
-      const route = routeForStops(ROAD_NETWORK, run.stops);
+      // Its route on the paper map's roads, and the same roads as they run in the game.
+      const route = routeForStops(ROAD_NETWORK, run.stops, ROAD_NETWORK_GAME);
       if (!route) return;
       lines = [route.points];
+      if (route.gamePoints) gameLines = [route.gamePoints];
     }
     const emphasis: MapRun["emphasis"] = formOpen
       ? "dim"
@@ -99,8 +101,10 @@ export function focusFor(runs: Run[], selectedRunId: string | null): MapFocus | 
     const game = run.tracked.pathGame?.flat();
     return px.length >= 2 ? { px, ...(game && game.length >= 2 && { game }) } : null;
   }
-  const px = routeForStops(ROAD_NETWORK, run.stops)?.points ?? [];
-  return px.length >= 2 ? { px } : null;
+  const route = routeForStops(ROAD_NETWORK, run.stops, ROAD_NETWORK_GAME);
+  const px = route?.points ?? [];
+  const game = route?.gamePoints ?? [];
+  return px.length >= 2 ? { px, ...(game.length >= 2 && { game }) } : null;
 }
 
 /** Places to light up: the form's stops while it's open, otherwise every stop of the visible runs. */

@@ -25,6 +25,38 @@ const fx: RoadNetwork = {
 const lenAB = Math.hypot(5, 1) * 2;
 const lenBC = 10;
 
+// The same network in other units: every point scaled by 100 (the game network's role).
+const fxGame: RoadNetwork = {
+  nodes: fx.nodes.map((n) => ({ ...n, x: n.x * 100, y: n.y * 100 })),
+  edges: fx.edges.map((e) => ({ ...e, points: e.points.map(([x, y]): [number, number] => [x * 100, y * 100]) })),
+};
+const times100 = (pts: [number, number][]) => pts.map(([x, y]): [number, number] => [x * 100, y * 100]);
+
+describe("routes in game units", () => {
+  it("carry the same edges' points from the game network, reversed where travelled backwards", () => {
+    const r = shortestPath(fx, "C", "A", fxGame)!;
+    expect(r.gamePoints).toEqual(times100(r.points));
+    expect(r.lengthPx).toBeCloseTo(lenAB + lenBC);
+  });
+
+  it("are chosen by the paper network's lengths, whatever the game network's", () => {
+    // Make the game's A–B–C road very long: the route still goes that way, as the paper's does.
+    const longer: RoadNetwork = { ...fxGame, edges: fxGame.edges.map((e, k) => (k === 0 ? { ...e, points: [[0, 0], [500, 90000], [1000, 0]] } : e)) };
+    const r = shortestPath(fx, "A", "C", longer)!;
+    expect(r.placeIds).toEqual(["A", "B", "C"]);
+    expect(r.gamePoints).toEqual([[0, 0], [500, 90000], [1000, 0], [2000, 0]]);
+  });
+
+  it("join leg by leg through every stop", () => {
+    const r = routeForStops(fx, ["A", "C", "B"], fxGame)!;
+    expect(r.gamePoints).toEqual(times100(r.points));
+  });
+
+  it("are left out without a game network", () => {
+    expect(routeForStops(fx, ["A", "C"])).not.toHaveProperty("gamePoints");
+  });
+});
+
 describe("shortestPath", () => {
   it("takes the shorter road and lists the places on it", () => {
     const r = shortestPath(fx, "A", "C")!;

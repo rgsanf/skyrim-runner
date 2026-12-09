@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAPITAL_IDS, PLACES } from "./places";
-import { ROAD_NETWORK } from "./road-network";
+import markers from "./game-markers.json";
+import { ROAD_NETWORK, ROAD_NETWORK_GAME } from "./road-network";
 
 const nodeById = Object.fromEntries(ROAD_NETWORK.nodes.map((n) => [n.id, n]));
 
@@ -74,5 +75,27 @@ describe("road network", () => {
     const passesNear = (px: number, py: number, r: number) => e.points.some(([x, y]) => Math.hypot(x - px, y - py) <= r);
     expect(passesNear(1590, 680, 8)).toBe(true); // the printed road south of the river, just before the bridge
     expect(e.points.some(([x, y]) => x > 1490 && x < 1565 && y < 650)).toBe(false); // the mountain drawing north of the river
+  });
+});
+
+describe("road network in game units", () => {
+  it("has the paper network's nodes and edges, in the same order", () => {
+    expect(ROAD_NETWORK_GAME.nodes.map((n) => n.id)).toEqual(ROAD_NETWORK.nodes.map((n) => n.id));
+    expect(ROAD_NETWORK_GAME.edges.map((e) => [e.a, e.b])).toEqual(ROAD_NETWORK.edges.map((e) => [e.a, e.b]));
+  });
+
+  it("puts every place at its map marker", () => {
+    for (const p of PLACES) {
+      const marker = markers.allNamed.find((m) => m.name === p.name)!;
+      expect(ROAD_NETWORK_GAME.nodes.find((n) => n.id === p.id)).toMatchObject({ x: marker.x, y: marker.y });
+    }
+  });
+
+  it("starts and ends every edge exactly at its nodes", () => {
+    const at = Object.fromEntries(ROAD_NETWORK_GAME.nodes.map((n) => [n.id, [n.x, n.y]]));
+    for (const e of ROAD_NETWORK_GAME.edges) {
+      expect(e.points[0]).toEqual(at[e.a]);
+      expect(e.points.at(-1)).toEqual(at[e.b]);
+    }
   });
 });

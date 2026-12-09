@@ -18,7 +18,7 @@ import { useMapStyle } from "@/hooks/useMapStyle";
 import { useRealisticLight } from "@/hooks/useRealisticLight";
 import { useUnit } from "@/hooks/useUnit";
 import { appendStop, focusFor, highlightFor, mapRunsFor, stopNames, trackedListLabel } from "@/lib/page-view";
-import { ROAD_NETWORK } from "@/lib/road-network";
+import { ROAD_NETWORK, ROAD_NETWORK_GAME } from "@/lib/road-network";
 import { routeForStops } from "@/lib/routing";
 import { summarize, weeklyMiles } from "@/lib/stats";
 import type { RunInput } from "@/lib/types";
@@ -52,7 +52,7 @@ export default function Home() {
     [runs, hiddenIds, selectedRunId, formOpen, editingRunId],
   );
   const previewRoute = useMemo(
-    () => (formOpen && formStops.length >= 2 ? routeForStops(ROAD_NETWORK, formStops) : null),
+    () => (formOpen && formStops.length >= 2 ? routeForStops(ROAD_NETWORK, formStops, ROAD_NETWORK_GAME) : null),
     [formOpen, formStops],
   );
   const highlightPlaceIds = useMemo(

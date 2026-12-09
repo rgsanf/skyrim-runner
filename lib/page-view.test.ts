@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appendStop, fightLabel, fightLine, focusFor, highlightFor, mapRunsFor, trackedListLabel } from "./page-view";
-import { ROAD_NETWORK } from "./road-network";
+import { ROAD_NETWORK, ROAD_NETWORK_GAME } from "./road-network";
 import { routeForStops } from "./routing";
 import type { Run } from "./types";
 
@@ -112,7 +112,13 @@ describe("mapRunsFor", () => {
     expect(m[0].gameLines).toEqual(game);
     expect(m[0].fights).toEqual([{ px: [10, 12], game: [1050, 2050], label: "Fight · 1:42 · 2 kills · 9 hits" }]);
     expect(mapRunsFor([tracked("t2")], { hiddenIds: none, selectedRunId: null })[0]).not.toHaveProperty("gameLines");
-    expect(mapRunsFor([r1], { hiddenIds: none, selectedRunId: null })[0]).not.toHaveProperty("gameLines");
+  });
+
+  it("logged run is drawn along its route on the paper's roads, and on the game's", () => {
+    const route = routeForStops(ROAD_NETWORK, r1.stops, ROAD_NETWORK_GAME)!;
+    const m = mapRunsFor([r1], { hiddenIds: none, selectedRunId: null })[0];
+    expect(m.lines).toEqual([route.points]);
+    expect(m.gameLines).toEqual([route.gamePoints]);
   });
 
   it("off-map fights are left out", () => {
@@ -229,8 +235,9 @@ describe("focusFor", () => {
     expect(focusFor([r1], null)).toBeNull();
     expect(focusFor([r1], "nope")).toBeNull();
   });
-  it("gives a manual run's route points", () => {
-    expect(focusFor([r1], "r1")).toEqual({ px: routeForStops(ROAD_NETWORK, r1.stops)!.points });
+  it("gives a manual run's route points, on the paper's roads and the game's", () => {
+    const route = routeForStops(ROAD_NETWORK, r1.stops, ROAD_NETWORK_GAME)!;
+    expect(focusFor([r1], "r1")).toEqual({ px: route.points, game: route.gamePoints });
   });
   it("gives a tracked run's flattened path, and its game path when it has one", () => {
     expect(focusFor([tracked("t1")], "t1")).toEqual({ px: pieces.flat() });

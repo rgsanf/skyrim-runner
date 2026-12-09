@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import sample from "../fixtures/tracked-run.sample.json";
 import run1208 from "../fixtures/tracked-run-2026-12-08.json";
 import { gameToMap } from "./game-map";
-import { matchPiece, matchPx } from "./road-match";
+import { matchPiece, matchTrack, type Roads } from "./road-match";
 import { ROAD_NETWORK } from "./road-network";
 import { deriveTrackedInfo } from "./track";
 import type { TrackedRunUpload, TrackPoint, UploadFight } from "./tracked-types";
@@ -46,6 +46,21 @@ function distToPolyline(p: Pt, pts: Pt[]): number {
   return best;
 }
 const distToRoads = (p: Pt, net: RoadNetwork) => Math.min(...net.edges.map((e) => distToPolyline(p, e.points)));
+
+// Game units per map px in these tests (the real fit's is ~230).
+const SCALE = 200;
+const toGame = (p: Pt): Pt => [p[0] * SCALE, p[1] * SCALE];
+const toPaper = (x: number, y: number): Pt => [x / SCALE, y / SCALE];
+/** A network in game units drawn as `net` (map px) through toGame. */
+const gameOf = (net: RoadNetwork): RoadNetwork => ({
+  nodes: net.nodes.map((n) => ({ ...n, x: n.x * SCALE, y: n.y * SCALE })),
+  edges: net.edges.map((e) => ({ ...e, points: e.points.map((q) => toGame(q)) })),
+});
+/** Roads where the game's are where the paper draws them. */
+const sameRoads = (net: RoadNetwork): Roads => ({ paper: net, game: gameOf(net), toPaper });
+/** matchTrack for a walk given in map px, on roads the game has where the paper draws them. */
+const matchPx = (t: number[], pts: Pt[], fights: { startSec: number; endSec: number }[], net: RoadNetwork) =>
+  matchTrack(t, pts.map(toGame), fights, sameRoads(net));
 
 /** One point a second along a polyline, 1 px apart. */
 function walk(pts: Pt[], stepPx = 1): Pt[] {
@@ -168,6 +183,62 @@ describe("matchPx", () => {
   });
 });
 
+describe("matchTrack with the game's roads", () => {
+  // The paper draws a–j–b along y = 500; the game has that road 35 px further south (beyond the
+  // fit's reach, as a paper road can be in places) and its road from j down to c straight, which
+  // one paper drawing has straight too and another 50 px to the east, with a loop part way down.
+  const game: RoadNetwork = gameOf({
+    nodes: NET.nodes.map((n) => (n.id === "c" ? n : { ...n, y: n.y + (n.id === "d" ? 0 : 35) })),
+    edges: [
+      { a: "a", b: "j-1", points: line([100, 535], [500, 535]) },
+      { a: "j-1", b: "b", points: line([500, 535], [900, 535]) },
+      { a: "j-1", b: "c", points: line([500, 535], [500, 900]) },
+      { a: "b", b: "d", points: [[900, 535], ...curve.slice(1)] },
+    ],
+  });
+  const roads: Roads = { paper: NET, game, toPaper };
+  const looped: Pt[] = [[500, 500], [550, 520], [550, 640], [590, 640], [590, 700], [550, 700], [550, 880], [500, 900]];
+  const paper: RoadNetwork = { ...NET, edges: NET.edges.map((e) => (e.b === "c" ? { ...e, points: looped } : e)) };
+
+  it("draws a walk along the game's road on the paper's, even where the paper draws it 35 px away", () => {
+    const pts = walk([[150, 535], [850, 535]]).map(toGame);
+    const { line } = matchTrack(times(pts.length), pts, [], roads);
+    for (const p of line) expect(Math.abs(p[1] - 500)).toBeLessThan(1);
+    expect(line[0][0]).toBeCloseTo(150, 0);
+    expect(line.at(-1)![0]).toBeCloseTo(850, 0);
+  });
+
+  it("puts a place along a road where the paper's drawing of it matches, not by its share of the length", () => {
+    // (500, 800) on the game's j–c is beside (550, 800) on the paper's; its share of the length
+    // would put it at (550, 784), the paper's loop being longer than the game has.
+    const pts = walk([[500, 540], [500, 800]]).map(toGame);
+    const { line } = matchTrack(times(pts.length), pts, [], { paper, game, toPaper });
+    const end = line.at(-1)!;
+    expect(Math.hypot(end[0] - 550, end[1] - 800)).toBeLessThan(5);
+    // On the roads, but for the loop's square corners, which the drawing rounds.
+    for (const p of line) expect(distToRoads(p, paper)).toBeLessThan(3);
+  });
+
+  it("keeps to a switchback's own leg when the runner strays toward the other", () => {
+    // The game's road a–z doubles back on itself 12 px (2400 units) apart; the paper draws it
+    // straight, far from both legs. Every 20th point strays 6.5 px toward the other leg.
+    const hairpin: Pt[] = [...line([100, 300], [700, 300]), ...line([700, 312], [100, 312])];
+    const roadsZ: Roads = {
+      paper: { nodes: [{ id: "a", x: 100, y: 100 }, { id: "z", x: 700, y: 100 }], edges: [{ a: "a", b: "z", points: line([100, 100], [700, 100]) }] },
+      game: gameOf({ nodes: [{ id: "a", x: 100, y: 300 }, { id: "z", x: 100, y: 312 }], edges: [{ a: "a", b: "z", points: hairpin }] }),
+      toPaper,
+    };
+    const pts = walk([[150, 300], [650, 300]]).map((p, i): Pt => (i % 20 === 10 ? [p[0], p[1] + 6.5] : p)).map(toGame);
+    const { line: drawn } = matchTrack(times(pts.length), pts, [], roadsZ);
+    for (const p of drawn) expect(Math.abs(p[1] - 100)).toBeLessThan(1);
+  });
+
+  it("refuses a game network whose edges aren't the paper's", () => {
+    const pts = walk([[150, 535], [250, 535]]).map(toGame);
+    expect(() => matchTrack(times(pts.length), pts, [], { paper: NET, game: { ...game, edges: game.edges.slice(1) }, toPaper })).toThrow();
+  });
+});
+
 describe("the 2026-12-08 run", () => {
   const u: TrackedRunUpload = {
     ...(sample as unknown as TrackedRunUpload),
@@ -203,7 +274,7 @@ describe("the 2026-12-08 run", () => {
     }
   });
 
-  it("keeps to the roads for at least half of its length", () => {
+  it("keeps to the roads for at least 70% of its length", () => {
     let on = 0;
     let all = 0;
     for (const piece of info.pathPx) {
@@ -214,6 +285,6 @@ describe("the 2026-12-08 run", () => {
         if (distToRoads(mid, ROAD_NETWORK) <= 2) on += len;
       }
     }
-    expect(on / all).toBeGreaterThanOrEqual(0.5);
+    expect(on / all).toBeGreaterThanOrEqual(0.7);
   });
 });
