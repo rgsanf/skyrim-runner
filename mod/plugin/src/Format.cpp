@@ -558,21 +558,41 @@ bool AnyNoCase(std::string_view value, std::span<const std::string_view> words)
 	return std::ranges::any_of(words, [value](std::string_view w) { return EqualsNoCase(value, w); });
 }
 
-// god_mode's words (ASCII case ignored). Anything else means on, and is logged.
-constexpr std::array<std::string_view, 4> kGodModeOff{ "off", "false", "0", "no" };
-constexpr std::array<std::string_view, 4> kGodModeOn{ "on", "true", "1", "yes" };
+// The on/off settings' words (god_mode, belt_drives; ASCII case ignored). Anything
+// else means on, and is logged.
+constexpr std::array<std::string_view, 4> kOffWords{ "off", "false", "0", "no" };
+constexpr std::array<std::string_view, 4> kOnWords{ "on", "true", "1", "yes" };
+
+// An on/off [game] setting: on unless one of kOffWords.
+bool OnUnlessOff(std::string_view configIni, std::string_view key)
+{
+	const auto value = IniValue(configIni, "game", key);
+	return !value || !AnyNoCase(*value, kOffWords);
+}
+
+// The warning for an on/off [game] setting set to a word that is neither.
+void WarnOnOff(std::string_view configIni, std::string_view key, std::vector<std::string>& out)
+{
+	if (const auto v = IniValue(configIni, "game", key);
+		v && !v->empty() && !AnyNoCase(*v, kOffWords) && !AnyNoCase(*v, kOnWords))
+		out.push_back(std::format("config: {} \"{}\" not understood, using on", key, *v));
+}
 
 }  // namespace
 
 bool GodModeWanted(std::string_view configIni)
 {
-	const auto value = IniValue(configIni, "game", "god_mode");
-	return !value || !AnyNoCase(*value, kGodModeOff);
+	return OnUnlessOff(configIni, "god_mode");
+}
+
+bool BeltDrivesWanted(std::string_view configIni)
+{
+	return OnUnlessOff(configIni, "belt_drives");
 }
 
 GameSettings ParseGameSettings(std::string_view configIni)
 {
-	return GameSettings{ .volumeBoost = VolumeBoost(configIni), .godMode = GodModeWanted(configIni) };
+	return GameSettings{ .volumeBoost = VolumeBoost(configIni), .godMode = GodModeWanted(configIni), .beltDrives = BeltDrivesWanted(configIni) };
 }
 
 std::vector<std::string> GameSettingsWarnings(std::string_view configIni)
@@ -580,9 +600,8 @@ std::vector<std::string> GameSettingsWarnings(std::string_view configIni)
 	std::vector<std::string> out;
 	if (const auto v = IniValue(configIni, "game", "volume_boost"); v && !v->empty() && !ParseVolumeBoost(*v))
 		out.push_back(std::format("config: volume_boost \"{}\" not understood, using {}x", *v, kDefaultVolumeBoost));
-	if (const auto v = IniValue(configIni, "game", "god_mode");
-		v && !v->empty() && !AnyNoCase(*v, kGodModeOff) && !AnyNoCase(*v, kGodModeOn))
-		out.push_back(std::format("config: god_mode \"{}\" not understood, using on", *v));
+	WarnOnOff(configIni, "god_mode", out);
+	WarnOnOff(configIni, "belt_drives", out);
 	return out;
 }
 

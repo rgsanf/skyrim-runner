@@ -520,6 +520,23 @@ TEST_CASE("GodModeWanted: a missing key, a commented-out key or one outside [gam
 	CHECK_FALSE(GodModeWanted("[game]\ngod_mode = off\n[game]\ngod_mode = on\n"));  // the first one wins
 }
 
+// ---- BeltDrivesWanted -------------------------------------------------------------
+
+TEST_CASE("BeltDrivesWanted: on by default; off only for off, false, 0 or no, in any case")
+{
+	CHECK(BeltDrivesWanted(""));
+	CHECK(BeltDrivesWanted("[game]\nbelt_drives = on\n"));
+	CHECK(BeltDrivesWanted("[game]\nbelt_drives = sometimes\n"));
+	CHECK(BeltDrivesWanted("[site]\nbelt_drives = off\n"));
+	CHECK_FALSE(BeltDrivesWanted("[game]\nbelt_drives = off\n"));
+	CHECK_FALSE(BeltDrivesWanted("[game]\nbelt_drives = False\n"));
+	CHECK_FALSE(BeltDrivesWanted("[game]\nbelt_drives = 0\n"));
+	CHECK_FALSE(BeltDrivesWanted("[game]\r\nBELT_DRIVES = NO\r\n"));
+	CHECK(ParseGameSettings("").beltDrives);
+	CHECK_FALSE(ParseGameSettings("[game]\nbelt_drives = off\n").beltDrives);
+	CHECK(ParseGameSettings("[game]\nbelt_drives = off\n").godMode);  // each setting its own
+}
+
 // ---- GameSettingsWarnings: set but not understood ---------------------------------
 
 namespace {
@@ -539,6 +556,16 @@ TEST_CASE("GameSettingsWarnings: both, volume_boost first, each as written (trim
 	CHECK(GameSettingsWarnings("[game]\ngod_mode = sure\nvolume_boost = \tloud \n") ==
 		Lines{ R"(config: volume_boost "loud" not understood, using 4x)",
 			R"(config: god_mode "sure" not understood, using on)" });
+}
+
+TEST_CASE("GameSettingsWarnings: a belt_drives value not understood is listed, after god_mode's")
+{
+	CHECK(GameSettingsWarnings("[game]\nbelt_drives = sometimes\n") ==
+		Lines{ R"(config: belt_drives "sometimes" not understood, using on)" });
+	CHECK(GameSettingsWarnings("[game]\nbelt_drives = maybe\ngod_mode = sure\n") ==
+		Lines{ R"(config: god_mode "sure" not understood, using on)",
+			R"(config: belt_drives "maybe" not understood, using on)" });
+	CHECK(GameSettingsWarnings("[game]\nbelt_drives = off\nbelt_drives_x = 1\n").empty());
 }
 
 TEST_CASE("GameSettingsWarnings: every volume_boost the parser ignores is listed")

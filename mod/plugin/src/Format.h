@@ -105,6 +105,10 @@ std::string VolumeBoostLogLine(float gain, std::string_view route);
 // that isn't on, true, 1 or yes either is listed by GameSettingsWarnings).
 bool GodModeWanted(std::string_view configIni);
 
+// belt_drives under [game]: whether the treadmill belt moves the character. Read
+// exactly as god_mode is: false only for off, false, 0 or no.
+bool BeltDrivesWanted(std::string_view configIni);
+
 // Every [game] setting the plugin applies on a load event, parsed from one read
 // of config.ini (a worker thread reads and parses; the game thread applies). A new
 // [game] setting gets a field here, so it rides the same read.
@@ -112,6 +116,7 @@ struct GameSettings
 {
 	float volumeBoost{ kDefaultVolumeBoost };
 	bool godMode{ true };
+	bool beltDrives{ true };
 };
 GameSettings ParseGameSettings(std::string_view configIni);
 
@@ -119,9 +124,11 @@ GameSettings ParseGameSettings(std::string_view configIni);
 // worker, volume_boost first:
 //   config: volume_boost "6 ; louder" not understood, using 4x
 //   config: god_mode "off ; no god mode" not understood, using on
+//   config: belt_drives "sometimes" not understood, using on
 // The value is shown trimmed, as read. A missing or empty value just means the
-// default and isn't listed; nor is a volume_boost that's only clamped. god_mode is
-// understood as off, false, 0 or no, and on, true, 1 or yes (ASCII case ignored).
+// default and isn't listed; nor is a volume_boost that's only clamped. god_mode and
+// belt_drives are understood as off, false, 0 or no, and on, true, 1 or yes (ASCII
+// case ignored).
 std::vector<std::string> GameSettingsWarnings(std::string_view configIni);
 
 }  // namespace fmt_
