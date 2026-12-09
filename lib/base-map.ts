@@ -93,9 +93,7 @@ export function realisticMap(tilesUrl: string): BaseMap {
       tileSize,
       minNativeZoom,
       maxNativeZoom,
-      attribution:
-        'Map: <a href="https://en.uesp.net/wiki/Skyrim:Maps" target="_blank" rel="noopener">UESP</a>, ' +
-        '<a href="https://creativecommons.org/licenses/by-sa/2.5/" target="_blank" rel="noopener">CC BY-SA 2.5</a>',
+      attribution: 'Map: <a href="https://en.uesp.net/wiki/Skyrim:Maps" target="_blank" rel="noopener">UESP</a>',
     },
     maxZoom: (fit) => Math.max(fit, maxNativeZoom + 1), // one step past full resolution
     fromPx: (x, y) => {
