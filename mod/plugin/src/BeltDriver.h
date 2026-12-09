@@ -42,6 +42,8 @@ public:
 	// Any thread: config.ini's belt_speed_scale (how many times the belt's speed the
 	// character moves), applied on every load event. Not a positive number: ignored.
 	static void SetSpeedScale(float scale) noexcept;
+	// config.ini belt_speed_test: the blind speed test (sr::SpeedTest) in place of the scale.
+	static void SetSpeedTest(bool on) noexcept;
 	// At SKSEPluginLoad: the co-save record that undoes the SpeedMult change in a save.
 	static void RegisterCoSave() noexcept;
 	// Game thread, at kSaveGame (before the game writes the save): takes the SpeedMult
@@ -80,6 +82,7 @@ private:
 	bool _enabledLogged{ false };
 	bool _lastEnabled{ true };
 	float _loggedScale{ 0.0f };
+	bool _loggedTest{ false };
 	bool _wasDriving{ false };
 	std::int64_t _nextReportMs{ 0 };
 	std::int64_t _nextGuardMs{ 0 };

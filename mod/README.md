@@ -16,7 +16,7 @@ This mod records your treadmill runs while you play Skyrim VR and posts them to 
 
 ## Install
 
-1. Build the package (see "Building the package" below) or get `SkyrimRunner-0.3.3.zip`. To upgrade, remove the old version in Vortex first, then install the new zip.
+1. Build the package (see "Building the package" below) or get `SkyrimRunner-0.3.4.zip`. To upgrade, remove the old version in Vortex first, then install the new zip.
 2. In Vortex, open Mods, then Install From File, and pick the zip.
 3. Enable the mod and deploy.
 
@@ -71,6 +71,7 @@ belt_speed_scale = 1.5
 - `volume_boost`: How much louder Skyrim's own audio is, from 1 to 8. The default is 4. A value of 1 means no boost, and anything outside 1 to 8 is clamped to that range. A limiter keeps loud moments from clipping.
 - `belt_drives`: While the belt moves, your character runs forward on their own, at the belt's speed times `belt_speed_scale`. Below 3.5 mph on the belt they walk. They stop when the belt stops, and within 2 seconds if the helper stops sending the belt's speed. Sprint doesn't change the speed. Every second the plugin checks how far your character really went and corrects the speed, so the game's state (sneaking, a drawn weapon, a VR quirk) can't throw it off; while you're stopped by a wall or a rock, it holds its last setting rather than pushing harder. While `belt_drives` is on you never stay sneaking: if the game puts you in sneak (a save made while sneaking, say), the plugin asks the game to stand you up with its own script command, `Actor.StartSneaking`, which ends sneaking. Driving pauses while a menu or conversation is open, while you're mounted or sitting, and after death. Set `belt_drives = off` (or `false`, `0` or `no`) to move with the thumbstick as before.
 - `belt_speed_scale`: How many times the belt's speed your character moves, from 0.5 to 3. The default is 1.5, so 3 mph on the belt is 4.5 mph in Skyrim's own units. Skyrim's unit is real (70 units to a metre, which puts its people at life size), but its buildings and furniture are about 1.2 times real size: a farmhouse door is 2.5 m tall and a table 0.89 m. On top of that, motion looks slower than it is in a headset. 1 is the belt's exact speed in Skyrim's unit. Anything outside 0.5 to 3 is clamped to that range. The setting doesn't change walking in your room, which VRIK's `vrScale` sets.
+- `belt_speed_test`: A blind test of which speed feels right, off by default. With `belt_speed_test = on`, every 40 seconds of walking the speed changes and the game shows a letter ("Skyrim Runner: speed C"). The letters A to F each stand for one of 1.25, 1.5, 1.75, 2, 2.25 and 2.5 times the belt's speed, shuffled each time the game starts, and after F it goes round again. Walk at one steady pace (2.5 to 3 mph works best), note which letters felt slow, right or fast, and `SkyrimRunner.log` says which value each letter was. While it's on, `belt_speed_scale` is set aside.
 
 If the plugin can't read a value, it uses the default and says so in `SkyrimRunner.log`.
 

@@ -588,12 +588,20 @@ bool OnUnlessOff(std::string_view configIni, std::string_view key)
 	return !value || !AnyNoCase(*value, kOffWords);
 }
 
-// The warning for an on/off [game] setting set to a word that is neither.
-void WarnOnOff(std::string_view configIni, std::string_view key, std::vector<std::string>& out)
+// An on/off [game] setting that is off unless one of kOnWords.
+bool OffUnlessOn(std::string_view configIni, std::string_view key)
+{
+	const auto value = IniValue(configIni, "game", key);
+	return value && AnyNoCase(*value, kOnWords);
+}
+
+// The warning for an on/off [game] setting set to a word that is neither; the setting
+// then means `meaning` (on or off).
+void WarnOnOff(std::string_view configIni, std::string_view key, std::vector<std::string>& out, std::string_view meaning = "on")
 {
 	if (const auto v = IniValue(configIni, "game", key);
 		v && !v->empty() && !AnyNoCase(*v, kOffWords) && !AnyNoCase(*v, kOnWords))
-		out.push_back(std::format("config: {} \"{}\" not understood, using on", key, *v));
+		out.push_back(std::format("config: {} \"{}\" not understood, using {}", key, *v, meaning));
 }
 
 }  // namespace
@@ -608,12 +616,18 @@ bool BeltDrivesWanted(std::string_view configIni)
 	return OnUnlessOff(configIni, "belt_drives");
 }
 
+bool BeltSpeedTestWanted(std::string_view configIni)
+{
+	return OffUnlessOn(configIni, "belt_speed_test");
+}
+
 GameSettings ParseGameSettings(std::string_view configIni)
 {
 	return GameSettings{ .volumeBoost = VolumeBoost(configIni),
 		.godMode = GodModeWanted(configIni),
 		.beltDrives = BeltDrivesWanted(configIni),
-		.beltSpeedScale = BeltSpeedScale(configIni) };
+		.beltSpeedScale = BeltSpeedScale(configIni),
+		.beltSpeedTest = BeltSpeedTestWanted(configIni) };
 }
 
 std::vector<std::string> GameSettingsWarnings(std::string_view configIni)
@@ -625,6 +639,7 @@ std::vector<std::string> GameSettingsWarnings(std::string_view configIni)
 	WarnOnOff(configIni, "belt_drives", out);
 	if (const auto v = IniValue(configIni, "game", "belt_speed_scale"); v && !v->empty() && !ParseBeltSpeedScale(*v))
 		out.push_back(std::format("config: belt_speed_scale \"{}\" not understood, using {}x", *v, kDefaultBeltSpeedScale));
+	WarnOnOff(configIni, "belt_speed_test", out, "off");
 	return out;
 }
 

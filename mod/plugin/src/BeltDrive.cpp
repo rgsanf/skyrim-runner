@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <random>
 
 namespace sr {
 
@@ -220,6 +221,35 @@ void SneakGuard::Done(std::int64_t nowMs) noexcept
 		return;
 	_inFlight = false;
 	_doneMs = nowMs;
+}
+
+SpeedTest::SpeedTest(std::uint32_t seed) : _byLetter(kScales)
+{
+	std::mt19937 rng(seed);
+	std::shuffle(_byLetter.begin(), _byLetter.end(), rng);
+}
+
+bool SpeedTest::Advance(std::int64_t drivingMs) noexcept
+{
+	if (_index < 0) {
+		_index = 0;
+		_elapsed = 0;
+		return true;
+	}
+	if (drivingMs <= 0)
+		return false;
+	_elapsed += drivingMs;
+	if (_elapsed < kStepMs)
+		return false;
+	_index = (_index + 1) % static_cast<int>(_byLetter.size());
+	_elapsed = 0;
+	return true;
+}
+
+float SpeedTest::ScaleOf(char letter) const noexcept
+{
+	const int i = letter - 'A';
+	return i >= 0 && i < static_cast<int>(_byLetter.size()) ? _byLetter[static_cast<std::size_t>(i)] : 0.0f;
 }
 
 float SpeedMultChange::To(float current, float target) noexcept

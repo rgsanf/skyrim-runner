@@ -599,6 +599,29 @@ TEST_CASE("GameSettingsWarnings: a belt_speed_scale that isn't a number is liste
 	CHECK(GameSettingsWarnings("[game]\nbelt_speed_scale =\n").empty());
 }
 
+TEST_CASE("BeltSpeedTestWanted: off by default; on only for on, true, 1 or yes, in any case")
+{
+	CHECK_FALSE(BeltSpeedTestWanted(""));
+	CHECK_FALSE(BeltSpeedTestWanted("[game]\nbelt_speed_test = off\n"));
+	CHECK_FALSE(BeltSpeedTestWanted("[game]\nbelt_speed_test = maybe\n"));
+	CHECK_FALSE(BeltSpeedTestWanted("[game]\nbelt_speed_test =\n"));
+	CHECK_FALSE(BeltSpeedTestWanted("[site]\nbelt_speed_test = on\n"));
+	CHECK(BeltSpeedTestWanted("[game]\nbelt_speed_test = on\n"));
+	CHECK(BeltSpeedTestWanted("[game]\nbelt_speed_test = 1\n"));
+	CHECK(BeltSpeedTestWanted("[game]\r\nBELT_SPEED_TEST = Yes\r\n"));
+	CHECK(ParseGameSettings("[game]\nbelt_speed_test = true\n").beltSpeedTest);
+	CHECK_FALSE(ParseGameSettings("").beltSpeedTest);
+}
+
+TEST_CASE("GameSettingsWarnings: a belt_speed_test that's neither on nor off is listed last, using off")
+{
+	CHECK(GameSettingsWarnings("[game]\nbelt_speed_test = maybe\nbelt_speed_scale = fast\n") ==
+		Lines{ R"(config: belt_speed_scale "fast" not understood, using 1.5x)",
+			R"(config: belt_speed_test "maybe" not understood, using off)" });
+	CHECK(GameSettingsWarnings("[game]\nbelt_speed_test = on\n").empty());
+	CHECK(GameSettingsWarnings("[game]\nbelt_speed_test = no\n").empty());
+}
+
 TEST_CASE("GameSettingsWarnings: every volume_boost the parser ignores is listed")
 {
 	for (const std::string_view v : { "loud", "4x", "4,5", "nan", "inf", "-inf", "1e400", "5 ; louder", "0x4" }) {

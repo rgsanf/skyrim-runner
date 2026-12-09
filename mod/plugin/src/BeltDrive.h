@@ -6,6 +6,7 @@
 // - the SpeedMult that makes that gait move at the belt's speed;
 // - and whether to drive at all.
 // BeltDriver.cpp is the CommonLib glue that acts on these.
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -143,6 +144,32 @@ private:
 	std::int64_t _doneMs{ 0 };
 	bool _inFlight{ false };
 	bool _gaveUp{ false };
+};
+
+// config.ini belt_speed_test: a blind test of which speed feels right. While the belt
+// drives, the speed scale (in place of belt_speed_scale) changes every 40 s of driving to
+// the next letter, A to F and round again; each letter stands for one of 1.25x-2.5x, in an
+// order shuffled once per session (seed), so the letter on screen doesn't give the value
+// away. The log says which value each letter was.
+class SpeedTest
+{
+public:
+	static constexpr std::array<float, 6> kScales{ 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f };
+	static constexpr std::int64_t kStepMs = 40000;
+
+	explicit SpeedTest(std::uint32_t seed);
+	// Adds driving time (ms). True when the letter to show changed: the first call, and
+	// each time 40 s have added up (the time over 40 s doesn't carry).
+	bool Advance(std::int64_t drivingMs) noexcept;
+	char Letter() const noexcept { return static_cast<char>('A' + (_index < 0 ? 0 : _index)); }
+	float Scale() const noexcept { return ScaleOf(Letter()); }
+	// The scale a letter (A-F) stands for; 0 for any other.
+	float ScaleOf(char letter) const noexcept;
+
+private:
+	std::array<float, 6> _byLetter{};
+	int _index{ -1 };
+	std::int64_t _elapsed{ 0 };
 };
 
 inline constexpr float kMaxSpeedMultChange = 300.0f;

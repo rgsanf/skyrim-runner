@@ -116,6 +116,10 @@ bool BeltDrivesWanted(std::string_view configIni);
 inline constexpr float kDefaultBeltSpeedScale = 1.5f;
 float BeltSpeedScale(std::string_view configIni);
 
+// belt_speed_test under [game]: the blind speed test (sr::SpeedTest) in place of
+// belt_speed_scale. Off unless on, true, 1 or yes (ASCII case ignored).
+bool BeltSpeedTestWanted(std::string_view configIni);
+
 // Every [game] setting the plugin applies on a load event, parsed from one read
 // of config.ini (a worker thread reads and parses; the game thread applies). A new
 // [game] setting gets a field here, so it rides the same read.
@@ -125,6 +129,7 @@ struct GameSettings
 	bool godMode{ true };
 	bool beltDrives{ true };
 	float beltSpeedScale{ kDefaultBeltSpeedScale };
+	bool beltSpeedTest{ false };
 };
 GameSettings ParseGameSettings(std::string_view configIni);
 
@@ -134,6 +139,7 @@ GameSettings ParseGameSettings(std::string_view configIni);
 //   config: god_mode "off ; no god mode" not understood, using on
 //   config: belt_drives "sometimes" not understood, using on
 //   config: belt_speed_scale "fast" not understood, using 1.5x
+//   config: belt_speed_test "maybe" not understood, using off
 // The value is shown trimmed, as read. A missing or empty value just means the
 // default and isn't listed; nor is a volume_boost or belt_speed_scale that's only
 // clamped. god_mode and

@@ -17,7 +17,9 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <format>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -41,6 +43,7 @@ constexpr float kMaxDelta = 1000.0f;  // a co-save value beyond this isn't ours
 
 std::atomic<bool> g_enabled{ true };
 std::atomic<bool> g_enabledSet{ false };  // config.ini has been read at least once
+std::atomic<bool> g_test{ false };          // config.ini belt_speed_test
 std::atomic<float> g_scale{ 1.5f };         // config.ini belt_speed_scale (fmt_::kDefaultBeltSpeedScale)
 std::atomic<bool> g_driving{ false };       // the game thread's last decision
 std::atomic<float> g_delta{ 0.0f };         // our SpeedMult change now on the player (g_change's, for OnSave)
@@ -56,6 +59,7 @@ enum class NoteKind : std::uint8_t
 	Undid,
 	SaveCleared,
 	StoodUp,
+	TestLetter,
 	Failed
 };
 
@@ -126,6 +130,8 @@ struct GameSide
 	bool reportedBound{ false };
 	float inEffect{ 100.0f };    // the player's SpeedMult since the last task
 	bool notedSneakGiveUp{ false };
+	std::optional<SpeedTest> test;  // belt_speed_test: made on first drive, kept all session
+	std::int64_t lastDriveMs{ 0 };
 };
 
 GameSide g_game;
@@ -196,6 +202,7 @@ void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
 {
 	auto& data = controls->data;
 	auto& g = g_game;
+	const bool started = !g.driving;
 	if (!g.driving) {
 		g.driving = true;
 		g.savedRunning = data.running;
@@ -221,8 +228,24 @@ void Drive(RE::PlayerCharacter* player, RE::PlayerControls* controls, float mph)
 	const auto* const state = player->AsActorState();
 	const Gait gait = GaitFor(mph, state && state->IsSprinting(), state && state->IsSneaking(), state && state->IsWalking(),
 		state && state->IsRunning());
-	const float scale = g_scale.load();
 	const std::int64_t now = SteadyNowMs();
+	float scale = g_scale.load();
+	// belt_speed_test: the scale is the test letter's, shown on screen at each change and
+	// when driving starts; only driving time counts toward the 40 s.
+	if (g_test.load()) {
+		if (!g.test)
+			g.test.emplace(static_cast<std::uint32_t>(now));
+		const std::int64_t dt = started || g.lastDriveMs == 0 ? 0 : std::min<std::int64_t>(now - g.lastDriveMs, 1000);
+		if (g.test->Advance(dt) || started) {
+			const std::string text = std::format("Skyrim Runner: speed {}", g.test->Letter());
+			RE::SendHUDMessage::ShowHUDMessage(text.c_str());
+			PushNote({ .kind = NoteKind::TestLetter, .a = g.test->Scale(), .count = static_cast<std::uint32_t>(g.test->Letter()) });
+		}
+		scale = g.test->Scale();
+	} else {
+		g.test.reset();
+	}
+	g.lastDriveMs = now;
 	const RE::NiPoint3 pos = player->GetPosition();
 	// The SpeedMult comes from the speed the game really moved at, not only from what its
 	// state says (SpeedMatch); a new gait starts again from that gait's own base speed.
@@ -386,6 +409,11 @@ void BeltDriver::SetEnabled(bool enabled) noexcept
 	g_enabledSet.store(true);
 }
 
+void BeltDriver::SetSpeedTest(bool on) noexcept
+{
+	g_test.store(on);
+}
+
 void BeltDriver::SetSpeedScale(float scale) noexcept
 {
 	if (std::isfinite(scale) && scale > 0.0f)
@@ -546,6 +574,12 @@ void BeltDriver::Poll() noexcept
 			_lastEnabled = belt.enabled;
 			spdlog::info(belt.enabled ? "belt drive: on (config.ini belt_drives)" : "belt drive: off (config.ini belt_drives)");
 		}
+		if (const bool test = g_test.load(); g_enabledSet.load() && test != _loggedTest) {
+			_loggedTest = test;
+			spdlog::info(test ? "belt drive: speed test on (config.ini belt_speed_test): every 40 s of driving the speed changes to the "
+			                    "next letter, A to F, each one of 1.25x-2.5x the belt's speed; belt_speed_scale is set aside"
+			                  : "belt drive: speed test off; back to belt_speed_scale");
+		}
 		if (const float scale = g_scale.load(); g_enabledSet.load() && scale != _loggedScale) {
 			_loggedScale = scale;
 			spdlog::info("belt drive: the character moves at {:g}x the belt's speed (config.ini belt_speed_scale)", scale);
@@ -596,6 +630,9 @@ void BeltDriver::LogNotes() noexcept
 				break;
 			case NoteKind::SaveCleared:
 				spdlog::info("belt drive: took SpeedMult change {:.1f} off for a save; the next poll puts it back", n.a);
+				break;
+			case NoteKind::TestLetter:
+				spdlog::info("belt drive: speed test: showing speed {} ({:g}x the belt's speed)", static_cast<char>(n.count), n.a);
 				break;
 			case NoteKind::StoodUp:
 				spdlog::info("belt drive: you were sneaking; asked the game to stand you up (Actor.StartSneaking; belt_drives is on)");

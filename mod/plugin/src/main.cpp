@@ -349,6 +349,7 @@ namespace
             sr::ApplyVolumeBoost(settings.volumeBoost);
             sr::BeltDriver::SetEnabled(settings.beltDrives);
             sr::BeltDriver::SetSpeedScale(settings.beltSpeedScale);
+            sr::BeltDriver::SetSpeedTest(settings.beltSpeedTest);
             if (gameLoaded) {
                 sr::EnsureGodMode(settings.godMode);
             }

@@ -2,6 +2,7 @@
 // SpeedMult that makes the gait move at belt speed, and when to drive.
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -398,4 +399,57 @@ TEST_CASE("SneakGuard: gives up after 3 tries until the player is out of sneak")
 	CHECK_FALSE(g.ShouldTry(false, true, t + 61000));  // out of sneak: reset
 	CHECK_FALSE(g.GaveUp());
 	CHECK(g.ShouldTry(true, true, t + 62000));
+}
+
+// ---- SpeedTest ------------------------------------------------------------------------------
+
+TEST_CASE("SpeedTest: letters A-F stand for 1.25x-2.5x in a shuffled order that stays the same")
+{
+	sr::SpeedTest t(12345);
+	std::array<float, 6> byLetter{};
+	for (int i = 0; i < 6; ++i)
+		byLetter[i] = t.ScaleOf(static_cast<char>('A' + i));
+	auto sorted = byLetter;
+	std::ranges::sort(sorted);
+	CHECK(sorted == std::array<float, 6>{ 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f });
+
+	bool another = false;  // other sessions get another order
+	for (std::uint32_t seed = 1; seed <= 5; ++seed) {
+		sr::SpeedTest u(seed);
+		for (int i = 0; i < 6; ++i)
+			another = another || u.ScaleOf(static_cast<char>('A' + i)) != byLetter[i];
+	}
+	CHECK(another);
+}
+
+TEST_CASE("SpeedTest: starts on A, moves to the next letter after 40 s of driving, and goes round again after F")
+{
+	sr::SpeedTest t(7);
+	CHECK(t.Advance(0));  // the first call starts the test: show A
+	CHECK(t.Letter() == 'A');
+	CHECK(t.Scale() == t.ScaleOf('A'));
+	CHECK_FALSE(t.Advance(39999));
+	CHECK(t.Letter() == 'A');
+	CHECK(t.Advance(1));
+	CHECK(t.Letter() == 'B');
+	CHECK(t.Scale() == t.ScaleOf('B'));
+	for (char c = 'C'; c <= 'F'; ++c) {
+		CHECK(t.Advance(40000));
+		CHECK(t.Letter() == c);
+	}
+	CHECK(t.Advance(40000));
+	CHECK(t.Letter() == 'A');
+}
+
+TEST_CASE("SpeedTest: time over 40 s doesn't carry into the next letter, and time going backwards is ignored")
+{
+	sr::SpeedTest t(7);
+	t.Advance(0);
+	CHECK(t.Advance(500000));
+	CHECK(t.Letter() == 'B');
+	CHECK_FALSE(t.Advance(39000));
+	CHECK_FALSE(t.Advance(-5000));
+	CHECK(t.Letter() == 'B');
+	CHECK(t.Advance(1000));
+	CHECK(t.Letter() == 'C');
 }
