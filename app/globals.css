@@ -193,6 +193,17 @@
   font-family: var(--font-cinzel), serif;
   z-index: 10;
 }
+/* Map tiles. Leaflet 1.9 draws them with mix-blend-mode: plus-lighter, to hide the hairline gap
+   Chromium can leave between tiles at in-between zooms; but where two tiles both partly cover the
+   pixel on their shared edge, plus-lighter adds their colours, and every tile edge shows as a light
+   line. Draw them normally instead, each 1 px larger than its 256-px slot (lib/map-view.json
+   tileSize) so neighbours overlap rather than leave a gap. The selector outranks leaflet.css's
+   own (which loads later, with the map), and !important beats the size Leaflet sets inline. */
+.leaflet-container .leaflet-tile-pane img.leaflet-tile {
+  mix-blend-mode: normal;
+  width: 257px !important;
+  height: 257px !important;
+}
 .leaflet-div-icon {
   background: transparent !important;
   border: none !important;

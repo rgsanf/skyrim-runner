@@ -31,6 +31,9 @@ export default function SkyrimMapInner({
       minZoom={-4} // provisional floor so the first fit isn't clamped at 0; FitToContainer sets the real one
       zoomSnap={ZOOM_SNAP}
       zoomDelta={0.5}
+      // Tiles appear at once, not fading in: neighbouring tiles overlap by 1 px (app/globals.css),
+      // and two half-faded tiles show that strip brighter until both are opaque.
+      fadeAnimation={false}
       attributionControl={false}
       className="h-full w-full"
     >
