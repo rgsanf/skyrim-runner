@@ -30,7 +30,7 @@ export interface SkyrimMapProps {
   onPlaceClick?: (placeId: string) => void;
   /** Fit the map to these points whenever they change. */
   focus?: MapFocus | null;
-  /** The map art shown under everything else (canvas by default). */
+  /** The map art shown under everything else (realistic by default). */
   mapStyle?: MapStyle;
   /** The realistic map's light (ignored on the canvas). */
   realisticLight?: RealisticLight;

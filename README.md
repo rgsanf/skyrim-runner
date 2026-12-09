@@ -5,7 +5,7 @@ A run log for treadmill runs taken through Skyrim VR. A run is either logged by 
 "Province of Skyrim" paper map, with the towns' own map icons as markers. Alongside the map: totals, miles
 per week and holds visited. A km | mi switch at the top of the sidebar picks the units (km by default), and a
 Canvas | Realistic switch over the map picks the paper map or the world itself seen from above
-(see "Realistic map"); each browser remembers its choices. Runs are stored in miles either way.
+(see "Realistic map", the default); each browser remembers its choices. Runs are stored in miles either way.
 
 Anyone with the link can look. Only the owner, signed in with a passphrase, can log,
 edit or delete runs.
@@ -55,7 +55,7 @@ characters, or `SESSION_SECRET` is missing, sign-in answers `500 Owner login not
 
 ## Realistic map
 
-The **Canvas | Realistic** switch over the map's top-right corner shows the province as UESP's overhead render of the game world instead of the paper map.
+The **Canvas | Realistic** switch over the map's top-right corner picks the paper map or UESP's overhead render of the game world; the realistic map is the default until a browser picks the other.
 Switching keeps the spot and scale you were looking at.
 While Realistic is chosen, its button extends below it with a sun and a moon, for UESP's render of the world by day or by night; each browser remembers both choices.
 

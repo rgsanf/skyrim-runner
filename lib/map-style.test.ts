@@ -11,11 +11,11 @@ import {
 } from "./map-style";
 
 describe("parseStoredMapStyle", () => {
-  it("keeps canvas and realistic, and falls back to canvas for anything else", () => {
+  it("keeps canvas and realistic, and falls back to realistic for anything else", () => {
     expect(parseStoredMapStyle("canvas")).toBe("canvas");
     expect(parseStoredMapStyle("realistic")).toBe("realistic");
-    for (const v of [null, "", "real", "Realistic", " canvas"]) expect(parseStoredMapStyle(v)).toBe("canvas");
-    expect(DEFAULT_MAP_STYLE).toBe("canvas");
+    for (const v of [null, "", "real", "Canvas", " canvas"]) expect(parseStoredMapStyle(v)).toBe("realistic");
+    expect(DEFAULT_MAP_STYLE).toBe("realistic");
   });
 });
 

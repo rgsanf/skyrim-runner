@@ -5,7 +5,7 @@
 export type MapStyle = "canvas" | "realistic";
 
 export const MAP_STYLES: MapStyle[] = ["canvas", "realistic"];
-export const DEFAULT_MAP_STYLE: MapStyle = "canvas";
+export const DEFAULT_MAP_STYLE: MapStyle = "realistic";
 /** Where each browser remembers its choice. */
 export const MAP_STYLE_STORAGE_KEY = "skyrim-runner.map-style";
 
