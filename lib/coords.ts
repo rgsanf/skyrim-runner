@@ -30,21 +30,28 @@ export function boxBounds([x0, y0, x1, y1]: [number, number, number, number]): [
   return [pixelToLatLng(x0, y1), pixelToLatLng(x1, y0)];
 }
 
-/** Must match the map's zoomSnap. */
-export const ZOOM_SNAP = 0.25;
-
 /** The paper map view's size in map units: its size on screen, in pixels, at zoom 0. */
 export const MAP_VIEW_SIZE: [number, number] = [MAP_VIEW[2] - MAP_VIEW[0], MAP_VIEW[3] - MAP_VIEW[1]];
 
 /**
- * Largest snapped zoom at which a view of `size` (its width and height on screen at zoom 0; the
- * paper map's by default) fits a container of this size, zoom z drawing it 2^z times as large, or
- * null before the container is laid out. Computed here rather than with Leaflet's getBoundsZoom,
+ * The zoom at which a view of `size` (its width and height on screen at zoom 0; the paper map's by
+ * default) just fits a container of this size, touching two of its sides, zoom z drawing it 2^z
+ * times as large, or null before the container is laid out. The map's zoom isn't snapped to steps
+ * (zoomSnap 0), so this is exact. Computed here rather than with Leaflet's getBoundsZoom,
  * which clamps to the map's current minZoom (0 by default) and so can never return the negative
  * zoom the map needs on a normal screen.
  */
 export function containZoom(width: number, height: number, size: [number, number] = MAP_VIEW_SIZE): number | null {
   if (width <= 0 || height <= 0) return null;
-  const z = Math.log2(Math.min(width / size[0], height / size[1]));
-  return Math.floor(z / ZOOM_SNAP + 1e-9) * ZOOM_SNAP;
+  return Math.log2(Math.min(width / size[0], height / size[1]));
+}
+
+/**
+ * The zoom at which a view of `size` just fills a container of this size both ways (its full width
+ * and height, the view cropped to it rather than letterboxed), or null before the container is
+ * laid out.
+ */
+export function coverZoom(width: number, height: number, size: [number, number] = MAP_VIEW_SIZE): number | null {
+  if (width <= 0 || height <= 0) return null;
+  return Math.log2(Math.max(width / size[0], height / size[1]));
 }

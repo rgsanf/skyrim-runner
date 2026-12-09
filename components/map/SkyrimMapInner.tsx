@@ -5,7 +5,7 @@ import L from "leaflet";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { AttributionControl, MapContainer, TileLayer, useMap } from "react-leaflet";
 import { BASE_MAPS, gameViewOf, projectLines, tilesFor, viewOn, type BaseMap, type GameView } from "@/lib/base-map";
-import { containZoom, ZOOM_SNAP } from "@/lib/coords";
+import { containZoom, coverZoom } from "@/lib/coords";
 import { DEFAULT_MAP_STYLE, DEFAULT_REALISTIC_LIGHT } from "@/lib/map-style";
 import { FightMarkers } from "./FightMarkers";
 import { PlaceIcons } from "./PlaceIcons";
@@ -53,7 +53,7 @@ export default function SkyrimMapInner({
       maxBounds={base.bounds}
       maxBoundsViscosity={1}
       minZoom={-10} // provisional floor so the first fit isn't clamped at 0; FitToContainer sets the real one
-      zoomSnap={ZOOM_SNAP}
+      zoomSnap={0} // any zoom, so the first view fills the container exactly and zooming out ends at the whole map
       zoomDelta={0.5}
       // Tiles appear at once, not fading in: neighbouring tiles overlap by 1 px (app/globals.css),
       // and two half-faded tiles show that strip brighter until both are opaque.
@@ -64,8 +64,8 @@ export default function SkyrimMapInner({
       {/* The map art in tiles: only what's on screen loads, at the zoom shown. */}
       <TileLayer
         // A new layer for new tiles, not setUrl: Leaflet 1.9's redraw takes the map's zoom as the
-        // tile zoom without rounding it, so at an in-between zoom (zoomSnap) it would ask for
-        // tiles at a zoom like -5.75, which don't exist, until the next zoom.
+        // tile zoom without rounding it, so at a fractional zoom it would ask for tiles at a zoom
+        // like -5.75, which don't exist, until the next zoom.
         key={tiles.url}
         url={tiles.url}
         tileSize={tiles.tileSize}
@@ -96,8 +96,9 @@ export default function SkyrimMapInner({
 }
 
 /**
- * The whole map fits the container (letterboxed on the dark background, never cropped); zoom in
- * as far as the map style allows. On a resize the zoom limits follow the new size, and the view
+ * The map first fills the container, its full width and height (centred, cropped to it rather
+ * than letterboxed); zoom out as far as shows the whole map (letterboxed on the dark background),
+ * in as far as the map style allows. On a resize the zoom limits follow the new size, and the view
  * re-fits only if it is still the fitted one, so a view the person zoomed or that flew to a run is
  * left alone. A view carried over from the other map style is shown instead of the first fit.
  */
@@ -110,7 +111,8 @@ function FitToContainer({ base, carriedRef }: { base: BaseMap; carriedRef: RefOb
       map.invalidateSize();
       const { x, y } = map.getSize();
       const z = containZoom(x, y, base.size);
-      if (z === null) return; // not laid out yet; the observer fires again once it is
+      const cover = coverZoom(x, y, base.size);
+      if (z === null || cover === null) return; // not laid out yet; the observer fires again once it is
       const untouched = fittedZoom === null || map.getZoom() === fittedZoom;
       const maxZoom = base.maxZoom(z);
       map.setMinZoom(z);
@@ -121,7 +123,7 @@ function FitToContainer({ base, carriedRef }: { base: BaseMap; carriedRef: RefOb
         map.setView(v.center, Math.min(maxZoom, Math.max(z, v.zoom)), { animate: false });
         fittedZoom = NaN; // a carried view counts as one the person chose
       } else if (untouched) {
-        map.fitBounds(base.bounds);
+        map.setView(L.latLngBounds(base.bounds).getCenter(), Math.min(maxZoom, cover), { animate: false });
         fittedZoom = map.getZoom();
       }
     };

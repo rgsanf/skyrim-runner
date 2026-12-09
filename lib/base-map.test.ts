@@ -12,7 +12,7 @@ import {
   viewOn,
   type BaseMap,
 } from "./base-map";
-import { containZoom, pixelToLatLng } from "./coords";
+import { containZoom, coverZoom, pixelToLatLng } from "./coords";
 import { gameToMap, PLACE_MARKERS } from "./game-map";
 import { PLACES } from "./places";
 
@@ -178,6 +178,11 @@ describe("projectLines / projectPoint", () => {
 describe("containZoom with a view size", () => {
   it("fits the realistic art", () => {
     expect(containZoom(width / 32, height / 32, [width, height])).toBe(-5);
-    expect(containZoom(1200, 900, [width, height])).toBe(-5.75); // log2(1200 / 54000) = -5.49, snapped down
+    expect(containZoom(1200, 900, [width, height])).toBeCloseTo(Math.log2(900 / 45000), 12); // height-bound
+  });
+
+  it("covers the container with the realistic art", () => {
+    expect(coverZoom(width / 32, height / 32, [width, height])).toBe(-5);
+    expect(coverZoom(1200, 900, [width, height])).toBeCloseTo(Math.log2(1200 / 54000), 12); // width-bound
   });
 });
