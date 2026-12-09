@@ -1,15 +1,11 @@
 import type { Run } from "./types";
 import { runTimeSec } from "./run-metrics";
-import { ROAD_NETWORK } from "./road-network";
-import { routeForStops } from "./routing";
-import { skyrimMiles } from "./skyrim-miles";
 
 export interface Summary {
   runs: number;
   distanceMi: number;
   /** Total Time: running time plus the seconds the belt stood still in fights (runTimeSec). */
   durationSec: number;
-  skyrimMi: number;
   fights: number;
   fightSec: number;
   kills: number;
@@ -18,7 +14,6 @@ export interface Summary {
 export function summarize(runs: Run[]): Summary {
   let distanceMi = 0;
   let durationSec = 0;
-  let skyrimMi = 0;
   let fights = 0;
   let fightSec = 0;
   let kills = 0;
@@ -26,23 +21,15 @@ export function summarize(runs: Run[]): Summary {
     distanceMi += run.distanceMi;
     durationSec += runTimeSec(run);
     if (run.kind === "tracked" && run.tracked) {
-      // stops are towns the run passed, not a planned route: use the derived figures
-      const t = run.tracked;
-      skyrimMi += t.storyMi;
-      fights += t.fights.length;
-      fightSec += t.fightSec;
-      kills += t.kills;
-      continue;
+      fights += run.tracked.fights.length;
+      fightSec += run.tracked.fightSec;
+      kills += run.tracked.kills;
     }
-    const route = routeForStops(ROAD_NETWORK, run.stops);
-    if (!route) continue; // a stop that no longer exists: still counts toward distance and time
-    skyrimMi += skyrimMiles(route.lengthPx);
   }
   return {
     runs: runs.length,
     distanceMi,
     durationSec,
-    skyrimMi,
     fights,
     fightSec,
     kills,

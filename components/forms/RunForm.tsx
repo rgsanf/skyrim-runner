@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,15 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { appendStop } from "@/lib/page-view";
 import { PLACES } from "@/lib/places";
-import { ROAD_NETWORK } from "@/lib/road-network";
-import { routeForStops } from "@/lib/routing";
 import { RUN_COLORS } from "@/lib/run-colors";
 import { fieldsFromRun, formToInput, type RunFormFields } from "@/lib/run-form";
 import { parseDuration } from "@/lib/run-metrics";
 import { checkNotesAndColor } from "@/lib/run-validation";
-import { skyrimMiles } from "@/lib/skyrim-miles";
 import type { Run, RunInput } from "@/lib/types";
-import { distanceIn, formatPace, formatSpeed, toMiles, type Unit, UNIT_TEXT } from "@/lib/units";
+import { formatPace, formatSpeed, toMiles, type Unit, UNIT_TEXT } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -111,7 +108,6 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
     clearError("color");
   };
 
-  const route = useMemo(() => (stops.length >= 2 ? routeForStops(ROAD_NETWORK, stops) : null), [stops]);
   const durationSec = parseDuration(fields.time);
   const distanceMi = toMiles(Number(fields.distance), formUnit);
   const haveBoth = durationSec !== null && fields.distance.trim() !== "" && distanceMi > 0;
@@ -285,10 +281,9 @@ export function RunForm({ initial, stops, onStopsChange, onSubmit, onCancel, tra
       </div>
 
       {!trackedOnly && (
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Readout label="Speed" value={haveBoth ? formatSpeed(distanceMi, durationSec, formUnit) : "—"} />
           <Readout label="Pace" value={haveBoth ? formatPace(distanceMi, durationSec, formUnit) : "—"} />
-          <Readout label={UNIT_TEXT[formUnit].storyShort} value={route ? distanceIn(skyrimMiles(route.lengthPx), formUnit).toFixed(1) : "—"} />
         </div>
       )}
 

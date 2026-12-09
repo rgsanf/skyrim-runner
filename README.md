@@ -3,8 +3,7 @@
 A run log for treadmill runs taken through Skyrim VR. A run is either logged by hand as a trip from town to town
 (two stops or more) or tracked in the game, where it is the path you actually ran. Its route is drawn along the printed roads of the in-game
 "Province of Skyrim" paper map, with the towns' own map icons as markers. Alongside the map: totals, miles
-per week, holds visited, and "story miles" (how far the route would be on the
-province's roads). A km | mi switch at the top of the sidebar picks the units (km by default); each
+per week and holds visited. A km | mi switch at the top of the sidebar picks the units (km by default); each
 browser remembers its choice. Runs are stored in miles either way.
 
 Anyone with the link can look. Only the owner, signed in with a passphrase, can log,
@@ -87,9 +86,10 @@ uploaded before this change get it when the owner clicks "Redraw tracked runs".
 curl -X PUT http://localhost:3000/api/tracked-runs/<uuid> \n  -H "Authorization: Bearer $UPLOAD_TOKEN" \n  -H "Content-Type: application/json" \n  --data-binary @fixtures/tracked-run.sample.json
 ```
 
-**Story miles.** Story miles are the length of the path as drawn on the printed map, times the
-same miles-per-pixel factor used for logged routes, so they are how far the trip would be on
-the province's roads. The
+**Story miles.** A tracked run still stores story miles (`storyMi`): the length of the path as
+drawn on the printed map, times a miles-per-pixel factor fitted to quoted road distances
+between the cities, so how far the trip would be on the province's roads. The site doesn't
+show them. The
 path is placed on the map using the markers in `lib/game-markers.json`; see "Re-extracting
 map markers" under "Re-tracing roads or icons" below to regenerate them.
 
@@ -103,7 +103,7 @@ map markers" under "Re-tracing roads or icons" below to regenerate them.
 | Town icons cut out of the map art, layered above the routes | `public/icons/*.webp` |
 | Road network: places, junctions, and traced road polylines | `lib/road-network.json` |
 | Shortest road route through the stops (Dijkstra) | `lib/routing.ts` |
-| Story miles: one miles-per-pixel factor fitted to 36 known capital-to-capital road distances | `lib/skyrim-miles.ts` |
+| Story miles (stored with tracked runs, not shown): one miles-per-pixel factor fitted to 36 known capital-to-capital road distances | `lib/skyrim-miles.ts` |
 | Totals, holds visited, miles per week | `lib/stats.ts` |
 | Run validation (shared by the form and the API) | `lib/run-validation.ts` |
 | API: `GET/POST /api/runs`, `PUT/DELETE /api/runs/:id`, `GET /api/runs/:id/detail`, `PUT /api/tracked-runs/:id`, `POST /api/tracked-runs/rederive`, `POST /api/login`, `POST /api/logout`, `GET /api/session` | `app/api/` |

@@ -37,8 +37,6 @@ export function RunDetails({ run, unit }: { run: Run; unit: Unit }) {
         {run.inclinePct !== undefined && <Tile label="Avg incline" value={`${run.inclinePct.toFixed(1)}%`} />}
         <Tile label={UNIT_TEXT[unit].climbed} value={int(heightIn(t.climbFt, unit))} />
         {run.calories !== undefined && <Tile label="Calories" value={int(run.calories)} />}
-        <Tile label={UNIT_TEXT[unit].story} value={distanceIn(t.storyMi, unit).toFixed(1)} />
-        <Tile label={UNIT_TEXT[unit].skyrimClimbed} value={int(heightIn(t.skyrimClimbFt, unit))} />
       </div>
 
       {t.fights.length > 0 && (

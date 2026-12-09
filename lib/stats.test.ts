@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Run } from "./types";
 import type { TrackedInfo } from "./tracked-types";
-import { ROAD_NETWORK } from "./road-network";
-import { routeForStops } from "./routing";
-import { skyrimMiles } from "./skyrim-miles";
 import { summarize, weeklyMiles } from "./stats";
 
 let n = 0;
@@ -28,11 +25,11 @@ describe("summarize", () => {
       run({ distanceMi: 2, durationSec: 1200, stops: ["whiterun", "windhelm"] }),
     ]);
     expect(s).toMatchObject({ runs: 2, distanceMi: 5, durationSec: 3000 });
-    expect(s.skyrimMi).toBeGreaterThan(0);
+    expect(s).not.toHaveProperty("skyrimMi"); // story distance is no longer shown or totalled
   });
 
   it("is all zeros with no runs", () => {
-    expect(summarize([])).toMatchObject({ runs: 0, distanceMi: 0, durationSec: 0, skyrimMi: 0 });
+    expect(summarize([])).toMatchObject({ runs: 0, distanceMi: 0, durationSec: 0 });
   });
 
   it("still counts a run whose stop no longer exists", () => {
@@ -58,7 +55,6 @@ describe("summarize", () => {
 
   it("mixes manual and tracked runs", () => {
     const manual = run({ distanceMi: 3, durationSec: 1800, stops: ["whiterun", "riverwood"] });
-    const route = routeForStops(ROAD_NETWORK, manual.stops)!;
     const t = run({
       kind: "tracked",
       distanceMi: 2,
@@ -69,7 +65,6 @@ describe("summarize", () => {
     const s = summarize([manual, t]);
     expect(s.distanceMi).toBe(5);
     expect(s.durationSec).toBe(3000);
-    expect(s.skyrimMi).toBeCloseTo(skyrimMiles(route.lengthPx) + 12, 6);
     expect(s).not.toHaveProperty("inGameMi");
     expect(s.fights).toBe(2);
     expect(s.fightSec).toBe(300);
@@ -83,7 +78,7 @@ describe("summarize", () => {
 
   it("an off-map tracked run counts distance only", () => {
     const s = summarize([run({ kind: "tracked", stops: [], distanceMi: 2.5, durationSec: 900, tracked: tracked({}) })]);
-    expect(s).toMatchObject({ distanceMi: 2.5, durationSec: 900, skyrimMi: 0, fights: 0, fightSec: 0, kills: 0 });
+    expect(s).toMatchObject({ distanceMi: 2.5, durationSec: 900, fights: 0, fightSec: 0, kills: 0 });
   });
 });
 

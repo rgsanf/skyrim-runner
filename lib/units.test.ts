@@ -57,21 +57,15 @@ describe("formatting", () => {
     expect(UNIT_TEXT.km).toEqual({
       distance: "km",
       runTotal: "Km run",
-      story: "Story km",
-      storyShort: "story km",
       perWeek: "Km per week",
       climbed: "Meters climbed",
-      skyrimClimbed: "Skyrim meters climbed",
       formDistance: "Distance (km)",
     });
     expect(UNIT_TEXT.mi).toEqual({
       distance: "mi",
       runTotal: "Miles run",
-      story: "Story miles",
-      storyShort: "story mi",
       perWeek: "Miles per week",
       climbed: "Feet climbed",
-      skyrimClimbed: "Skyrim feet climbed",
       formDistance: "Distance (mi)",
     });
   });

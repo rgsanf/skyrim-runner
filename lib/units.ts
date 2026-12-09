@@ -54,32 +54,23 @@ export const UNIT_TEXT: Record<
   {
     distance: string;
     runTotal: string;
-    story: string;
-    storyShort: string;
     perWeek: string;
     climbed: string;
-    skyrimClimbed: string;
     formDistance: string;
   }
 > = {
   km: {
     distance: "km",
     runTotal: "Km run",
-    story: "Story km",
-    storyShort: "story km",
     perWeek: "Km per week",
     climbed: "Meters climbed",
-    skyrimClimbed: "Skyrim meters climbed",
     formDistance: "Distance (km)",
   },
   mi: {
     distance: "mi",
     runTotal: "Miles run",
-    story: "Story miles",
-    storyShort: "story mi",
     perWeek: "Miles per week",
     climbed: "Feet climbed",
-    skyrimClimbed: "Skyrim feet climbed",
     formDistance: "Distance (mi)",
   },
 };
