@@ -4,7 +4,8 @@ A run log for treadmill runs taken through Skyrim VR. A run is either logged by 
 (two stops or more) or tracked in the game, where it is the path you actually ran. Its route is drawn along the printed roads of the in-game
 "Province of Skyrim" paper map, with the towns' own map icons as markers. Alongside the map: totals, miles
 per week, holds visited, and "story miles" (how far the route would be on the
-province's roads).
+province's roads). A km | mi switch at the top of the sidebar picks the units (km by default); each
+browser remembers its choice. Runs are stored in miles either way.
 
 Anyone with the link can look. Only the owner, signed in with a passphrase, can log,
 edit or delete runs.

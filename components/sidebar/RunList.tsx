@@ -5,12 +5,14 @@ import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 import { stopNames, trackedListLabel } from "@/lib/page-view";
 import type { Route } from "@/lib/routing";
-import { formatDuration, formatRunDate, runTimeSec, speedMph } from "@/lib/run-metrics";
+import { formatDuration, formatRunDate, runTimeSec } from "@/lib/run-metrics";
 import type { Run } from "@/lib/types";
+import { distanceIn, formatSpeed, type Unit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 interface Props {
   runs: Run[];
+  unit: Unit;
   routeById: Map<string, Route | null>;
   hiddenIds: ReadonlySet<string>;
   selectedRunId: string | null;
@@ -25,11 +27,11 @@ interface Props {
   renderDetails?: (run: Run) => ReactNode;
 }
 
-function details(run: Run): string {
+function details(run: Run, unit: Unit): string {
   const parts = [
-    `${Number(run.distanceMi.toFixed(2))} mi`,
+    `${Number(distanceIn(run.distanceMi, unit).toFixed(2))} ${unit}`,
     formatDuration(runTimeSec(run)),
-    `${speedMph(run.distanceMi, run.durationSec).toFixed(1)} mph`,
+    formatSpeed(run.distanceMi, run.durationSec, unit),
   ];
   if (run.inclinePct !== undefined) parts.push(`${run.inclinePct}% incline`);
   return parts.join(" · ");
@@ -78,7 +80,7 @@ export function RunList(p: Props) {
                         </span>
                       )}
                       {" · "}
-                      {details(run)}
+                      {details(run, p.unit)}
                     </span>
                     {noRoute && <span className="block font-fell text-xs italic text-red-300">route unavailable</span>}
                   </span>

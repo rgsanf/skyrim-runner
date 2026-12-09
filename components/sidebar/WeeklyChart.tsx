@@ -2,31 +2,33 @@
 
 import { useState } from "react";
 import { formatRunDate } from "@/lib/run-metrics";
+import { distanceIn, type Unit, UNIT_TEXT } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 interface Props {
   weeks: { weekStart: string; miles: number }[]; // oldest first; the last is this week
+  unit: Unit;
 }
 
 const PLOT_H = 72;
 const shortDate = (iso: string) => formatRunDate(iso).split(",")[0]; // "Dec 1"
-const mi = (n: number) => `${Number(n.toFixed(1))} mi`;
 
-/** Miles per week as columns; each column's hover/focus readout gives its week and miles. */
-export function WeeklyChart({ weeks }: Props) {
+/** Distance per week as columns; each column's hover/focus readout gives its week and distance. */
+export function WeeklyChart({ weeks, unit }: Props) {
+  const dist = (mi: number) => `${Number(distanceIn(mi, unit).toFixed(1))} ${unit}`;
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(0, ...weeks.map((w) => w.miles));
   const last = weeks.length - 1;
   return (
     <section className="px-4 pt-4">
       <div className="flex items-baseline justify-between">
-        <h2 className="font-cinzel text-[11px] uppercase tracking-[0.2em] text-sky-gold">Miles per week</h2>
-        <span className="font-fell text-xs text-sky-muted">this week {mi(weeks[last]?.miles ?? 0)}</span>
+        <h2 className="font-cinzel text-[11px] uppercase tracking-[0.2em] text-sky-gold">{UNIT_TEXT[unit].perWeek}</h2>
+        <span className="font-fell text-xs text-sky-muted">this week {dist(weeks[last]?.miles ?? 0)}</span>
       </div>
       <div className="relative mt-5 flex border-b border-sky-border" style={{ height: PLOT_H }} onPointerLeave={() => setActive(null)}>
         {weeks.map((w, i) => {
           const h = max > 0 ? Math.round((w.miles / max) * PLOT_H) : 0;
-          const label = `${i === last ? "This week" : `Week of ${shortDate(w.weekStart)}`}: ${mi(w.miles)}`;
+          const label = `${i === last ? "This week" : `Week of ${shortDate(w.weekStart)}`}: ${dist(w.miles)}`;
           return (
             <button
               key={w.weekStart}

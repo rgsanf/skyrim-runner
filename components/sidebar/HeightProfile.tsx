@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { formatHeight, type Unit } from "@/lib/units";
 
 interface Props {
   points: { tSec: number; ft: number }[];
+  unit: Unit;
 }
 
 const W = 280;
@@ -13,10 +15,10 @@ const GOLD = "var(--color-sky-gold)";
 const MUTED = "var(--color-sky-muted)";
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
-const feet = (ft: number) => `${Math.round(ft).toLocaleString("en-US")} ft`;
 
-/** Skyrim feet above sea level over the run: a small area chart with a hover/touch readout. */
-export function HeightProfile({ points }: Props) {
+/** Skyrim height above sea level over the run: a small area chart with a hover/touch readout. */
+export function HeightProfile({ points, unit }: Props) {
+  const feet = (ft: number) => formatHeight(ft, unit);
   const [hover, setHover] = useState<number | null>(null);
   if (points.length < 2) return null;
 

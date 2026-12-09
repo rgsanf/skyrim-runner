@@ -3,8 +3,9 @@
 import { useRunDetail } from "@/hooks/useRunDetail";
 import { foeText, runFoes } from "@/lib/foes";
 import { fightLine } from "@/lib/page-view";
-import { formatDuration, formatPace, paceSecPerMi, runTimeSec, speedMph } from "@/lib/run-metrics";
+import { formatDuration, runTimeSec } from "@/lib/run-metrics";
 import type { Run } from "@/lib/types";
+import { distanceIn, formatPace, formatSpeed, heightIn, type Unit, UNIT_TEXT } from "@/lib/units";
 import { HeightProfile } from "./HeightProfile";
 
 function Tile({ label, value }: { label: string; value: string }) {
@@ -20,7 +21,7 @@ const int = (n: number) => Math.round(n).toLocaleString("en-US");
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The numbers, fights and height profile of a tracked run, shown under its row in the list. */
-export function RunDetails({ run }: { run: Run }) {
+export function RunDetails({ run, unit }: { run: Run; unit: Unit }) {
   const t = run.tracked;
   const { detail, loading, error } = useRunDetail(t ? run.id : null);
   if (!t) return null;
@@ -29,15 +30,15 @@ export function RunDetails({ run }: { run: Run }) {
   return (
     <div className="px-1 pb-2 pt-2">
       <div className="grid grid-cols-2 gap-1.5">
-        <Tile label="Distance" value={`${run.distanceMi.toFixed(2)} mi`} />
+        <Tile label="Distance" value={`${distanceIn(run.distanceMi, unit).toFixed(2)} ${unit}`} />
         <Tile label="Time" value={formatDuration(runTimeSec(run))} />
-        <Tile label="Pace" value={formatPace(paceSecPerMi(run.distanceMi, run.durationSec))} />
-        <Tile label="Avg speed" value={`${speedMph(run.distanceMi, run.durationSec).toFixed(1)} mph`} />
+        <Tile label="Pace" value={formatPace(run.distanceMi, run.durationSec, unit)} />
+        <Tile label="Avg speed" value={formatSpeed(run.distanceMi, run.durationSec, unit)} />
         {run.inclinePct !== undefined && <Tile label="Avg incline" value={`${run.inclinePct.toFixed(1)}%`} />}
-        <Tile label="Feet climbed" value={int(t.climbFt)} />
+        <Tile label={UNIT_TEXT[unit].climbed} value={int(heightIn(t.climbFt, unit))} />
         {run.calories !== undefined && <Tile label="Calories" value={int(run.calories)} />}
-        <Tile label="Story miles" value={t.storyMi.toFixed(1)} />
-        <Tile label="Skyrim feet climbed" value={int(t.skyrimClimbFt)} />
+        <Tile label={UNIT_TEXT[unit].story} value={distanceIn(t.storyMi, unit).toFixed(1)} />
+        <Tile label={UNIT_TEXT[unit].skyrimClimbed} value={int(heightIn(t.skyrimClimbFt, unit))} />
       </div>
 
       {t.fights.length > 0 && (
@@ -58,7 +59,7 @@ export function RunDetails({ run }: { run: Run }) {
         </div>
       )}
 
-      {detail && <HeightProfile points={detail.heightProfile} />}
+      {detail && <HeightProfile points={detail.heightProfile} unit={unit} />}
       {loading && <p className="mt-3 font-fell text-xs text-sky-muted">Loading…</p>}
       {error && <p className="mt-3 font-fell text-xs italic text-sky-muted">Details not available</p>}
     </div>

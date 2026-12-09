@@ -9,9 +9,11 @@ import { RedrawButton } from "@/components/sidebar/RedrawButton";
 import { RunDetails } from "@/components/sidebar/RunDetails";
 import { RunList } from "@/components/sidebar/RunList";
 import { StatsPanel } from "@/components/sidebar/StatsPanel";
+import { UnitSwitch } from "@/components/sidebar/UnitSwitch";
 import { WeeklyChart } from "@/components/sidebar/WeeklyChart";
 import { useOwner } from "@/hooks/useOwner";
 import { useRuns } from "@/hooks/useRuns";
+import { useUnit } from "@/hooks/useUnit";
 import { appendStop, focusPointsFor, highlightFor, mapRunsFor, stopNames, trackedListLabel } from "@/lib/page-view";
 import { ROAD_NETWORK } from "@/lib/road-network";
 import { routeForStops } from "@/lib/routing";
@@ -23,6 +25,7 @@ type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; runId
 export default function Home() {
   const { runs, loading, error, reload, createRun, updateRun, deleteRun } = useRuns();
   const { isOwner, login, logout } = useOwner();
+  const [unit, setUnit] = useUnit();
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
@@ -134,17 +137,21 @@ export default function Home() {
             />
           ) : (
             <>
+              <div className="flex justify-end px-4 pt-3">
+                <UnitSwitch unit={unit} onChange={setUnit} />
+              </div>
               {isOwner && (
-                <div className="px-4 pt-4">
+                <div className="px-4 pt-3">
                   <Button onClick={openCreate} className="w-full font-cinzel uppercase tracking-[0.12em]">
                     + Log Run
                   </Button>
                 </div>
               )}
-              <StatsPanel summary={summary} />
-              {weeks && <WeeklyChart weeks={weeks} />}
+              <StatsPanel summary={summary} unit={unit} />
+              {weeks && <WeeklyChart weeks={weeks} unit={unit} />}
               <RunList
                 runs={runs}
+                unit={unit}
                 routeById={routeById}
                 hiddenIds={hiddenIds}
                 selectedRunId={selectedRunId}
@@ -155,7 +162,7 @@ export default function Home() {
                 onSelect={select}
                 onEdit={openEdit}
                 onDelete={remove}
-                renderDetails={(run) => <RunDetails run={run} />}
+                renderDetails={(run) => <RunDetails run={run} unit={unit} />}
               />
             </>
           )}
