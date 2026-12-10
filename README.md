@@ -109,8 +109,9 @@ npx http-server scripts/.cache/satellite -p 8787
 A tracked run is uploaded by a helper on the PC instead of being typed in. It carries the
 path you walked in-game, its fights, and speed and incline over time. The map draws the
 path and a crossed-swords marker at each fight, and the run list shows the numbers, the
-fights and a height profile under the selected run. The owner can edit only its notes and
-color.
+fights and a speed chart under the selected run. The chart draws the treadmill speed
+smoothed over 35 seconds (hovering shows the real reading at that moment), and the incline
+as steps beside it when it ever rose above 0. The owner can edit only its notes and color.
 
 On the paper map a tracked run keeps to the printed roads wherever the runner was on a road, and is drawn where they went only where they left the roads (`lib/road-match.ts`).
 Two things put the runner on a road: being near it where the game has it (the same roads in game units), or near where the paper draws it once the path is carried onto the paper map.
@@ -131,8 +132,9 @@ uploaded before this change get it when the owner clicks "Redraw tracked runs".
 - `PUT /api/tracked-runs/:id` uploads a run. Send `Authorization: Bearer <UPLOAD_TOKEN>`; the id
   is a lowercase UUID v4 chosen by the helper, so uploading the same id again replaces the run
   rather than adding a second one. `fixtures/tracked-run.sample.json` is a sample body.
-- `GET /api/runs/:id/detail` returns the heavy data for one run (path points, fights, height
-  series). `GET /api/runs` stays small and leaves it out.
+- `GET /api/runs/:id/detail` returns the heavy data for one run (path points, fights, the
+  speed and incline series, and a height profile the page no longer draws). `GET /api/runs`
+  stays small and leaves it out.
 - `POST /api/tracked-runs/rederive` (owner only) redraws every tracked run from its stored
   detail, so a better map calibration or line drawing applies to old runs, keeping each run's notes
   and colour. It answers `{ "updated": n, "skipped": [ids with no detail] }`. Signed in as owner,

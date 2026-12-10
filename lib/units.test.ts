@@ -8,6 +8,8 @@ import {
   formatSpeed,
   heightIn,
   parseStoredUnit,
+  SPEED_UNIT,
+  speedIn,
   toMiles,
   UNIT_TEXT,
 } from "./units";
@@ -29,6 +31,12 @@ describe("conversions", () => {
     expect(toMiles(5.2, "mi")).toBe(5.2);
     expect(heightIn(1000, "km")).toBeCloseTo(304.8, 6);
     expect(heightIn(1000, "mi")).toBe(1000);
+  });
+  it("converts speed, mph as stored to km/h", () => {
+    expect(speedIn(5, "mi")).toBe(5);
+    expect(speedIn(5, "km")).toBeCloseTo(8.04672, 6);
+    expect(SPEED_UNIT.km).toBe("km/h");
+    expect(SPEED_UNIT.mi).toBe("mph");
   });
 });
 

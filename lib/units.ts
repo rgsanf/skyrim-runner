@@ -33,9 +33,16 @@ export function formatHeight(ft: number, unit: Unit): string {
   return `${Math.round(heightIn(ft, unit)).toLocaleString("en-US")} ${unit === "km" ? "m" : "ft"}`;
 }
 
+export const SPEED_UNIT: Record<Unit, string> = { km: "km/h", mi: "mph" };
+
+/** A speed stored in mph, in `unit`'s speed (km/h in km mode). */
+export function speedIn(mph: number, unit: Unit): number {
+  return distanceIn(mph, unit);
+}
+
 /** "5.0 mph" or "8.0 km/h". */
 export function formatSpeed(distanceMi: number, durationSec: number, unit: Unit): string {
-  return `${(distanceIn(distanceMi, unit) / (durationSec / 3600)).toFixed(1)} ${unit === "km" ? "km/h" : "mph"}`;
+  return `${(distanceIn(distanceMi, unit) / (durationSec / 3600)).toFixed(1)} ${SPEED_UNIT[unit]}`;
 }
 
 /** "8:00 /mi" or "4:58 /km". */

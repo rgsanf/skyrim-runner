@@ -6,7 +6,7 @@ import { fightLine } from "@/lib/page-view";
 import { formatDuration, runTimeSec } from "@/lib/run-metrics";
 import type { Run } from "@/lib/types";
 import { distanceIn, formatPace, formatSpeed, heightIn, type Unit, UNIT_TEXT } from "@/lib/units";
-import { HeightProfile } from "./HeightProfile";
+import { SpeedChart } from "./SpeedChart";
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
@@ -20,7 +20,7 @@ function Tile({ label, value }: { label: string; value: string }) {
 const int = (n: number) => Math.round(n).toLocaleString("en-US");
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The numbers, fights and height profile of a tracked run, shown under its row in the list. */
+/** The numbers, fights and speed chart of a tracked run, shown under its row in the list. */
 export function RunDetails({ run, unit }: { run: Run; unit: Unit }) {
   const t = run.tracked;
   const { detail, loading, error } = useRunDetail(t ? run.id : null);
@@ -57,7 +57,7 @@ export function RunDetails({ run, unit }: { run: Run; unit: Unit }) {
         </div>
       )}
 
-      {detail && <HeightProfile points={detail.heightProfile} series={detail.series} unit={unit} />}
+      {detail && <SpeedChart series={detail.series} unit={unit} />}
       {loading && <p className="mt-3 font-fell text-xs text-sky-muted">Loading…</p>}
       {error && <p className="mt-3 font-fell text-xs italic text-sky-muted">Details not available</p>}
     </div>
