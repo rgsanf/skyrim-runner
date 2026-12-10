@@ -32,7 +32,8 @@ const kernel = (r2: number) => (r2 === 0 ? 0 : 0.5 * r2 * Math.log(r2)); // r² 
 /**
  * Game units -> map pixels: affine least squares plus a thin-plate spline on the
  * residuals, so the result passes exactly through every control point. Nothing in it is specific
- * to either frame, so swapping each pair's `game` and `px` fits the inverse (see mapToGame).
+ * to either frame, so swapping each pair's `game` and `px` fits the inverse (scripts/trace_game_roads.py
+ * fits it that way to carry the paper's roads into game units).
  */
 export function fitGameToMap(pairs: Pair[]): (x: number, y: number) => [number, number] {
   const n = pairs.length;
@@ -109,14 +110,3 @@ const CONTROL: Pair[] = PLACES.filter((p) => PLACE_MARKERS[p.id]).map((p) => ({ 
 
 /** Game world position -> map pixel, fitted once from each place's marker and icon center. */
 export const gameToMap: (x: number, y: number) => [number, number] = fitGameToMap(CONTROL);
-
-/**
- * Map pixel -> game world position: the same kind of fit from the same control points, the other
- * way. Exact at the places; between them it is only as good as the paper map's proportions, so
- * the realistic map uses it only for what has no game position of its own (tracked runs stored
- * before they kept their game path). scripts/trace_game_roads.py fits the same way to carry the
- * paper's roads into game units, as a guide to where the game's roads run.
- */
-export const mapToGame: (x: number, y: number) => [number, number] = fitGameToMap(
-  CONTROL.map((c) => ({ game: c.px, px: c.game })),
-);

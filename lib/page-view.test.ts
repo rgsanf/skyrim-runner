@@ -21,14 +21,15 @@ const r3 = run("r3", ["whiterun", "high-hrothgar"]);
 const runs = [r1, r2, r3];
 const none = new Set<string>();
 
+// A tracked run's path in game units, in two pieces.
 const pieces: [number, number][][] = [
   [
-    [10, 10],
-    [20, 20],
+    [1000, 2000],
+    [1100, 2100],
   ],
   [
-    [30, 30],
-    [40, 40],
+    [3000, 3000],
+    [4000, 4000],
   ],
 ];
 const tracked = (id: string, over: Partial<NonNullable<Run["tracked"]>> = {}): Run => ({
@@ -40,11 +41,11 @@ const tracked = (id: string, over: Partial<NonNullable<Run["tracked"]>> = {}): R
     climbFt: 0,
     skyrimClimbFt: 0,
     storyMi: 3,
-    pathPx: pieces,
+    pathGame: pieces,
     fights: [
-      { startSec: 10, endSec: 112, px: [10, 12], kills: 2, hits: 9 },
-      { startSec: 200, endSec: 205, px: null, kills: 4, hits: 4 },
-      { startSec: 300, endSec: 305, px: [30, 32], kills: 1, hits: 1 },
+      { startSec: 10, endSec: 112, game: [1050, 2050], kills: 2, hits: 9 },
+      { startSec: 200, endSec: 205, game: null, kills: 4, hits: 4 },
+      { startSec: 300, endSec: 305, game: [3500, 3500], kills: 1, hits: 1 },
     ],
     fightSec: 0,
     kills: 0,
@@ -82,55 +83,30 @@ describe("mapRunsFor", () => {
     expect(m[0].fights).toEqual([]);
   });
 
-  it("manual run maps to one line", () => {
-    const m = mapRunsFor([r1], { hiddenIds: none, selectedRunId: null });
-    expect(m[0].lines).toEqual([routeForStops(ROAD_NETWORK, r1.stops)!.points]);
-    expect(m[0].fights).toEqual([]);
+  it("logged run is drawn as one line, along its route on the game's roads", () => {
+    const route = routeForStops(ROAD_NETWORK, r1.stops, ROAD_NETWORK_GAME)!;
+    const m = mapRunsFor([r1], { hiddenIds: none, selectedRunId: null })[0];
+    expect(route.gamePoints!.length).toBeGreaterThan(1);
+    expect(m.lines).toEqual([route.gamePoints]);
+    expect(m.fights).toEqual([]);
   });
 
-  it("tracked run maps to its pieces and fight markers", () => {
+  it("tracked run maps to its game path's pieces and its on-map fights, each where it ended", () => {
     const m = mapRunsFor([tracked("t1")], { hiddenIds: none, selectedRunId: null });
     expect(m[0].lines).toEqual(pieces);
     expect(m[0].fights).toEqual([
-      { px: [10, 12], label: "Fight · 1:42 · 2 kills · 9 hits" },
-      { px: [30, 32], label: "Fight · 0:05 · 1 kill · 1 hit" },
+      { at: [1050, 2050], label: "Fight · 1:42 · 2 kills · 9 hits" },
+      { at: [3500, 3500], label: "Fight · 0:05 · 1 kill · 1 hit" },
     ]);
   });
 
-  it("tracked run carries its game path and fight positions when it has them", () => {
-    const game: [number, number][][] = [
-      [
-        [1000, 2000],
-        [1100, 2100],
-      ],
-    ];
-    const t = tracked("t1", {
-      pathGame: game,
-      fights: [{ startSec: 10, endSec: 112, px: [10, 12], game: [1050, 2050], kills: 2, hits: 9 }],
-    });
-    const m = mapRunsFor([t], { hiddenIds: none, selectedRunId: null });
-    expect(m[0].gameLines).toEqual(game);
-    expect(m[0].fights).toEqual([{ px: [10, 12], game: [1050, 2050], label: "Fight · 1:42 · 2 kills · 9 hits" }]);
-    expect(mapRunsFor([tracked("t2")], { hiddenIds: none, selectedRunId: null })[0]).not.toHaveProperty("gameLines");
-  });
-
-  it("logged run is drawn along its route on the paper's roads, and on the game's", () => {
-    const route = routeForStops(ROAD_NETWORK, r1.stops, ROAD_NETWORK_GAME)!;
-    const m = mapRunsFor([r1], { hiddenIds: none, selectedRunId: null })[0];
-    expect(m.lines).toEqual([route.points]);
-    expect(m.gameLines).toEqual([route.gamePoints]);
-  });
-
-  it("off-map fights are left out", () => {
-    const m = mapRunsFor([tracked("t1")], { hiddenIds: none, selectedRunId: null });
-    expect(m[0].fights).toEqual([
-      { px: [10, 12], label: "Fight · 1:42 · 2 kills · 9 hits" },
-      { px: [30, 32], label: "Fight · 0:05 · 1 kill · 1 hit" },
-    ]);
+  it("draws nothing for a tracked run stored before it kept its game path, until redrawn", () => {
+    const old = tracked("t2", { pathGame: undefined, fights: [{ startSec: 10, endSec: 112, kills: 2, hits: 9 }] });
+    expect(mapRunsFor([old], { hiddenIds: none, selectedRunId: null })).toEqual([]);
   });
 
   it("does not draw a tracked run with no lines and no on-map fights", () => {
-    const empty = tracked("t2", { pathPx: [], fights: [] });
+    const empty = tracked("t2", { pathGame: [], fights: [] });
     expect(mapRunsFor([empty], { hiddenIds: none, selectedRunId: null })).toEqual([]);
   });
 
@@ -206,13 +182,13 @@ describe("trackedListLabel", () => {
     expect(trackedListLabel(tracked("t1"))).toBe("Wilderness");
   });
   it("says Off the map when there is no path", () => {
-    expect(trackedListLabel({ ...tracked("t1", { pathPx: [] }), stops: ["whiterun"] })).toBe("Off the map");
+    expect(trackedListLabel({ ...tracked("t1", { pathGame: [] }), stops: ["whiterun"] })).toBe("Off the map");
   });
 });
 
 describe("fightLine", () => {
   it("names the foes instead of a kill count when it has them", () => {
-    expect(fightLine({ startSec: 207, endSec: 212, px: [1, 2], kills: 1, hits: 2, foes: [{ name: "Wolf", n: 1 }] })).toBe(
+    expect(fightLine({ startSec: 207, endSec: 212, game: [1, 2], kills: 1, hits: 2, foes: [{ name: "Wolf", n: 1 }] })).toBe(
       "At 3:27 · 0:05 · 1 Wolf · 2 hits",
     );
     expect(fightLabel({ startSec: 0, endSec: 5, kills: 3, hits: 4, foes: [{ name: "Wolf", n: 2 }] })).toBe(
@@ -221,12 +197,14 @@ describe("fightLine", () => {
   });
 
   it("shows when it started, how long, kills and hits", () => {
-    expect(fightLine({ startSec: 600, endSec: 702, px: [1, 2], kills: 2, hits: 9 })).toBe("At 10:00 · 1:42 · 2 kills · 9 hits");
+    expect(fightLine({ startSec: 600, endSec: 702, game: [1, 2], kills: 2, hits: 9 })).toBe("At 10:00 · 1:42 · 2 kills · 9 hits");
   });
   it("marks an off-map fight", () => {
-    expect(fightLine({ startSec: 3725, endSec: 3730, px: null, kills: 1, hits: 1 })).toBe(
+    expect(fightLine({ startSec: 3725, endSec: 3730, game: null, kills: 1, hits: 1 })).toBe(
       "At 1:02:05 · 0:05 · 1 kill · 1 hit · off the map",
     );
+    // A fight stored before it kept its game position counts as off the map until redrawn.
+    expect(fightLine({ startSec: 3725, endSec: 3730, kills: 1, hits: 1 })).toContain("off the map");
   });
 });
 
@@ -235,22 +213,16 @@ describe("focusFor", () => {
     expect(focusFor([r1], null)).toBeNull();
     expect(focusFor([r1], "nope")).toBeNull();
   });
-  it("gives a manual run's route points, on the paper's roads and the game's", () => {
+  it("gives a manual run's route along the game's roads", () => {
     const route = routeForStops(ROAD_NETWORK, r1.stops, ROAD_NETWORK_GAME)!;
-    expect(focusFor([r1], "r1")).toEqual({ px: route.points, game: route.gamePoints });
+    expect(focusFor([r1], "r1")).toEqual(route.gamePoints);
   });
-  it("gives a tracked run's flattened path, and its game path when it has one", () => {
-    expect(focusFor([tracked("t1")], "t1")).toEqual({ px: pieces.flat() });
-    const game: [number, number][][] = [
-      [
-        [1000, 2000],
-        [1100, 2100],
-      ],
-    ];
-    expect(focusFor([tracked("t1", { pathGame: game })], "t1")).toEqual({ px: pieces.flat(), game: game.flat() });
+  it("gives a tracked run's flattened game path", () => {
+    expect(focusFor([tracked("t1")], "t1")).toEqual(pieces.flat());
   });
-  it("is null with fewer than 2 points", () => {
-    expect(focusFor([tracked("t2", { pathPx: [[[1, 1]]] })], "t2")).toBeNull();
+  it("is null with fewer than 2 points, or no game path yet", () => {
+    expect(focusFor([tracked("t2", { pathGame: [[[1, 1]]] })], "t2")).toBeNull();
+    expect(focusFor([tracked("t2", { pathGame: undefined })], "t2")).toBeNull();
     expect(focusFor([r3], "r3")).toBeNull();
   });
 });

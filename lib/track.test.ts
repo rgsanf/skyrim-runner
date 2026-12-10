@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/tracked-run.sample.json";
-import { gameToMap } from "./game-map";
-import { PLACE_BY_ID } from "./places";
+import { PLACE_MARKERS } from "./game-map";
 import {
   deriveTrackedInfo,
   heightProfile,
@@ -22,11 +21,10 @@ describe("simplify", () => {
 });
 
 describe("townsPassed", () => {
-  it("lists towns in order without repeats", () => {
-    const at = (id: string): [number, number] => [PLACE_BY_ID[id].x, PLACE_BY_ID[id].y];
-    const r = at("riverwood");
-    const w = at("whiterun");
-    expect(townsPassed([[r, w, [w[0] + 1, w[1]]]])).toEqual(["riverwood", "whiterun"]);
+  it("lists towns a path in game units passes, in order without repeats", () => {
+    const r = PLACE_MARKERS.riverwood;
+    const w = PLACE_MARKERS.whiterun;
+    expect(townsPassed([[r, w, [w[0] + 100, w[1]]]])).toEqual(["riverwood", "whiterun"]);
     expect(townsPassed([])).toEqual([]);
   });
 });
@@ -58,21 +56,22 @@ describe("game-unit metrics", () => {
 describe("deriveTrackedInfo", () => {
   it("off-map run derives empty path and no towns", () => {
     const info = deriveTrackedInfo(upload({ track: [], fights: [] }));
-    expect(info.pathPx).toEqual([]);
     expect(info.pathGame).toEqual([]);
     expect(info).not.toHaveProperty("inGameMi");
+    expect(info).not.toHaveProperty("pathPx");
     expect(info.storyMi).toBe(0);
-    expect(townsPassed(info.pathPx)).toEqual([]);
+    expect(townsPassed(info.pathGame!)).toEqual([]);
   });
 
   it("fight off the map has no marker", () => {
     const f = { startSec: 10, endSec: 25, x: 0, y: 0, z: 0, onMap: false, kills: 2, hits: 5 };
     const g = { ...f, startSec: 30, endSec: 40, onMap: true, kills: 1, hits: 1 };
     const info = deriveTrackedInfo(upload({ fights: [f, g] }));
-    expect(info.fights[0].px).toBeNull();
     expect(info.fights[0].game).toBeNull();
-    expect(info.fights[1].px).not.toBeNull();
-    expect(info.fights[1].game).toEqual([g.x, g.y]);
+    // The sample track has a point at 40 s, where the second fight ended.
+    const end = (fixture as unknown as TrackedRunUpload).track.flat().find((p) => p[0] === 40)!;
+    expect(info.fights[1].game).toEqual([end[1], end[2]]);
+    expect(info.fights[1]).not.toHaveProperty("px");
     expect(info.fightSec).toBe(25);
     expect(info.kills).toBe(3);
     expect(info.hits).toBe(6);
@@ -136,16 +135,15 @@ describe("deriveTrackedInfo", () => {
       const last = first[first.length - 1];
       const second = walkFrom(last[0] + 5, last[1], 30); // same spot, 5 s later
       const info = deriveTrackedInfo(upload({ track: [first, second], fights: [] }));
-      expect(info.pathPx).toHaveLength(1);
+      expect(info.pathGame).toHaveLength(1);
     });
 
     it("starts a new line after a jump (fast travel)", () => {
       const info = deriveTrackedInfo(upload({ track: [walkFrom(0, 20000, 30), walkFrom(40, 120000, 30)], fights: [] }));
-      expect(info.pathPx).toHaveLength(2);
       expect(info.pathGame).toHaveLength(2);
     });
 
-    it("joins the game path's pieces as the drawn path's", () => {
+    it("joins the pieces into one line, end to end", () => {
       const first = walkFrom(0, 20000, 30);
       const last = first[first.length - 1];
       const info = deriveTrackedInfo(upload({ track: [first, walkFrom(last[0] + 5, last[1], 30)], fights: [] }));
@@ -158,7 +156,7 @@ describe("deriveTrackedInfo", () => {
     });
   });
 
-  describe("pathGame: the path as recorded, for the realistic map", () => {
+  describe("pathGame: the path as recorded", () => {
     // A zigzag in game units, one point a second: nothing a straight line could stand in for.
     const zigzag: TrackPoint[] = Array.from({ length: 40 }, (_, k): TrackPoint => [k, 20000 + k * 150, -18000 + (k % 2) * 300, -3615]);
 
@@ -186,7 +184,7 @@ describe("deriveTrackedInfo", () => {
       }
     });
 
-    it("goes on through a fight, unlike the paper path: a chase is drawn where it went", () => {
+    it("goes on through a fight: a chase is drawn where it went", () => {
       const fight = { startSec: 10, endSec: 20, x: 21500, y: -18000, z: -3615, onMap: true, kills: 0, hits: 2 };
       const info = deriveTrackedInfo(upload({ track: [zigzag], fights: [fight] }));
       expect(info.pathGame).toEqual([zigzag.map((p) => [p[1], p[2]])]);
@@ -199,30 +197,46 @@ describe("deriveTrackedInfo", () => {
     expect(info.fights[0]).not.toHaveProperty("foes");
   });
 
-  it("puts a fight marker on the drawn path", () => {
-    const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
-    const px = info.fights[0].px!;
-    let best = Infinity;
-    for (const piece of info.pathPx) {
-      for (let k = 0; k + 1 < piece.length; k++) {
-        const [a, b] = [piece[k], piece[k + 1]];
-        const len2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
-        const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px[0] - a[0]) * (b[0] - a[0]) + (px[1] - a[1]) * (b[1] - a[1])) / len2));
-        best = Math.min(best, Math.hypot(px[0] - (a[0] + t * (b[0] - a[0])), px[1] - (a[1] + t * (b[1] - a[1]))));
-      }
-    }
-    expect(best).toBeLessThan(0.5);
-  });
+  describe("fight markers: where each fight ended", () => {
+    // A walk east in game units, a sample every 2 s.
+    const walk: TrackPoint[] = Array.from({ length: 60 }, (_, k): TrackPoint => [k * 2, 20000 + k * 100, -18000, -3615]);
+    const fight = { startSec: 20, endSec: 50, x: 21000, y: -18000, z: -3615, onMap: true, kills: 1, hits: 3 };
 
-  it("falls back to the raw position when no track point is within 5 s of the fight", () => {
-    const f = { startSec: 400, endSec: 410, x: 20329, y: -17991, z: 0, onMap: true, kills: 1, hits: 0 };
-    const info = deriveTrackedInfo(upload({ track: [[[0, 19855, -7422, 0], [2, 19874, -7516, 0]]], fights: [f] }));
-    expect(info.fights[0].px).toEqual(gameToMap(20329, -17991));
+    it("sits on the track point at the fight's end, not where it began", () => {
+      const info = deriveTrackedInfo(upload({ track: [walk], fights: [fight] }));
+      expect(info.fights[0].game).toEqual([22500, -18000]); // the sample at 50 s
+    });
+
+    it("takes the track point nearest the end, the earlier of two as near", () => {
+      const info = deriveTrackedInfo(upload({ track: [walk], fights: [{ ...fight, endSec: 51 }] }));
+      expect(info.fights[0].game).toEqual([22500, -18000]);
+    });
+
+    it("falls back to where the fight began when no track point is within 5 s of its end", () => {
+      const f = { startSec: 400, endSec: 410, x: 20329, y: -17991, z: 0, onMap: true, kills: 1, hits: 0 };
+      const info = deriveTrackedInfo(upload({ track: [[[0, 19855, -7422, 0], [2, 19874, -7516, 0]]], fights: [f] }));
+      expect(info.fights[0].game).toEqual([20329, -17991]);
+    });
+
+    it("sits on the sample upload's drawn path", () => {
+      const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
+      const at = info.fights[0].game!;
+      let best = Infinity;
+      for (const piece of info.pathGame!) {
+        for (let k = 0; k + 1 < piece.length; k++) {
+          const [a, b] = [piece[k], piece[k + 1]];
+          const len2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+          const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1])) / len2));
+          best = Math.min(best, Math.hypot(at[0] - (a[0] + t * (b[0] - a[0])), at[1] - (a[1] + t * (b[1] - a[1]))));
+        }
+      }
+      expect(best).toBeLessThanOrEqual(16);
+    });
   });
 
   it("derives a path from the sample upload", () => {
     const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
-    expect(info.pathPx.length).toBeGreaterThan(0);
+    expect(info.pathGame!.length).toBeGreaterThan(0);
     expect(info.storyMi).toBeGreaterThan(0);
     expect(info.climbFt).toBe((fixture as unknown as TrackedRunUpload).climbFt);
   });

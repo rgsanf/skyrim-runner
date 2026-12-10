@@ -28,19 +28,16 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
   runs.forEach((run, i) => {
     if (hiddenIds.has(run.id) || run.id === editingRunId) return;
     let lines: [number, number][][];
-    let gameLines: [number, number][][] | undefined;
     const fights: MapRun["fights"] = [];
     if (run.kind === "tracked" && run.tracked) {
-      lines = run.tracked.pathPx;
-      gameLines = run.tracked.pathGame;
-      for (const f of run.tracked.fights) if (f.px) fights.push({ px: f.px, game: f.game, label: fightLabel(f) });
+      lines = run.tracked.pathGame ?? [];
+      for (const f of run.tracked.fights) if (f.game) fights.push({ at: f.game, label: fightLabel(f) });
       if (lines.length === 0 && fights.length === 0) return;
     } else {
-      // Its route on the paper map's roads, and the same roads as they run in the game.
-      const route = routeForStops(ROAD_NETWORK, run.stops, ROAD_NETWORK_GAME);
-      if (!route) return;
-      lines = [route.points];
-      if (route.gamePoints) gameLines = [route.gamePoints];
+      // Its route through the stops, along the roads as they run in the game.
+      const points = routeForStops(ROAD_NETWORK, run.stops, ROAD_NETWORK_GAME)?.gamePoints;
+      if (!points) return;
+      lines = [points];
     }
     const emphasis: MapRun["emphasis"] = formOpen
       ? "dim"
@@ -51,7 +48,7 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
         : i === 0
           ? "newest"
           : "normal";
-    out.push({ id: run.id, color: run.color, emphasis, lines, ...(gameLines && { gameLines }), fights });
+    out.push({ id: run.id, color: run.color, emphasis, lines, fights });
   });
   return out;
 }
@@ -79,15 +76,15 @@ export function fightLabel(f: FightTimes): string {
 }
 
 /** "At 10:00 · 1:42 · 2 kills · 9 hits", plus " · off the map" when it has no map position. */
-export function fightLine(f: FightTimes & { px: [number, number] | null }): string {
-  return `At ${clock(f.startSec)} · ${fightSummary(f)}${f.px ? "" : " · off the map"}`;
+export function fightLine(f: FightTimes & { game?: [number, number] | null }): string {
+  return `At ${clock(f.startSec)} · ${fightSummary(f)}${f.game ? "" : " · off the map"}`;
 }
 
 export const stopNames = (stops: string[]) => stops.map((s) => PLACE_BY_ID[s]?.name ?? s).join(" → ");
 
 /** The run list's title for a tracked run. */
 export function trackedListLabel(run: Run): string {
-  if ((run.tracked?.pathPx.length ?? 0) === 0) return "Off the map";
+  if ((run.tracked?.pathGame?.length ?? 0) === 0) return "Off the map";
   return run.stops.length === 0 ? "Wilderness" : stopNames(run.stops);
 }
 
@@ -96,15 +93,11 @@ export function focusFor(runs: Run[], selectedRunId: string | null): MapFocus | 
   if (!selectedRunId) return null;
   const run = runs.find((r) => r.id === selectedRunId);
   if (!run) return null;
-  if (run.kind === "tracked" && run.tracked) {
-    const px = run.tracked.pathPx.flat();
-    const game = run.tracked.pathGame?.flat();
-    return px.length >= 2 ? { px, ...(game && game.length >= 2 && { game }) } : null;
-  }
-  const route = routeForStops(ROAD_NETWORK, run.stops, ROAD_NETWORK_GAME);
-  const px = route?.points ?? [];
-  const game = route?.gamePoints ?? [];
-  return px.length >= 2 ? { px, ...(game.length >= 2 && { game }) } : null;
+  const points =
+    run.kind === "tracked" && run.tracked
+      ? (run.tracked.pathGame?.flat() ?? [])
+      : (routeForStops(ROAD_NETWORK, run.stops, ROAD_NETWORK_GAME)?.gamePoints ?? []);
+  return points.length >= 2 ? points : null;
 }
 
 /** Places to light up: the form's stops while it's open, otherwise every stop of the visible runs. */

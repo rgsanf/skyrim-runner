@@ -1,11 +1,11 @@
 # Skyrim Runner
 
-A run log for treadmill runs taken through Skyrim VR. A run is either logged by hand as a trip from town to town
-(two stops or more) or tracked in the game, where it is the path you actually ran. Its route is drawn along the printed roads of the in-game
-"Province of Skyrim" paper map, with the towns' own map icons as markers. Alongside the map: totals, miles
-per week and holds visited. A km | mi switch at the top of the sidebar picks the units (km by default), and a
-Canvas | Realistic switch over the map picks the paper map or the world itself seen from above
-(see "Realistic map", the default); each browser remembers its choices. Runs are stored in miles either way.
+A run log for treadmill runs taken through Skyrim VR.
+A run is either logged by hand as a trip from town to town (two stops or more) or tracked in the game, where it is the path you actually ran.
+Runs are drawn on the world itself seen from above (see "The map"): a logged run along the game's roads, a tracked run where it went, with the towns' icons from the in-game "Province of Skyrim" paper map as markers.
+Alongside the map: totals, miles per week and holds visited.
+A km | mi switch at the top of the sidebar picks the units (km by default), and a sun and a moon over the map show it by day or by night; each browser remembers its choices.
+Runs are stored in miles either way.
 
 Anyone with the link can look. Only the owner, signed in with a passphrase, can log,
 edit or delete runs.
@@ -53,20 +53,18 @@ Without a database on Vercel, the runs API answers `503 Database not configured`
 rather than writing to Vercel's temporary disk. If `ADMIN_PASSPHRASE` is missing or shorter than 12
 characters, or `SESSION_SECRET` is missing, sign-in answers `500 Owner login not configured`.
 
-## Realistic map
+## The map
 
-The **Canvas | Realistic** switch over the map's top-right corner picks the paper map or UESP's overhead render of the game world; the realistic map is the default until a browser picks the other.
-Switching keeps the spot and scale you were looking at.
-While Realistic is chosen, its button extends below it with a sun and a moon, for UESP's render of the world by day or by night; each browser remembers both choices.
+The map is UESP's overhead render of the game world.
+A sun and a moon over its top-right corner show it by day or by night; each browser remembers the choice.
 
-The realistic map is laid out in game units, so everything on it sits where it is in the game:
+It is laid out in game units, so everything on it sits where it is in the game:
 
-- A tracked run is drawn along the path it recorded, with no road matching, fights included: the paper map holds a run's line still while a fight lasts, but here a chase is drawn where it went.
-  Its fights sit where they happened.
+- A tracked run is drawn along the path it recorded, with no road matching, fights included: a chase is drawn where it went.
+  Each fight's crossed swords sit where the fight ended.
 - Towns are drawn at their in-game map markers, using the paper map's icons.
-- A run logged by hand, and the run form's preview, take the same route as on the paper map, drawn along the game's own roads (`lib/road-network-game.json`, see "Roads in game units" below).
-- Tracked runs stored before the realistic map existed have no recorded path on the run yet, so they fall back to their paper line carried over by the inverse of the game-to-map fit (`mapToGame` in `lib/game-map.ts`) until the owner clicks **Redraw tracked runs**.
-  That fit is exact at the towns but only as good as the paper map's proportions in between, so such a line can sit beside the real roads.
+- A run logged by hand, and the run form's preview, follow the route through its stops along the game's own roads (`lib/road-network-game.json`, see "Roads in game units" below).
+- A tracked run stored before runs kept their recorded path isn't drawn until the owner clicks **Redraw tracked runs**.
 
 **The tiles.** Each of UESP's renders, day and night, comes as 120 PNGs (`overhead_<cx>_<cy>.png`, each 4500×4500 px covering 9×9 game cells, centred on cell `cx, cy`), about 4 GB.
 `scripts/build_satellite.py` pastes them into one 54000×45000 px canvas (8.192 game units per pixel) and cuts it into 512 px WebP tiles, zoom 0 being full resolution: about 12,500 files and 0.4 GB.
@@ -81,7 +79,7 @@ python scripts/build_satellite.py --source ~/Downloads/Skyrim-Night --out script
 
 **Hosting.** The tiles are too big for the repository and the Vercel build, so they are served on their own from Cloudflare Pages, which is free (no card needed) and doesn't charge for traffic.
 Its free plan allows 20,000 files per site, which is why the tiles are 512 px rather than 256, and why each light (about 12,500 files) has a site of its own.
-The site reads them from `REALISTIC_TILES_URLS` in `lib/base-map.ts`: `https://skyrim-satellite.pages.dev` by day and `https://skyrim-satellite-night.pages.dev` by night, the Pages projects these steps create; if a project gets another name, change its line to match.
+The site reads them from `TILES_URLS` in `lib/base-map.ts`: `https://skyrim-satellite.pages.dev` by day and `https://skyrim-satellite-night.pages.dev` by night, the Pages projects these steps create; if a project gets another name, change its line to match.
 
 Wrangler needs Node 22.12 or later (`nvm use 22` switches only the shell it runs in).
 Run it from an empty folder, not the repository: in a Next.js project, `pages project create` turns into a migration of the whole app to Cloudflare Workers, editing `package.json` and `next.config.ts`.
@@ -97,7 +95,7 @@ npx wrangler pages project create skyrim-satellite-night --production-branch mai
 npx wrangler pages deploy ~/code/skyrim-runner/scripts/.cache/satellite-night --project-name skyrim-satellite-night --branch main
 ```
 
-To try new tiles locally before deploying them, serve the folder and change its line in `REALISTIC_TILES_URLS` to the local server's address for the time being (for example `http://localhost:8787`).
+To try new tiles locally before deploying them, serve the folder and change its line in `TILES_URLS` to the local server's address for the time being (for example `http://localhost:8787`).
 Use a server that copes with a browser's burst of tile requests (Python's `http.server` drops some, leaving black squares):
 
 ```bash
@@ -113,10 +111,8 @@ fights and a speed chart under the selected run. The chart draws the treadmill s
 smoothed over 35 seconds (hovering shows the real reading at that moment), and the incline
 as steps beside it when it ever rose above 0. The owner can edit only its notes and color.
 
-On the paper map a tracked run keeps to the printed roads wherever the runner was on a road, and is drawn where they went only where they left the roads (`lib/road-match.ts`).
-Two things put the runner on a road: being near it where the game has it (the same roads in game units), or near where the paper draws it once the path is carried onto the paper map.
-The first keeps the line on a printed road the paper draws up to about 40 map units from where the road really runs; the second covers roads the paper draws but the game only has as a worn path.
-A place along a game road is drawn at the matching place along the paper's drawing of it, so the line doesn't jump where the two are drawn in different proportions.
+A fight's marker sits where the fight ended: on the recorded path at the track point nearest its end (within 5 s), or where the fight began if the run went indoors as it ended.
+A fight that began off the map has none, and the run list says so.
 Runs uploaded before this get it when the owner clicks "Redraw tracked runs".
 
 A tracked run's Time counts the fighting too. The treadmill's clock stops whenever the belt
@@ -146,8 +142,8 @@ uploaded before this change get it when the owner clicks "Redraw tracked runs".
 curl -X PUT http://localhost:3000/api/tracked-runs/<uuid> \n  -H "Authorization: Bearer $UPLOAD_TOKEN" \n  -H "Content-Type: application/json" \n  --data-binary @fixtures/tracked-run.sample.json
 ```
 
-**Story miles.** A tracked run still stores story miles (`storyMi`): the length of the path as
-drawn on the printed map, times a miles-per-pixel factor fitted to quoted road distances
+**Story miles.** A tracked run still stores story miles (`storyMi`): the length of the path
+carried onto the paper map's frame (map units), times a miles-per-unit factor fitted to quoted road distances
 between the cities, so how far the trip would be on the province's roads. The site doesn't
 show them. The
 path is placed on the map using the markers in `lib/game-markers.json`; see "Re-extracting
@@ -157,9 +153,8 @@ map markers" under "Re-tracing roads or icons" below to regenerate them.
 
 | Piece | Where |
 |---|---|
-| Map art as WebP tiles (only what's on screen loads), shown with Leaflet `CRS.Simple`: the paper map, or the realistic one (Canvas / Realistic switch) | `public/map/`, `components/map/`, `lib/map-style.ts` |
-| Realistic map: UESP's overhead render as WebP tiles hosted apart, laid out in game units; places everything drawn on either map | `scripts/build_satellite.py`, `lib/satellite-view.json`, `lib/base-map.ts` |
-| Map units: every coordinate is a pixel on the 2048×1536 UESP map; the sharper art shown is registered to it | `lib/places.ts`, `lib/map-view.json` |
+| The map: UESP's overhead render as WebP tiles hosted apart (only what's on screen loads), shown with Leaflet `CRS.Simple` in game units, by day or by night | `scripts/build_satellite.py`, `lib/satellite-view.json`, `lib/base-map.ts`, `lib/map-light.ts`, `components/map/` |
+| Map units: places and the paper roads are measured in pixels of the 2048×1536 UESP map; the game-to-map fit joins them to game units | `lib/places.ts`, `lib/game-map.ts` |
 | Places: icon box and center in map units | `lib/places.json` |
 | Town icons cut out of the map art, layered above the routes | `public/icons/*.webp` |
 | Road network: places, junctions, and traced road polylines | `lib/road-network.json` |
@@ -179,19 +174,19 @@ time zone.
 
 ## Re-tracing roads or icons
 
-The map tiles, road lines and icon cut-outs are generated by Python scripts (Python 3 with
+The road lines and icon cut-outs are generated by Python scripts (Python 3 with
 Pillow, NumPy and SciPy: `pip install pillow numpy scipy`).
 
-**Map tiles.** Coordinates are in map units: pixels of `scripts/data/uesp-skyrim-map.jpg`
-(2048×1536), the map everything was measured on. The art shown is a sharper copy of the same
+**Map canvas.** Coordinates are in map units: pixels of `scripts/data/uesp-skyrim-map.jpg`
+(2048×1536), the map everything was measured on. The icons are cut from a sharper copy of the same
 map, `scripts/data/skyrim-map-wallpaper.jpg` (5000×2812), cropped and warped slightly
 differently. `register_map.py` matches the two (about a thousand patch matches, good to a
-fraction of a pixel); `build_map.py` warps the art onto map units at 2.25 pixels per unit and
-cuts it into WebP tiles.
+fraction of a pixel); `build_map.py` warps the art onto map units at 2.25 pixels per unit, the
+canvas the icons are cut from.
 
 ```bash
 python scripts/register_map.py   # writes scripts/data/map-registration.json (a few minutes)
-python scripts/build_map.py      # writes public/map/, lib/map-view.json and scripts/.cache/map-canvas.png
+python scripts/build_map.py      # writes scripts/.cache/map-canvas.png
 ```
 
 **Roads.** `scripts/road-hints.json` lists junctions (`j-…` nodes, in map units) and
@@ -217,7 +212,7 @@ Where a traced road is one the map prints, the printed road is kept.
 A junction that only unprinted roads meet (`j-ivar-n`) isn't snapped onto the map's ink.
 
 **Roads in game units.** `lib/road-network-game.json` has the same nodes and edges as `lib/road-network.json`, in the same order, each edge following its road as it runs in the game.
-The realistic map draws logged runs on it, and the paper map matches tracked runs against it.
+The map draws logged runs on it.
 `scripts/trace_game_roads.py` reads the game's `.esm` files (offline, like the map markers below; Python 3 with NumPy and SciPy) for what counts as road: the road pieces laid along the game's roads, bridges, terrain painted with the path textures, and long thin strips of the default dirt texture (some mountain roads, like the pass east of Helgen, are painted with it).
 Each edge is the cheapest way between its ends over those, staying near where the paper map draws the road; places sit at their map markers and each junction where its roads part (where the game has two forks for one paper junction, at one of them).
 Most road pieces are turned along their road, so a step from one piece to the next costs more the more it runs across the road there, or the more pieces of the road it skips: the way keeps to every bend and hairpin instead of cutting across them.
@@ -254,7 +249,8 @@ It should print `16/16 places matched`. Nothing in the game folder is modified.
 
 ## Credits
 
-The map art is the paper map from *The Elder Scrolls V: Skyrim* (Bethesda Softworks).
-Coordinates were measured on UESP's copy of it; the sharper art shown is a 5000×2812 wallpaper of the same map. Capital-to-capital road distances come from a fan
-compilation of in-game travel distances. This is a personal, non-commercial fan project.
-The realistic map is UESP's overhead render of Skyrim ([UESP](https://en.uesp.net/wiki/Skyrim:Maps), [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/)), credited on the map while it is shown.
+The town icons are cut from the paper map of *The Elder Scrolls V: Skyrim* (Bethesda Softworks).
+Coordinates were measured on UESP's copy of it; the icons come from a 5000×2812 wallpaper of the same map.
+Capital-to-capital road distances come from a fan compilation of in-game travel distances.
+This is a personal, non-commercial fan project.
+The map is UESP's overhead render of Skyrim ([UESP](https://en.uesp.net/wiki/Skyrim:Maps), [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/)), credited on the map.

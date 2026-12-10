@@ -1,6 +1,5 @@
 import { gameToMap } from "./game-map";
 import { PLACES } from "./places";
-import { matchPiece } from "./road-match";
 import { milesPerPixel } from "./skyrim-miles";
 import type { TrackedInfo, TrackedRunUpload, TrackPoint, UploadFight } from "./tracked-types";
 
@@ -15,8 +14,6 @@ const UNITS_PER_FOOT = 21.333;
  * "SkyrimVR/Data/Skyrim.esm". The height chart plots feet above this.
  */
 export const SEA_LEVEL_Z = -14000;
-
-const round1 = (v: number) => Math.round(v * 10) / 10;
 
 function projectOnSegment(p: Pt, a: Pt, b: Pt): { pt: Pt; d: number } {
   const dx = b[0] - a[0];
@@ -72,11 +69,16 @@ function segmentBoxEntry(a: Pt, b: Pt, box: [number, number, number, number]): n
   return t0;
 }
 
+/** Pieces of a path in game units carried onto the map-unit frame by the game-to-map fit. */
+const onMapUnits = (pieces: Pt[][]): Pt[][] => pieces.map((piece) => piece.map(([x, y]) => gameToMap(x, y)));
+
 /**
- * Places whose icon box (expanded 6 px) the path touches, in order of first passing, no
- * consecutive repeats. Segments are tested, not just vertices, so it also works on simplified paths.
+ * Places whose icon box (expanded 6 map units) the path, in game units, touches once carried onto
+ * the map-unit frame, in order of first passing, no consecutive repeats. Segments are tested, not
+ * just vertices, so it also works on simplified paths.
  */
-export function townsPassed(pieces: Pt[][]): string[] {
+export function townsPassed(pathGame: Pt[][]): string[] {
+  const pieces = onMapUnits(pathGame);
   const pad = 6;
   const boxes = PLACES.map((p) => ({
     id: p.id,
@@ -102,6 +104,7 @@ export function townsPassed(pieces: Pt[][]): string[] {
   return out;
 }
 
+/** Story miles along a path in map units: its length times the miles per map unit fitted to the province's road distances. */
 export function storyMiles(pieces: Pt[][]): number {
   let px = 0;
   for (const piece of pieces) {
@@ -143,32 +146,25 @@ export function heightProfile(track: TrackPoint[][], maxPoints = 300): { tSec: n
 const FIGHT_MATCH_SEC = 5;
 
 /**
- * A fight's marker goes on the drawn position of the track point nearest its start in time
- * (within 5 s), so it sits on the drawn path; with no such point it uses the raw game position.
- * matchPiece returns one drawn position per input point, so `drawnAt` lines up with `track` by index.
+ * Where a fight's marker goes, in game units: where the fight ended, the recorded track point
+ * nearest its end in time (within 5 s), so it sits on the drawn path where the fighting stopped.
+ * With no such point (the run went indoors as it ended), where the fight began. A fight that began
+ * off the map has no marker.
  */
-function fightPx(f: UploadFight, track: TrackPoint[][], drawnAt: Pt[][], pathPx: Pt[][]): Pt {
+function fightAt(f: UploadFight, track: TrackPoint[][]): Pt | null {
+  if (!f.onMap) return null;
   let best: Pt | null = null;
   let bestDt = FIGHT_MATCH_SEC + 1;
-  track.forEach((piece, a) =>
-    piece.forEach((p, b) => {
-      const dt = Math.abs(p[0] - f.startSec);
+  for (const piece of track) {
+    for (const [t, x, y] of piece) {
+      const dt = Math.abs(t - f.endSec);
       if (dt < bestDt) {
         bestDt = dt;
-        best = drawnAt[a][b];
+        best = [x, y];
       }
-    }),
-  );
-  if (!best) return gameToMap(f.x, f.y);
-  // The stored path is simplified and its corners rounded, so land on the stored line.
-  let on: { pt: Pt; d: number } | null = null;
-  for (const piece of pathPx) {
-    for (let k = 0; k + 1 < piece.length; k++) {
-      const r = projectOnSegment(best, piece[k], piece[k + 1]);
-      if (!on || r.d < on.d) on = r;
     }
   }
-  return on && on.d <= 3 ? [round1(on.pt[0]), round1(on.pt[1])] : best;
+  return best ?? [f.x, f.y];
 }
 
 const JOIN_PX = 12; // a piece that picks up within this distance of where the last stopped continues its line
@@ -220,28 +216,17 @@ function beltStoppedSec(series: TrackedRunUpload["series"], fights: { startSec: 
 }
 
 /**
- * Game units a simplified game path may stray from the recorded one: two pixels of the realistic
- * map at full resolution (lib/satellite-view.json), inside the drawn line's half-width, while
+ * Game units a simplified game path may stray from the recorded one: two pixels of the map at
+ * full resolution (lib/satellite-view.json), inside the drawn line's half-width, while
  * keeping the run list (which carries every run's path) small.
  */
 const GAME_PATH_TOL = 16;
 
 export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
-  // Every uploaded fight holds the line still while it lasts, kill or not (lib/road-match.ts).
-  const pieces = joinPieces(u.track);
-  const matched = pieces.map((piece) => matchPiece(piece, u.fights));
-  const lines = matched.map((m) => m.line);
-  const pathPx = lines
-    .map((l) => simplify(l, 0.5).map((pt): Pt => [round1(pt[0]), round1(pt[1])]))
-    .filter((p) => p.length >= 2);
-  // The realistic map draws the path everywhere it really went: the same pieces, no road matching,
-  // and through fights too. The paper path holds still while a fight lasts, so in-fight wandering
-  // doesn't scribble over its roads, and road matching carries it on from there; dropping those
-  // points here would draw a straight line from where a fight began to where it ended, across
-  // whatever ground a chase covered.
-  const pathGame = pieces
-    .map((piece) => simplify(piece.map((p): Pt => [p[1], p[2]]), GAME_PATH_TOL))
-    .filter((p) => p.length >= 2);
+  // The map draws the path everywhere it really went: no road matching, and through fights too,
+  // so a chase is drawn across whatever ground it covered.
+  const pieces = joinPieces(u.track).map((piece) => piece.map((p): Pt => [p[1], p[2]]));
+  const pathGame = pieces.map((piece) => simplify(piece, GAME_PATH_TOL)).filter((p) => p.length >= 2);
   // A fight is a stop with a kill: combat with none (enemies that fled, or only seen) isn't shown.
   const fights = u.fights.filter((f) => f.kills >= 1);
   return {
@@ -249,14 +234,12 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
     endedAt: u.endedAt,
     climbFt: u.climbFt,
     skyrimClimbFt: skyrimClimbFt(u.track),
-    storyMi: storyMiles(lines),
-    pathPx,
+    storyMi: storyMiles(onMapUnits(pieces)),
     pathGame,
     fights: fights.map((f) => ({
       startSec: f.startSec,
       endSec: f.endSec,
-      px: f.onMap ? fightPx(f, pieces, matched.map((m) => m.pointPx), pathPx) : null,
-      game: f.onMap ? [f.x, f.y] : null,
+      game: fightAt(f, u.track),
       kills: f.kills,
       hits: f.hits,
       ...(f.foes && { foes: f.foes }),

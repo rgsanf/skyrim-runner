@@ -22,7 +22,7 @@ either, so the way goes from piece to piece along the road, round its bends and 
 cutting across them to a piece of the same road farther on. A road may run some way from where the paper map
 draws it at no cost, farther costs more. Where the
 game has no road at all (the pass by Labyrinthian), the edge follows the paper road itself, carried
-into game units by the same fit as lib/game-map.ts's mapToGame, at 15 a unit: dearer than any jump
+into game units by lib/game-map.ts's fit the other way (map units to game units), at 15 a unit: dearer than any jump
 under ~5600 units.
 
 Places sit at their map markers (lib/game-markers.json). Each junction goes where its roads meet:

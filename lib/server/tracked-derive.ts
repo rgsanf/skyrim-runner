@@ -14,7 +14,7 @@ export function buildTrackedRun(u: TrackedRunUpload, kept: KeptFields): { run: R
     id: kept.id,
     kind: "tracked",
     date: u.date,
-    stops: townsPassed(info.pathPx),
+    stops: townsPassed(info.pathGame ?? []),
     durationSec: u.durationSec,
     distanceMi: u.distanceMi,
     inclinePct: round1(u.inclinePct),

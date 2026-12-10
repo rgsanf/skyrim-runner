@@ -2,7 +2,7 @@
 
 import L from "leaflet";
 import { Marker, Tooltip } from "react-leaflet";
-import { projectPoint, type BaseMap } from "@/lib/base-map";
+import { fromGame } from "@/lib/base-map";
 import type { MapRun } from "./types";
 import { OPACITY } from "./RunRoute";
 
@@ -15,17 +15,16 @@ const ICON = L.divIcon({
 });
 
 interface Props {
-  base: BaseMap;
   fights: MapRun["fights"];
   emphasis: MapRun["emphasis"];
 }
 
-/** Crossed swords where a tracked run had a fight, above routes and place icons (marker pane). */
-export function FightMarkers({ base, fights, emphasis }: Props) {
+/** Crossed swords where each of a tracked run's fights ended, above routes and place icons (marker pane). */
+export function FightMarkers({ fights, emphasis }: Props) {
   return (
     <>
       {fights.map((f, i) => (
-        <Marker key={i} position={projectPoint(base, f.px, f.game)} icon={ICON} opacity={OPACITY[emphasis]} keyboard={false}>
+        <Marker key={i} position={fromGame(f.at[0], f.at[1])} icon={ICON} opacity={OPACITY[emphasis]} keyboard={false}>
           {/* Leaflet opens a tooltip on hover and, on touch devices, on tap of the marker. */}
           <Tooltip direction="top" offset={[0, -SIZE / 2]}>
             {f.label}

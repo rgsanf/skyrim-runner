@@ -234,7 +234,7 @@ describe("tracked upload API", () => {
     expect(list[0]).toMatchObject({ id: ID, kind: "tracked", date: sample.date, distanceMi: sample.distanceMi });
     const info = deriveTrackedInfo(sample as unknown as TrackedRunUpload);
     expect(list[0].tracked).toEqual(info);
-    expect(list[0].stops).toEqual(townsPassed(info.pathPx));
+    expect(list[0].stops).toEqual(townsPassed(info.pathGame!));
     expect(list[0].stops).toEqual(STOPS_LITERAL);
     expect(list[0]).not.toHaveProperty("track");
     expect(list[0]).not.toHaveProperty("series");
@@ -342,7 +342,7 @@ describe("tracked upload API", () => {
     expect(Buffer.byteLength(JSON.stringify(body), "utf8")).toBeLessThan(UPLOAD_LIMITS.bodyBytes);
     const res = await upload(body);
     expect(res.status).toBe(200);
-    expect(((await (await GET()).json()) as Run[])[0].tracked?.pathPx.length).toBeGreaterThan(0);
+    expect(((await (await GET()).json()) as Run[])[0].tracked?.pathGame?.length).toBeGreaterThan(0);
     expect((await detail(ID)).status).toBe(200);
   });
 
@@ -351,9 +351,9 @@ describe("tracked upload API", () => {
     const res = await upload({ ...sample, track: [], fights: [offFight] });
     expect(res.status).toBe(200);
     const run = ((await (await GET()).json()) as Run[])[0];
-    expect(run.tracked?.pathPx).toEqual([]);
+    expect(run.tracked?.pathGame).toEqual([]);
     expect(run.stops).toEqual([]);
-    expect(run.tracked?.fights[0].px).toBeNull();
+    expect(run.tracked?.fights[0].game).toBeNull();
     const d = await detail(ID);
     expect(d.status).toBe(200);
     expect((await d.json()).track).toEqual([]);
@@ -376,7 +376,7 @@ describe("tracked upload API", () => {
       const store = getRunStore();
       const good1 = (await store.get(ID))!;
       const goodDetail = (await store.getDetail(ID))!;
-      await store.put({ ...good1, stops: ["markarth"], tracked: { ...good1.tracked!, pathPx: [[[1, 1], [2, 2]]], storyMi: 99 } });
+      await store.put({ ...good1, stops: ["markarth"], tracked: { ...good1.tracked!, pathGame: [[[1, 1], [2, 2]]], storyMi: 99 } });
       await store.putDetail(ID, { ...goodDetail, heightProfile: [] });
 
       const res = await rederive(cookie);
@@ -406,11 +406,17 @@ describe("tracked upload API", () => {
       await PUT(req("PUT", { color: "#123456", notes: "felt good" }, cookie), ctx(ID));
       const store = getRunStore();
       const now = (await store.get(ID))!;
-      // As a run uploaded before this change was stored: heart rate, in-game miles, every fight shown.
+      // As a run uploaded before this change was stored: heart rate, in-game miles, every fight shown,
+      // and its paper-map path and fight positions (the Canvas map's).
       const old = {
         ...now,
         avgHr: 128,
-        tracked: { ...now.tracked!, inGameMi: 0.4, fights: [...now.tracked!.fights, { startSec: 400, endSec: 420, px: null, kills: 0, hits: 3 }] },
+        tracked: {
+          ...now.tracked!,
+          inGameMi: 0.4,
+          pathPx: [[[1, 1], [2, 2]]],
+          fights: [...now.tracked!.fights.map((f) => ({ ...f, px: [1, 1] })), { startSec: 400, endSec: 420, px: null, kills: 0, hits: 3 }],
+        },
       } as Run;
       await store.put(old);
 
@@ -420,7 +426,9 @@ describe("tracked upload API", () => {
       expect(after).toMatchObject({ color: "#123456", notes: "felt good" });
       expect(after).not.toHaveProperty("avgHr");
       expect(after.tracked).not.toHaveProperty("inGameMi");
+      expect(after.tracked).not.toHaveProperty("pathPx");
       expect(after.tracked!.fights.map((f) => f.kills)).toEqual([2]);
+      expect(after.tracked!.fights[0]).not.toHaveProperty("px");
       // The stored detail still keeps every fight that was uploaded.
       expect((await store.getDetail(ID))!.fights).toHaveLength(2);
     });

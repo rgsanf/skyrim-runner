@@ -44,14 +44,14 @@ describe("summarize", () => {
     climbFt: 0,
     skyrimClimbFt: 0,
     storyMi: 0,
-    pathPx: [],
+    pathGame: [],
     fights: [],
     fightSec: 0,
     kills: 0,
     hits: 0,
     ...over,
   });
-  const fight = { startSec: 0, endSec: 100, px: null, kills: 1, hits: 2 };
+  const fight = { startSec: 0, endSec: 100, game: null, kills: 1, hits: 2 };
 
   it("mixes manual and tracked runs", () => {
     const manual = run({ distanceMi: 3, durationSec: 1800, stops: ["whiterun", "riverwood"] });
