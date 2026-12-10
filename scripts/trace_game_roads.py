@@ -94,7 +94,8 @@ GAP_MAX = 8000  # from a trail or strip vertex
 FAR = 25000  # the longest jump between road pieces, and from an edge's end
 PRIOR_TOL, PRIOR_SCALE = 8000, 6000  # a road this far from the paper road costs more: +1 per PRIOR_SCALE beyond
 GUIDE_STEP, GUIDE_COST, GUIDE_JOIN = 500, 15.0, 1500  # the paper road itself, where the game has none
-JUNCTION_PULL = 1.5  # per unit a junction moves from where the paper map puts it
+JUNCTION_PULL = 0.5  # per unit a junction moves from where the paper map puts it: under 1, so a junction on
+#                     a stretch two of its roads share moves to where they part (each unit saves at least 1)
 JUNCTION_RANGE = 12000  # and no farther
 
 # The output.

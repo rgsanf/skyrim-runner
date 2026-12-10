@@ -85,6 +85,47 @@ describe("shortestPath", () => {
   });
 });
 
+describe("a route through a node whose roads leave it together", () => {
+  // From j-fork, the roads to E and W run north together for 30 before they part; S is south.
+  const fork: RoadNetwork = {
+    nodes: [
+      { id: "j-fork", x: 0, y: 0 },
+      { id: "E", x: 1000, y: 30 },
+      { id: "W", x: -1000, y: 30 },
+      { id: "S", x: 0, y: -40 },
+    ],
+    edges: [
+      { a: "E", b: "j-fork", points: [[1000, 30], [0, 30], [0, 0]] },
+      { a: "j-fork", b: "W", points: [[0, 0], [0, 30], [-1000, 30]] },
+      { a: "j-fork", b: "S", points: [[0, 0], [0, -40]] },
+    ],
+  };
+
+  it("turns where they part instead of going out and back", () => {
+    const r = shortestPath(fork, "E", "W")!;
+    expect(r.points.every(([, y]) => y > 29)).toBe(true);
+    expect(r.points[0]).toEqual([1000, 30]);
+    expect(r.points.at(-1)).toEqual([-1000, 30]);
+  });
+
+  it("does the same in the game network's units", () => {
+    const game: RoadNetwork = {
+      nodes: fork.nodes.map((n) => ({ ...n, x: n.x * 100, y: n.y * 100 })),
+      edges: fork.edges.map((e) => ({ ...e, points: e.points.map(([x, y]): [number, number] => [x * 100, y * 100]) })),
+    };
+    expect(shortestPath(fork, "E", "W", game)!.gamePoints!.every(([, y]) => y > 2900)).toBe(true);
+  });
+
+  it("keeps a road that turns at the node", () => {
+    expect(shortestPath(fork, "E", "S")!.points).toEqual([[1000, 30], [0, 30], [0, 0], [0, -40]]);
+  });
+
+  it("still goes out and back to a stop up the shared road", () => {
+    const r = routeForStops(fork, ["E", "j-fork", "W"])!;
+    expect(r.points).toContainEqual([0, 0]);
+  });
+});
+
 describe("routeForStops", () => {
   it("joins the legs between consecutive stops without repeating joints", () => {
     const r = routeForStops(fx, ["A", "C", "B"])!;

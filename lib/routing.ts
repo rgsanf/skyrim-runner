@@ -20,6 +20,16 @@ interface Step {
 
 const isPlace = (id: string) => !id.startsWith("j-");
 
+/**
+ * Where a junction has two forks close together (or a place sits up a road its neighbours share), two of
+ * its edges leave it along the same road. Two roads out of a node are one road while they run within this
+ * share of the network's width of each other (about two pixels on the paper map, whose traces of one road
+ * wander a pixel or so apart; 470 game units)...
+ */
+const SAME_ROAD = 1 / 750;
+/** ...and a route through the node leaves out the stretch they share, when longer than this many times that. */
+const SHARED_MIN = 4;
+
 function polylineLength(points: Pt[]): number {
   let total = 0;
   for (let i = 1; i < points.length; i++) {
@@ -92,19 +102,90 @@ export function shortestPath(net: RoadNetwork, from: string, to: string, game?: 
   return route;
 }
 
-/** The polyline along `steps` from `from` on `net` (one point when there are no steps). */
+/**
+ * The polyline along `steps` from `from` on `net` (one point when there are no steps). Where two steps
+ * meet on a stretch of road both run along, it turns where they part instead of going out and back.
+ */
 function pathAlong(net: RoadNetwork, from: string, steps: Step[]): Pt[] {
-  const points: Pt[] = [];
   if (steps.length === 0) {
     const n = net.nodes.find((x) => x.id === from)!;
-    points.push([n.x, n.y]);
+    return [[n.x, n.y]];
   }
+  const tol = sameRoad(net);
+  let points: Pt[] = [];
+  let last: Pt[] = [];
   for (const step of steps) {
     const pts = net.edges[step.edge].points;
     const ordered = step.reversed ? [...pts].reverse() : pts;
-    points.push(...(points.length ? ordered.slice(1) : ordered));
+    if (!points.length) {
+      points = [...ordered];
+    } else {
+      const back = [...points].reverse();
+      const out = together(back, ordered, tol);
+      const on = together(ordered, [...last].reverse(), tol);
+      if (Math.min(out, on) > SHARED_MIN * tol) {
+        points = after(back, out).reverse().concat(after(ordered, on));
+      } else {
+        points.push(...ordered.slice(1));
+      }
+    }
+    last = ordered;
   }
   return points;
+}
+
+const sameRoadCache = new WeakMap<RoadNetwork, number>();
+
+function sameRoad(net: RoadNetwork): number {
+  let tol = sameRoadCache.get(net);
+  if (tol === undefined) {
+    const xs = net.nodes.map((n) => n.x);
+    tol = (Math.max(...xs) - Math.min(...xs)) * SAME_ROAD;
+    sameRoadCache.set(net, tol);
+  }
+  return tol;
+}
+
+function distanceToLine(p: Pt, line: Pt[]): number {
+  let best = line.length ? Math.hypot(p[0] - line[0][0], p[1] - line[0][1]) : Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const [x0, y0] = line[i - 1];
+    const dx = line[i][0] - x0;
+    const dy = line[i][1] - y0;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((p[0] - x0) * dx + (p[1] - y0) * dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(p[0] - x0 - t * dx, p[1] - y0 - t * dy));
+  }
+  return best;
+}
+
+/** The point `s` along `line` from its start, and the index of the segment it lies on. */
+function pointAlong(line: Pt[], s: number): { p: Pt; i: number } {
+  let start = 0;
+  for (let i = 1; i < line.length; i++) {
+    const len = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+    if (len > 0 && start + len >= s) {
+      const t = (s - start) / len;
+      return { p: [line[i - 1][0] + t * (line[i][0] - line[i - 1][0]), line[i - 1][1] + t * (line[i][1] - line[i - 1][1])], i };
+    }
+    start += len;
+  }
+  return { p: line[line.length - 1], i: line.length };
+}
+
+/** How far `a` runs within `tol` of `b`, from `a`'s start (where `b` starts too), checked every tol / 2. */
+function together(a: Pt[], b: Pt[], tol: number): number {
+  const length = polylineLength(a);
+  let s = 0;
+  while (s + tol / 2 <= length && distanceToLine(pointAlong(a, s + tol / 2).p, b) <= tol) s += tol / 2;
+  return s;
+}
+
+/** `line` from `s` along it on. */
+function after(line: Pt[], s: number): Pt[] {
+  const { p, i } = pointAlong(line, s);
+  const rest = line.slice(i);
+  return rest.length && rest[0][0] === p[0] && rest[0][1] === p[1] ? rest : [p, ...rest];
 }
 
 /** The route through every stop in order, leg by leg (see shortestPath for `game`). */
