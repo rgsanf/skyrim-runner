@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HIT_WEIGHT, OPACITY, routeStyle } from "./route-style";
+import { HIT_WEIGHT, OPACITY, routeStyle, STOPPED_COLORS, stoppedColor } from "./route-style";
+import { RUN_COLORS } from "./run-colors";
 
 describe("routeStyle", () => {
   it("draws each emphasis at its own strength, the selected run wider", () => {
@@ -13,6 +14,24 @@ describe("routeStyle", () => {
     expect(routeStyle("dim", true)).toEqual({ opacity: 1, weight: 7, haloOpacity: 0.7 });
     expect(routeStyle("normal", true)).toMatchObject({ opacity: 1, weight: 7 });
     expect(routeStyle("selected", true)).toMatchObject({ opacity: 1, weight: 8 });
+  });
+
+  describe("stoppedColor: the stretches walked with the belt stopped (in fights, mostly)", () => {
+    it("are fight red on a run of any color far from red", () => {
+      for (const c of ["#1f4e9c", "#1d6b3a", "#5b2a86", "#0f6e6e", "#3b2412", "#a07a00", "#2f5d8a"]) {
+        expect(stoppedColor(c)).toBe(STOPPED_COLORS.red);
+      }
+    });
+
+    it("are near black on a run whose own color is close to red, so they still stand out", () => {
+      for (const c of ["#9b1c1c", "#b5530f", "#8e1b5c", "#9B1C1C"]) {
+        expect(stoppedColor(c)).toBe(STOPPED_COLORS.dark);
+      }
+    });
+
+    it("covers every run color", () => {
+      expect(RUN_COLORS.every((c) => Object.values<string>(STOPPED_COLORS).includes(stoppedColor(c)))).toBe(true);
+    });
   });
 
   it("gives the line a strip to click wider than it is drawn, even hovered", () => {

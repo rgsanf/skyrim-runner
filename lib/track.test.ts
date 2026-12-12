@@ -176,6 +176,27 @@ describe("deriveTrackedInfo", () => {
     });
   });
 
+  describe("pathStopped: the path walked while the belt stood still, drawn apart", () => {
+    // East from x = 20000, 100 game units a second, a sample a second, for a minute.
+    const walk: TrackPoint[] = Array.from({ length: 61 }, (_, t): TrackPoint => [t, 20000 + 100 * t, -18000, 0]);
+
+    it("is the stretch of the path recorded during a stop, simplified", () => {
+      const series = belt([3, 3, 3, 3, 0, 0, 0, 0, 3, 3, 3, 3]); // stopped 20–40
+      const info = deriveTrackedInfo(upload({ track: [walk], series, fights: [] }));
+      expect(info.pathStopped).toEqual([[[22000, -18000], [24000, -18000]]]);
+    });
+
+    it("leaves out a stop where the path stood still", () => {
+      const still = walk.map(([t, x, y, z]): TrackPoint => (t >= 20 && t <= 40 ? [t, 22000, y, z] : [t, x, y, z]));
+      const info = deriveTrackedInfo(upload({ track: [still], series: belt([3, 3, 3, 3, 0, 0, 0, 0, 3, 3, 3, 3]), fights: [] }));
+      expect(info.pathStopped).toEqual([]);
+    });
+
+    it("is empty when the belt never stopped", () => {
+      expect(deriveTrackedInfo(upload({ track: [walk], series: belt(Array(12).fill(3)), fights: [] })).pathStopped).toEqual([]);
+    });
+  });
+
   describe("topSpeedMph: the fastest treadmill reading", () => {
     it("is the highest speed in the series", () => {
       const series = { stepSec: 5, speedMph: [3, 6.6, 0, 5.2], inclinePct: [0, 0, 0, 0] };

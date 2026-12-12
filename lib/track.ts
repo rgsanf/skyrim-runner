@@ -228,7 +228,7 @@ const overlap = (s: Span, f: { startSec: number; endSec: number }) => Math.min(s
  * and one of the game's fights across two stops makes them one. Combat with a kill while the belt
  * kept moving throughout is no fight. The stops with no fight in them are the run's pauses.
  */
-function fightsByStop(u: TrackedRunUpload): { fights: TrackedInfo["fights"]; pauses: Span[] } {
+function fightsByStop(u: TrackedRunUpload): { fights: TrackedInfo["fights"]; pauses: Span[]; stops: Span[] } {
   const killFights = u.fights.filter((f) => f.kills >= 1);
   const stops = beltStops(u.series, killFights);
   // Stops and fights joined wherever they overlap: stops 0..n-1, fights n.. (union-find).
@@ -266,18 +266,42 @@ function fightsByStop(u: TrackedRunUpload): { fights: TrackedInfo["fights"]; pau
   }
   fights.sort((a, b) => a.startSec - b.startSec);
   pauses.sort((a, b) => a[0] - b[0]);
-  return { fights, pauses };
+  return { fights, pauses, stops };
+}
+
+/**
+ * The path walked while the belt stood still (in fights, mostly: moving in the game off the
+ * belt), in game units, simplified as the drawn path is. A stop where the path stood still too
+ * leaves nothing.
+ */
+function pathWhileStopped(pieces: TrackPoint[][], stops: Span[]): Pt[][] {
+  const out: Pt[][] = [];
+  for (const piece of pieces) {
+    let cur: Pt[] | null = null;
+    for (const [t, x, y] of piece) {
+      if (stops.some(([from, to]) => t >= from && t <= to)) (cur ??= []).push([x, y]);
+      else if (cur) {
+        out.push(cur);
+        cur = null;
+      }
+    }
+    if (cur) out.push(cur);
+  }
+  return out
+    .map((p) => simplify(p, GAME_PATH_TOL))
+    .filter((p) => p.some(([x, y]) => x !== p[0][0] || y !== p[0][1]));
 }
 
 
 export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   // The map draws the path everywhere it really went: no road matching, and through fights too,
   // so a chase is drawn across whatever ground it covered.
-  const pieces = joinPieces(u.track).map((piece) => piece.map((p): Pt => [p[1], p[2]]));
+  const joined = joinPieces(u.track);
+  const pieces = joined.map((piece) => piece.map((p): Pt => [p[1], p[2]]));
   const pathGame = pieces.map((piece) => simplify(piece, GAME_PATH_TOL)).filter((p) => p.length >= 2);
   // Combat with no kill (enemies that fled, or only seen) isn't shown, nor a kill made while the
   // belt kept moving throughout, which leaves no fight time, kills or hits behind.
-  const { fights, pauses } = fightsByStop(u);
+  const { fights, pauses, stops } = fightsByStop(u);
   return {
     startedAt: u.startedAt,
     endedAt: u.endedAt,
@@ -285,6 +309,7 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
     skyrimClimbFt: skyrimClimbFt(u.track),
     storyMi: storyMiles(onMapUnits(pieces)),
     pathGame,
+    pathStopped: pathWhileStopped(joined, stops),
     fights,
     fightStopSec: fights.reduce((s, f) => s + (f.stopSec ?? 0), 0),
     pauses,

@@ -12,6 +12,8 @@ export interface MapRun {
   emphasis: "newest" | "normal" | "dim" | "selected";
   /** Polyline pieces in game units: a tracked run's recorded path, or a logged run's route along the game's roads. */
   lines: Pt[][];
+  /** The stretches of a tracked run's path walked with the belt stopped (in fights, mostly), drawn in fight red. */
+  stoppedLines?: Pt[][];
   /** Fight markers (on-map fights only), each where its fight ended, in game units. */
   fights: { at: Pt; label: string }[];
 }

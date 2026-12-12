@@ -50,7 +50,16 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
           ? "newest"
           : "normal";
     const tracked = run.kind === "tracked" && Boolean(run.tracked);
-    out.push({ id: run.id, color: run.color, tracked, ...(run.tracked?.pauses && { pauses: run.tracked.pauses }), emphasis, lines, fights });
+    out.push({
+      id: run.id,
+      color: run.color,
+      tracked,
+      ...(run.tracked?.pauses && { pauses: run.tracked.pauses }),
+      emphasis,
+      lines,
+      ...(run.tracked?.pathStopped?.length && { stoppedLines: run.tracked.pathStopped }),
+      fights,
+    });
   });
   return out;
 }

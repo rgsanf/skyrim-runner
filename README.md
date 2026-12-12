@@ -116,7 +116,7 @@ deselect), and the sidebar scrolls to its row. Hovering a line draws it at full 
 wider; on a tracked run a dot in its color follows the pointer along the path, saying when the
 run passed there ("At 14:44 and 22:14" where it went by twice), from the recorded track.
 
-A fight's marker sits where the fight ended: on the recorded path at the track point nearest its end (within 5 s), or where the fight began if the run went indoors as it ended.
+A fight's marker sits where the game's last combat in it ended: on the recorded path at the track point nearest its end (within 5 s), or where it began if the run went indoors as it ended.
 A fight that began off the map has none, and the run list says so.
 Runs uploaded before this get it when the owner clicks "Redraw tracked runs".
 
@@ -132,6 +132,11 @@ The belt's other stops, with no fight in them, are pauses. Times within a run (t
 the speed chart and the map's hover) are on the run clock, which skips them, so the end of a
 run comes at about its Total time. Runs uploaded before this change get it when the owner
 clicks "Redraw tracked runs".
+
+Where the path moved while the belt stood still (off the treadmill, mostly fighting), the
+line is drawn in fight red instead of the run's color, or near black on a run whose own color
+is close to red (blood red, ember orange, nightshade). Runs uploaded before this get it when
+the owner clicks "Redraw tracked runs".
 
 - `UPLOAD_TOKEN`: the key the helper sends, at least 32 characters. Generate one with
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Set it in

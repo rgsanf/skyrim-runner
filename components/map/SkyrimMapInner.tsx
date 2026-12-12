@@ -39,7 +39,7 @@ export default function SkyrimMapInner({
     () =>
       [...runs]
         .sort((a, b) => DRAW_ORDER[a.emphasis] - DRAW_ORDER[b.emphasis])
-        .map((r) => ({ run: r, positions: linesFromGame(r.lines) })),
+        .map((r) => ({ run: r, positions: linesFromGame(r.lines), stopped: r.stoppedLines ? linesFromGame(r.stoppedLines) : undefined })),
     [runs],
   );
   const preview = useMemo(() => (previewLine ? linesFromGame([previewLine]) : null), [previewLine]);
@@ -93,11 +93,12 @@ export default function SkyrimMapInner({
         attribution={tiles.attribution}
       />
       <AttributionControl position="bottomright" prefix={false} />
-      {drawn.map(({ run, positions }) => (
+      {drawn.map(({ run, positions, stopped }) => (
         <RunRoute
           key={run.id}
           id={run.id}
           positions={positions}
+          stopped={stopped}
           color={run.color}
           emphasis={run.emphasis}
           hovered={run.id === hoveredId}

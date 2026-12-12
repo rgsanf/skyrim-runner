@@ -3,13 +3,15 @@
 import type { LatLng } from "leaflet";
 import { memo } from "react";
 import { Polyline } from "react-leaflet";
-import { HIT_WEIGHT, routeStyle } from "@/lib/route-style";
+import { HIT_WEIGHT, routeStyle, stoppedColor } from "@/lib/route-style";
 import type { MapRun } from "./types";
 
 interface Props {
   id?: string;
   /** Polyline pieces as Leaflet [lat, lng] on the base map shown. */
   positions: [number, number][][];
+  /** The stretches of it walked with the belt stopped (in fights, mostly), as [lat, lng]: drawn in fight red. */
+  stopped?: [number, number][][];
   color: string;
   emphasis: MapRun["emphasis"];
   dashed?: boolean;
@@ -20,8 +22,22 @@ interface Props {
   onLeave?: (id: string) => void;
 }
 
-/** A run drawn as a light parchment halo under a colored core line. */
-export const RunRoute = memo(function RunRoute({ id, positions: pieces, color, emphasis, dashed, hovered = false, onClick, onHover, onLeave }: Props) {
+/**
+ * A run drawn as a light parchment halo under a colored core line, the core fight red where the
+ * belt stood still (near black on a red run).
+ */
+export const RunRoute = memo(function RunRoute({
+  id,
+  positions: pieces,
+  stopped = [],
+  color,
+  emphasis,
+  dashed,
+  hovered = false,
+  onClick,
+  onHover,
+  onLeave,
+}: Props) {
   const { opacity, weight, haloOpacity } = routeStyle(emphasis, hovered);
   const handlers =
     id && onClick
@@ -55,6 +71,14 @@ export const RunRoute = memo(function RunRoute({ id, positions: pieces, color, e
             lineJoin: "round",
             dashArray: dashed ? "10 10" : undefined,
           }}
+        />
+      ))}
+      {stopped.map((positions, i) => (
+        <Polyline
+          key={`stopped-${i}`}
+          positions={positions}
+          interactive={false}
+          pathOptions={{ className: "run-stopped", color: stoppedColor(color), weight, opacity, lineCap: "round", lineJoin: "round" }}
         />
       ))}
       {handlers &&
