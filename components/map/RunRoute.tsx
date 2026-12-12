@@ -2,7 +2,8 @@
 
 import { Polyline } from "react-leaflet";
 
-export const OPACITY = { newest: 1, selected: 1, normal: 0.6, dim: 0.25 } as const;
+// dim: the runs not selected while one is, and every run while the run form is open.
+export const OPACITY = { newest: 1, selected: 1, normal: 0.6, dim: 0.45 } as const;
 
 interface Props {
   /** Polyline pieces as Leaflet [lat, lng] on the base map shown. */
