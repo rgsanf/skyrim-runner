@@ -21,7 +21,7 @@ interface Props {
   hovered?: boolean;
 }
 
-/** Crossed swords where each of a tracked run's fights ended, above routes and place icons (marker pane). */
+/** Crossed swords on each of a tracked run's fights, in the middle of the ground it covered, above routes and place icons (marker pane). */
 export function FightMarkers({ fights, emphasis, hovered = false }: Props) {
   const { opacity } = routeStyle(emphasis, hovered);
   return (

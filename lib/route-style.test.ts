@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HIT_WEIGHT, OPACITY, routeStyle, STOPPED_COLORS, stoppedColor } from "./route-style";
+import { HIT_WEIGHT, OPACITY, routeStyle, STOPPED_EDGE, stoppedColor } from "./route-style";
 import { RUN_COLORS } from "./run-colors";
 
 describe("routeStyle", () => {
@@ -17,24 +17,32 @@ describe("routeStyle", () => {
   });
 
   describe("stoppedColor: the stretches walked with the belt stopped (in fights, mostly)", () => {
-    it("are fight red on a run of any color far from red", () => {
-      for (const c of ["#1f4e9c", "#1d6b3a", "#5b2a86", "#0f6e6e", "#3b2412", "#a07a00", "#2f5d8a"]) {
-        expect(stoppedColor(c)).toBe(STOPPED_COLORS.red);
-      }
+    // WCAG relative luminance.
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+
+    it("are a darker shade of the run's own color", () => {
+      expect(stoppedColor("#1d6b3a")).toBe("#012f13"); // Falkreath pine
+      expect(stoppedColor("#9b1c1c")).toBe("#460003"); // blood red
+      expect(stoppedColor("#1f4e9c")).toBe("#001a4c"); // Solitude blue
+      expect(stoppedColor("#a07a00")).toBe("#5b4402"); // old gold
+      expect(stoppedColor("#9B1C1C")).toBe("#460003");
     });
 
-    it("are near black on a run whose own color is close to red, so they still stand out", () => {
-      for (const c of ["#9b1c1c", "#b5530f", "#8e1b5c", "#9B1C1C"]) {
-        expect(stoppedColor(c)).toBe(STOPPED_COLORS.dark);
-      }
+    it("are darker than the run on every run color, each its own", () => {
+      for (const c of RUN_COLORS) expect(luminance(stoppedColor(c))).toBeLessThan(luminance(c));
+      expect(new Set(RUN_COLORS.map(stoppedColor)).size).toBe(RUN_COLORS.length);
     });
 
-    it("covers every run color", () => {
-      expect(RUN_COLORS.every((c) => Object.values<string>(STOPPED_COLORS).includes(stoppedColor(c)))).toBe(true);
+    it("are a displayable color for any run color, the lightest and darkest too", () => {
+      for (const c of ["#ffffff", "#000000", "#ff00ff", "#00ff00"]) expect(stoppedColor(c)).toMatch(/^#[0-9a-f]{6}$/);
+      expect(stoppedColor("#000000")).toBe("#000000");
     });
   });
 
   it("gives the line a strip to click wider than it is drawn, even hovered", () => {
-    expect(HIT_WEIGHT).toBeGreaterThan(routeStyle("selected", true).weight + 4); // wider than core and halo
+    expect(HIT_WEIGHT).toBeGreaterThan(routeStyle("selected", true).weight + STOPPED_EDGE); // wider than core, halo and edge
   });
 });

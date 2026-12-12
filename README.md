@@ -116,7 +116,7 @@ deselect), and the sidebar scrolls to its row. Hovering a line draws it at full 
 wider; on a tracked run a dot in its color follows the pointer along the path, saying when the
 run passed there ("At 14:44 and 22:14" where it went by twice), from the recorded track.
 
-A fight's marker sits where the game's last combat in it ended: on the recorded path at the track point nearest its end (within 5 s), or where it began if the run went indoors as it ended.
+A fight's marker sits in the middle of the ground the fight covered, not the middle of its time: on its stretch of path (walked while the belt stood still), at the point nearest the middle of that stretch's x and y extent. A fight over two belt stops (the belt ran a while between them) is marked in the stop whose stretch reaches widest. With no track while the belt stood still, it sits where the game's last combat in it ended (the track point nearest its end, within 5 s, or where it began if the run went indoors as it ended).
 A fight that began off the map has none, and the run list says so.
 Runs uploaded before this get it when the owner clicks "Redraw tracked runs".
 
@@ -134,9 +134,9 @@ run comes at about its Total time. Runs uploaded before this change get it when 
 clicks "Redraw tracked runs".
 
 Where the path moved while the belt stood still (off the treadmill, mostly fighting), the
-line is drawn in fight red instead of the run's color, or near black on a run whose own color
-is close to red (blood red, ember orange, nightshade). Runs uploaded before this get it when
-the owner clicks "Redraw tracked runs".
+line is drawn in a darker shade of the run's color (OKLCH lightness 0.2 lower, the hue kept),
+edged in solid parchment so it stands out even on a dark run. Runs uploaded before this get it
+when the owner clicks "Redraw tracked runs".
 
 - `UPLOAD_TOKEN`: the key the helper sends, at least 32 characters. Generate one with
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Set it in

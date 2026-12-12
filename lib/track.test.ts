@@ -69,12 +69,11 @@ describe("deriveTrackedInfo", () => {
   it("fight off the map has no marker", () => {
     const f = { startSec: 10, endSec: 25, x: 0, y: 0, z: 0, onMap: false, kills: 2, hits: 5 };
     const g = { ...f, startSec: 30, endSec: 40, onMap: true, kills: 1, hits: 1 };
-    // Belt stopped 10–25 and 30–40: two fights.
-    const info = deriveTrackedInfo(upload({ fights: [f, g], series: belt([3, 3, 0, 0, 0, 3, 0, 0, ...Array(112).fill(5)]) }));
+    // East from x = 20000, 100 game units a second; belt stopped 10–25 and 30–40: two fights.
+    const track: TrackPoint[][] = [Array.from({ length: 61 }, (_, t): TrackPoint => [t, 20000 + 100 * t, -18000, 0])];
+    const info = deriveTrackedInfo(upload({ fights: [f, g], track, series: belt([3, 3, 0, 0, 0, 3, 0, 0, ...Array(112).fill(5)]) }));
     expect(info.fights[0].game).toBeNull();
-    // The sample track has a point at 40 s, where the second fight ended.
-    const end = (fixture as unknown as TrackedRunUpload).track.flat().find((p) => p[0] === 40)!;
-    expect(info.fights[1].game).toEqual([end[1], end[2]]);
+    expect(info.fights[1].game).toEqual([23500, -18000]); // halfway along 30–40 s
     expect(info.fights[1]).not.toHaveProperty("px");
     expect(info.fightStopSec).toBe(25);
     expect(info.kills).toBe(3);
@@ -122,7 +121,7 @@ describe("deriveTrackedInfo", () => {
       expect(info.fightStopSec).toBe(15);
     });
 
-    it("makes one fight of a stop holding two of the game's fights: their kills, hits and foes together, the marker where the last ended", () => {
+    it("makes one fight of a stop holding two of the game's fights: their kills, hits and foes together", () => {
       const fights = [
         { ...at, startSec: 12, endSec: 18, kills: 1, hits: 3, foes: [{ name: "Wolf", n: 1 }] },
         { ...at, startSec: 25, endSec: 35, x: 20500, kills: 2, hits: 7, foes: [{ name: "Bandit", n: 2 }] },
@@ -137,7 +136,7 @@ describe("deriveTrackedInfo", () => {
         kills: 3,
         hits: 10,
         foes: [{ name: "Bandit", n: 2 }, { name: "Wolf", n: 1 }],
-        game: [20400, -18000], // the track at 35 s, where the second ended
+        game: [20400, -18000], // the one track point while the belt stood still
       });
     });
 
@@ -280,33 +279,69 @@ describe("deriveTrackedInfo", () => {
     expect(info.fights[0]).not.toHaveProperty("foes");
   });
 
-  describe("fight markers: where each fight ended", () => {
-    // A walk east in game units, a sample every 2 s.
-    const walk: TrackPoint[] = Array.from({ length: 60 }, (_, k): TrackPoint => [k * 2, 20000 + k * 100, -18000, -3615]);
-    const fight = { startSec: 20, endSec: 50, x: 21000, y: -18000, z: -3615, onMap: true, kills: 1, hits: 3 };
-    const still = { stepSec: 5, speedMph: Array(120).fill(0), inclinePct: Array(120).fill(0) }; // a fight stops the belt
+  describe("fight markers: in the middle of the ground each fight covered, on its path", () => {
+    const fight = { startSec: 22, endSec: 38, x: 21000, y: -18000, z: -3615, onMap: true, kills: 1, hits: 3 };
+    const series = belt([3, 3, 3, 3, 0, 0, 0, 0, 3, 3, 3, 3]); // stopped 20–40
+    // East from x = 20000, 100 game units a second, a sample a second, for a minute; during the stop,
+    // the fight's own course.
+    const walk = (during: (t: number) => [number, number]): TrackPoint[][] => [
+      Array.from({ length: 61 }, (_, t): TrackPoint => {
+        const [x, y] = t < 20 ? [20000 + 100 * t, -18000] : t > 40 ? [24000 + 100 * (t - 40), -18000] : during(t);
+        return [t, x, y, -3615];
+      }),
+    ];
 
-    it("sits on the track point at the fight's end, not where it began", () => {
-      const info = deriveTrackedInfo(upload({ track: [walk], fights: [fight], series: still }));
-      expect(info.fights[0].game).toEqual([22500, -18000]); // the sample at 50 s
+    it("sits halfway across where the fight went, not halfway through its time", () => {
+      // Ran 2000 east in the stop's first 4 s, then stood there to fight: the middle in time is
+      // at the far end, the middle of the ground halfway along.
+      const track = walk((t) => [Math.min(24000, 22000 + 500 * (t - 20)), -18000]);
+      const info = deriveTrackedInfo(upload({ track, fights: [fight], series }));
+      expect(info.fights[0].game).toEqual([23000, -18000]);
     });
 
-    it("takes the track point nearest the end, the earlier of two as near", () => {
-      const info = deriveTrackedInfo(upload({ track: [walk], fights: [{ ...fight, endSec: 51 }], series: still }));
-      expect(info.fights[0].game).toEqual([22500, -18000]);
+    it("sits on the fight's path where the middle of its extent falls off it", () => {
+      // An L: east 2000, then north 1000. The middle of its extent, (23000, -17500), is off the
+      // path; the nearest point on it is on the eastward leg.
+      const track = walk((t) => (t <= 30 ? [22000 + 200 * (t - 20), -18000] : [24000, -18000 + 100 * (t - 30)]));
+      const info = deriveTrackedInfo(upload({ track, fights: [fight], series }));
+      expect(info.fights[0].game).toEqual([23000, -18000]);
     });
 
-    it("falls back to where the fight began when no track point is within 5 s of its end", () => {
+    it("sits in the stop that reached widest when the fight held two, not in the gap between them", () => {
+      // East 100 game units a second throughout; belt stopped 20–40 (22000–24000) and 60–75
+      // (26000–27500), running between. The middle of both, 24750, is on the run between them.
+      const line: TrackPoint[][] = [Array.from({ length: 91 }, (_, t): TrackPoint => [t, 20000 + 100 * t, -18000, -3615])];
+      const twoStops = belt([3, 3, 3, 3, 0, 0, 0, 0, 3, 3, 3, 3, 0, 0, 0, 3, 3, 3]);
+      const info = deriveTrackedInfo(upload({ track: line, fights: [{ ...fight, endSec: 70 }], series: twoStops }));
+      expect(info.fights).toHaveLength(1);
+      expect(info.fights[0].game).toEqual([23000, -18000]);
+    });
+
+    it("sits where the run stood when the path stood still in the fight", () => {
+      const info = deriveTrackedInfo(upload({ track: walk(() => [22000, -18000]), fights: [fight], series }));
+      expect(info.fights[0].game).toEqual([22000, -18000]);
+      expect(info.pathStopped).toEqual([]);
+    });
+
+    it("with no track while the belt stood still, sits where the fight ended", () => {
+      const [all] = walk(() => [0, 0]); // indoors throughout the stop: no samples
+      const track = [all.filter(([t]) => t < 20), all.filter(([t]) => t > 40)];
+      const info = deriveTrackedInfo(upload({ track, fights: [fight], series }));
+      expect(info.fights[0].game).toEqual([24100, -18000]); // the sample at 41 s, 3 s after its end at 38
+    });
+
+    it("with no track near the fight at all, sits where the fight began", () => {
       const f = { startSec: 400, endSec: 410, x: 20329, y: -17991, z: 0, onMap: true, kills: 1, hits: 0 };
-      const info = deriveTrackedInfo(upload({ track: [[[0, 19855, -7422, 0], [2, 19874, -7516, 0]]], fights: [f], series: still }));
+      const stopped = belt([...Array(80).fill(3), 0, 0, ...Array(38).fill(3)]); // stopped 400–410
+      const info = deriveTrackedInfo(upload({ track: [[[0, 19855, -7422, 0], [2, 19874, -7516, 0]]], fights: [f], series: stopped }));
       expect(info.fights[0].game).toEqual([20329, -17991]);
     });
 
-    it("sits on the sample upload's drawn path", () => {
+    it("sits on the sample upload's drawn fight stretch", () => {
       const info = deriveTrackedInfo(fixture as unknown as TrackedRunUpload);
       const at = info.fights[0].game!;
       let best = Infinity;
-      for (const piece of info.pathGame!) {
+      for (const piece of info.pathStopped!) {
         for (let k = 0; k + 1 < piece.length; k++) {
           const [a, b] = [piece[k], piece[k + 1]];
           const len2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
@@ -314,7 +349,7 @@ describe("deriveTrackedInfo", () => {
           best = Math.min(best, Math.hypot(at[0] - (a[0] + t * (b[0] - a[0])), at[1] - (a[1] + t * (b[1] - a[1]))));
         }
       }
-      expect(best).toBeLessThanOrEqual(16);
+      expect(best).toBeLessThanOrEqual(1);
     });
   });
 

@@ -147,13 +147,11 @@ export function heightProfile(track: TrackPoint[][], maxPoints = 300): { tSec: n
 const FIGHT_MATCH_SEC = 5;
 
 /**
- * Where a fight's marker goes, in game units: where the fight ended, the recorded track point
- * nearest its end in time (within 5 s), so it sits on the drawn path where the fighting stopped.
- * With no such point (the run went indoors as it ended), where the fight began. A fight that began
- * off the map has no marker.
+ * Where the game's fight ended, in game units: the recorded track point nearest its end in time
+ * (within 5 s), or, with no such point (the run went indoors as it ended), where it began. A
+ * fight's marker goes here when the track has no point while its belt stood still.
  */
-function fightAt(f: UploadFight, track: TrackPoint[][]): Pt | null {
-  if (!f.onMap) return null;
+function fightEnd(f: UploadFight, track: TrackPoint[][]): Pt {
   let best: Pt | null = null;
   let bestDt = FIGHT_MATCH_SEC + 1;
   for (const piece of track) {
@@ -219,6 +217,60 @@ function beltStops(series: TrackedRunUpload["series"], killFights: UploadFight[]
   return stops;
 }
 
+/**
+ * The stretches of the track recorded while the belt stood still in any of the stops, in game
+ * units, as recorded.
+ */
+function stretchesIn(pieces: TrackPoint[][], stops: Span[]): Pt[][] {
+  const out: Pt[][] = [];
+  for (const piece of pieces) {
+    let cur: Pt[] | null = null;
+    for (const [t, x, y] of piece) {
+      if (stops.some(([from, to]) => t >= from && t <= to)) (cur ??= []).push([x, y]);
+      else if (cur) {
+        out.push(cur);
+        cur = null;
+      }
+    }
+    if (cur) out.push(cur);
+  }
+  return out;
+}
+
+/**
+ * Where a fight's marker goes, in game units: in the middle of the ground the fight covered, the
+ * point on its stretch of path (walked while its belt stood still, simplified as it is drawn)
+ * nearest the middle of that stretch's x and y extent. Not the middle in time: a fight that ran
+ * off and stood a while is marked halfway along where it ran. A fight over two stops (the belt ran
+ * a while between them) is marked in the stop whose stretch reaches widest, as the middle of both
+ * falls on the path run between them. With no track while the belt stood still, where the game's
+ * last fight in it ended. A fight whose last combat began off the map has no marker.
+ */
+function fightMarker(last: UploadFight, pieces: TrackPoint[][], stops: Span[]): Pt | null {
+  if (!last.onMap) return null;
+  let widest: { stretches: Pt[][]; mid: Pt; size: number } | null = null;
+  for (const stop of stops) {
+    const stretches = stretchesIn(pieces, [stop]).map((p) => simplify(p, GAME_PATH_TOL));
+    const pts = stretches.flat();
+    if (pts.length === 0) continue;
+    const [x0, x1] = [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0]))];
+    const [y0, y1] = [Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
+    const size = Math.hypot(x1 - x0, y1 - y0);
+    if (!widest || size > widest.size) widest = { stretches, mid: [(x0 + x1) / 2, (y0 + y1) / 2], size };
+  }
+  if (!widest) return fightEnd(last, pieces);
+  const { stretches, mid } = widest;
+  const first = stretches[0][0];
+  let best: { pt: Pt; d: number } = { pt: first, d: Math.hypot(mid[0] - first[0], mid[1] - first[1]) };
+  for (const s of stretches) {
+    for (let k = 0; k + 1 < s.length; k++) {
+      const p = projectOnSegment(mid, s[k], s[k + 1]);
+      if (p.d < best.d) best = p;
+    }
+  }
+  return [Math.round(best.pt[0]), Math.round(best.pt[1])];
+}
+
 const overlap = (s: Span, f: { startSec: number; endSec: number }) => Math.min(s[1], f.endSec) > Math.max(s[0], f.startSec);
 
 /**
@@ -228,7 +280,7 @@ const overlap = (s: Span, f: { startSec: number; endSec: number }) => Math.min(s
  * and one of the game's fights across two stops makes them one. Combat with a kill while the belt
  * kept moving throughout is no fight. The stops with no fight in them are the run's pauses.
  */
-function fightsByStop(u: TrackedRunUpload): { fights: TrackedInfo["fights"]; pauses: Span[]; stops: Span[] } {
+function fightsByStop(u: TrackedRunUpload, pieces: TrackPoint[][]): { fights: TrackedInfo["fights"]; pauses: Span[]; stops: Span[] } {
   const killFights = u.fights.filter((f) => f.kills >= 1);
   const stops = beltStops(u.series, killFights);
   // Stops and fights joined wherever they overlap: stops 0..n-1, fights n.. (union-find).
@@ -257,7 +309,7 @@ function fightsByStop(u: TrackedRunUpload): { fights: TrackedInfo["fights"]; pau
     fights.push({
       startSec: g.stops[0][0],
       endSec: g.stops[g.stops.length - 1][1],
-      game: fightAt(last, u.track), // where the game's last fight in it ended
+      game: fightMarker(last, pieces, g.stops),
       stopSec: g.stops.reduce((sum, s) => sum + s[1] - s[0], 0),
       kills: g.fights.reduce((sum, f) => sum + f.kills, 0),
       hits: g.fights.reduce((sum, f) => sum + f.hits, 0),
@@ -275,19 +327,7 @@ function fightsByStop(u: TrackedRunUpload): { fights: TrackedInfo["fights"]; pau
  * leaves nothing.
  */
 function pathWhileStopped(pieces: TrackPoint[][], stops: Span[]): Pt[][] {
-  const out: Pt[][] = [];
-  for (const piece of pieces) {
-    let cur: Pt[] | null = null;
-    for (const [t, x, y] of piece) {
-      if (stops.some(([from, to]) => t >= from && t <= to)) (cur ??= []).push([x, y]);
-      else if (cur) {
-        out.push(cur);
-        cur = null;
-      }
-    }
-    if (cur) out.push(cur);
-  }
-  return out
+  return stretchesIn(pieces, stops)
     .map((p) => simplify(p, GAME_PATH_TOL))
     .filter((p) => p.some(([x, y]) => x !== p[0][0] || y !== p[0][1]));
 }
@@ -301,7 +341,7 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   const pathGame = pieces.map((piece) => simplify(piece, GAME_PATH_TOL)).filter((p) => p.length >= 2);
   // Combat with no kill (enemies that fled, or only seen) isn't shown, nor a kill made while the
   // belt kept moving throughout, which leaves no fight time, kills or hits behind.
-  const { fights, pauses, stops } = fightsByStop(u);
+  const { fights, pauses, stops } = fightsByStop(u, joined);
   return {
     startedAt: u.startedAt,
     endedAt: u.endedAt,

@@ -57,14 +57,15 @@ export interface TrackedInfo {
    */
   pathGame?: [number, number][][];
   /**
-   * The stretches of pathGame walked while the belt stood still (in fights, mostly), drawn in fight red.
-   * Absent on runs stored before, until redrawn.
+   * The stretches of pathGame walked while the belt stood still (in fights, mostly), drawn in a
+   * darker shade of the run's color. Absent on runs stored before, until redrawn.
    */
   pathStopped?: [number, number][][];
   /**
    * Fights: the belt stopped for combat with a kill (lib/track.ts fightsByStop). startSec and
-   * endSec: the belt stopping and starting again, seconds from the start. game: where the game's
-   * last fight in it ended, in game units, on the path; null when it began off the map. stopSec:
+   * endSec: the belt stopping and starting again, seconds from the start. game: its marker, in
+   * game units, on its stretch of path in the middle of the ground it covered (lib/track.ts
+   * fightMarker); null when the game's last fight in it began off the map. stopSec:
    * the seconds the belt stood still in it, its fight time. game and stopSec are absent on runs
    * stored before, until redrawn (and their times are the game's combat).
    */
