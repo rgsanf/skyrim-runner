@@ -26,8 +26,11 @@ function Tile({ label, value, sub, className }: { label: string; value: string; 
 const int = (n: number) => Math.round(n).toLocaleString("en-US");
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The numbers, fights and speed chart of a tracked run, shown under its row in the list. */
-export function RunDetails({ run, unit }: { run: Run; unit: Unit }) {
+/**
+ * The numbers, fights and speed chart of a tracked run, shown under its row in the list. marks:
+ * times on the run clock for the chart to mark, when the run passed the spot under the map's pointer.
+ */
+export function RunDetails({ run, unit, marks }: { run: Run; unit: Unit; marks?: number[] }) {
   const t = run.tracked;
   const { detail, loading, error } = useRunDetail(t ? run.id : null);
   if (!t) return null;
@@ -68,7 +71,7 @@ export function RunDetails({ run, unit }: { run: Run; unit: Unit }) {
       )}
 
       {/* On the run clock, as the fight list: the pauses (stops with no fight) left out. */}
-      {detail && <SpeedChart series={runSeries(detail.series, t.pauses ?? [])} unit={unit} />}
+      {detail && <SpeedChart series={runSeries(detail.series, t.pauses ?? [])} unit={unit} marks={marks} />}
       {loading && <p className="mt-3 font-fell text-xs text-sky-muted">Loading…</p>}
       {error && <p className="mt-3 font-fell text-xs italic text-sky-muted">Details not available</p>}
     </div>

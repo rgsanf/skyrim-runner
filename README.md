@@ -114,7 +114,11 @@ as steps beside it when it ever rose above 0. The owner can edit only its notes 
 Clicking a run's line on the map selects it, as clicking it in the run list does (again to
 deselect), and the sidebar scrolls to its row. Hovering a line draws it at full strength and
 wider; on a tracked run a dot in its color follows the pointer along the path, saying when the
-run passed there ("At 14:44 and 22:14" where it went by twice), from the recorded track.
+run passed there, from the recorded track, with the treadmill's speed and incline then ("At
+14:44 · 8.0 km/h · 2.5%"), a line for each time where it went by more than once. When that
+run's speed chart is open in the sidebar, the chart marks each of those times with a line.
+Following a line across or along another, the one followed stays highlighted while the pointer
+is on it, though the other is drawn on top, and a click there selects the one highlighted.
 
 A fight's marker sits in the middle of the ground the fight covered, not the middle of its time: on its stretch of path (walked while the belt stood still), at the point nearest the middle of that stretch's x and y extent. A fight over two belt stops (the belt ran a while between them) is marked in the stop whose stretch reaches widest. With no track while the belt stood still, it sits where the game's last combat in it ended (the track point nearest its end, within 5 s, or where it began if the run went indoors as it ended).
 A fight that began off the map has none, and the run list says so.

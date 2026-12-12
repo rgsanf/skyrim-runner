@@ -17,4 +17,4 @@ export function SkyrimMap(props: SkyrimMapProps) {
   return <SkyrimMapInner {...props} />;
 }
 
-export type { MapRun, SkyrimMapProps } from "./types";
+export type { MapRun, RunHover, SkyrimMapProps } from "./types";

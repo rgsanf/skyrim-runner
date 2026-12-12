@@ -6,6 +6,7 @@ import { routeForStops } from "./routing";
 import { runClock } from "./run-clock";
 import type { Foe } from "./tracked-types";
 import type { Run } from "./types";
+import { SPEED_UNIT, speedIn, type Unit } from "./units";
 
 /** Adds a stop clicked on the map; a click on the current last stop is ignored. */
 export function appendStop(stops: string[], placeId: string): string[] {
@@ -89,10 +90,25 @@ export function fightLabel(f: FightTimes): string {
   return `Fight · ${fightSummary(f)}`;
 }
 
-/** "At 8:12", "At 8:12 and 24:40", "At 1:02, 8:12 and 24:40": when a run passed a spot, from its start. */
-export function passTimesLabel(times: number[]): string {
-  const c = times.map(clock);
-  return `At ${c.length > 1 ? `${c.slice(0, -1).join(", ")} and ${c[c.length - 1]}` : (c[0] ?? "")}`;
+/** A time a run passed a spot: when, on its run clock, and the treadmill's reading then (none past its last). */
+export interface PassReading {
+  clockSec: number;
+  reading: { mph: number; inclinePct: number } | null;
+}
+
+/**
+ * "At 8:12 · 8.0 km/h · 2.5%": when a run passed a spot, with the treadmill's speed and incline
+ * then, a line for each time it passed. The incline is left out on a run whose incline never rose
+ * above 0, as the speed chart leaves it out.
+ */
+export function passLines(passes: PassReading[], unit: Unit, withIncline: boolean): string[] {
+  return passes.map(({ clockSec, reading }) =>
+    [
+      `At ${clock(clockSec)}`,
+      ...(reading ? [`${speedIn(reading.mph, unit).toFixed(1)} ${SPEED_UNIT[unit]}`] : []),
+      ...(reading && withIncline ? [`${Number(reading.inclinePct.toFixed(1))}%`] : []),
+    ].join(" · "),
+  );
 }
 
 /**

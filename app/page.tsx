@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RunForm } from "@/components/forms/RunForm";
 import { MapLightSwitch } from "@/components/map/MapLightSwitch";
-import { SkyrimMap } from "@/components/map/SkyrimMap";
+import { type RunHover, SkyrimMap } from "@/components/map/SkyrimMap";
 import { Button } from "@/components/ui/button";
 import { OwnerSignIn } from "@/components/sidebar/OwnerSignIn";
 import { RedrawButton } from "@/components/sidebar/RedrawButton";
@@ -43,6 +43,8 @@ export default function Home() {
   const [mapLight, setMapLight] = useMapLight();
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  // When the run under the pointer on the map passed there, for its open speed chart to mark.
+  const [mapHover, setMapHover] = useState<RunHover | null>(null);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
   const [formStops, setFormStops] = useState<string[]>([]);
 
@@ -151,6 +153,8 @@ export default function Home() {
               onRunClick={formOpen ? undefined : selectFromMap}
               focus={focus}
               light={mapLight}
+              unit={unit}
+              onRunHover={setMapHover}
             />
           </div>
           <div className="absolute right-2 top-2 z-[1000]">
@@ -196,7 +200,9 @@ export default function Home() {
                 onSelect={select}
                 onEdit={openEdit}
                 onDelete={remove}
-                renderDetails={(run) => <RunDetails run={run} unit={unit} />}
+                renderDetails={(run) => (
+                  <RunDetails run={run} unit={unit} marks={mapHover?.runId === run.id ? mapHover.clockSec : undefined} />
+                )}
               />
             </>
           )}

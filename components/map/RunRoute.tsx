@@ -19,7 +19,7 @@ interface Props {
   /** With these, the line takes clicks and hovers along an invisible strip HIT_WEIGHT px wide. */
   onClick?: (id: string) => void;
   onHover?: (id: string, at: LatLng) => void;
-  onLeave?: (id: string) => void;
+  onLeave?: (id: string, at: LatLng) => void;
 }
 
 /**
@@ -45,7 +45,7 @@ export const RunRoute = memo(function RunRoute({
           click: () => onClick(id),
           mouseover: (e: { latlng: LatLng }) => onHover?.(id, e.latlng),
           mousemove: (e: { latlng: LatLng }) => onHover?.(id, e.latlng),
-          mouseout: () => onLeave?.(id),
+          mouseout: (e: { latlng: LatLng }) => onLeave?.(id, e.latlng),
         }
       : null;
   return (

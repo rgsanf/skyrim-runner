@@ -1,4 +1,5 @@
 import type { MapLight } from "@/lib/map-light";
+import type { Unit } from "@/lib/units";
 
 type Pt = [number, number];
 
@@ -34,4 +35,17 @@ export interface SkyrimMapProps {
   focus?: MapFocus | null;
   /** The map's light: UESP's render by day or by night (day by default). */
   light?: MapLight;
+  /** The unit of the speed the hover dot gives (km by default). */
+  unit?: Unit;
+  /**
+   * The pointer is on a tracked run's line: when the run passed there, seconds on its run clock,
+   * each time it did (lib/run-clock.ts), or null when it leaves. For the speed chart to mark them.
+   */
+  onRunHover?: (hover: RunHover | null) => void;
+}
+
+/** When a tracked run passed the spot under the pointer, in whole seconds on its run clock. */
+export interface RunHover {
+  runId: string;
+  clockSec: number[];
 }

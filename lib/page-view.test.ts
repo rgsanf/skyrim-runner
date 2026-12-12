@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendStop, fightLabel, fightLine, focusFor, highlightFor, mapRunsFor, passTimesLabel, trackedListLabel } from "./page-view";
+import { appendStop, fightLabel, fightLine, focusFor, highlightFor, mapRunsFor, passLines, trackedListLabel } from "./page-view";
 import { ROAD_NETWORK, ROAD_NETWORK_GAME } from "./road-network";
 import { routeForStops } from "./routing";
 import type { Run } from "./types";
@@ -235,10 +235,24 @@ describe("focusFor", () => {
   });
 });
 
-describe("passTimesLabel", () => {
-  it("says when the run passed, each time it did", () => {
-    expect(passTimesLabel([492.4])).toBe("At 8:12");
-    expect(passTimesLabel([492, 1480])).toBe("At 8:12 and 24:40");
-    expect(passTimesLabel([62, 492, 3725])).toBe("At 1:02, 8:12 and 1:02:05");
+describe("passLines", () => {
+  const at = (clockSec: number, mph: number, inclinePct: number) => ({ clockSec, reading: { mph, inclinePct } });
+
+  it("says when the run passed, with the treadmill's speed and incline then", () => {
+    expect(passLines([at(492.4, 5, 2.5)], "mi", true)).toEqual(["At 8:12 · 5.0 mph · 2.5%"]);
+    expect(passLines([at(492, 5, 2.5)], "km", true)).toEqual(["At 8:12 · 8.0 km/h · 2.5%"]);
+  });
+
+  it("gives a line each time it passed, a stop at 0", () => {
+    expect(passLines([at(62, 5.3, 1), at(1480, 0, 0), at(3725, 4.8, 14.5)], "mi", true)).toEqual([
+      "At 1:02 · 5.3 mph · 1%",
+      "At 24:40 · 0.0 mph · 0%",
+      "At 1:02:05 · 4.8 mph · 14.5%",
+    ]);
+  });
+
+  it("leaves the incline out on a run whose incline never rose, and the reading past the last", () => {
+    expect(passLines([at(492, 5, 0)], "mi", false)).toEqual(["At 8:12 · 5.0 mph"]);
+    expect(passLines([{ clockSec: 492, reading: null }], "mi", true)).toEqual(["At 8:12"]);
   });
 });

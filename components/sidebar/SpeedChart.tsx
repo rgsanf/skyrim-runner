@@ -7,6 +7,8 @@ import { SPEED_UNIT, speedIn, type Unit } from "@/lib/units";
 interface Props {
   series: TreadmillSeries;
   unit: Unit;
+  /** Seconds into the series to mark with a line: when the run passed the spot under the map's pointer. */
+  marks?: number[];
 }
 
 const W = 280;
@@ -24,9 +26,10 @@ const pct = (n: number) => `${Number(n.toFixed(1))}%`;
 /**
  * A tracked run's speed over the run, smoothed over 35 s, with a hover/touch readout of the real
  * reading at that moment. When the treadmill's incline ever rose above 0 it is drawn too, as steps
- * on its own scale on the right.
+ * on its own scale on the right. Marks (from the map's hover) are drawn as the hover line is, a
+ * line with a dot on the reading, without its readout, which the map gives.
  */
-export function SpeedChart({ series, unit }: Props) {
+export function SpeedChart({ series, unit, marks = [] }: Props) {
   const [hover, setHover] = useState<number | null>(null); // a reading's index
   const n = series.speedMph.length;
   if (n < 2) return null;
@@ -115,6 +118,17 @@ export function SpeedChart({ series, unit }: Props) {
             </text>
           </g>
         )}
+        {marks.map((t, i) => {
+          const r = readingAt(series, t);
+          return (
+            r && (
+              <g key={i} pointerEvents="none" className="speed-mark">
+                <line x1={x(t)} x2={x(t)} y1={PAD.t} y2={base} stroke={MUTED} strokeOpacity={0.7} strokeWidth={1} />
+                <circle cx={x(t)} cy={y(r.mph)} r={3.5} fill={GOLD} stroke="var(--color-sky-surface)" strokeWidth={1.5} />
+              </g>
+            )
+          );
+        })}
         {reading && (
           <g pointerEvents="none">
             <line x1={x(tHover)} x2={x(tHover)} y1={PAD.t} y2={base} stroke={MUTED} strokeOpacity={0.7} strokeWidth={1} />
