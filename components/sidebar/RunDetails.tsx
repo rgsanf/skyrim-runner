@@ -3,6 +3,7 @@
 import { useRunDetail } from "@/hooks/useRunDetail";
 import { foeText, runFoes } from "@/lib/foes";
 import { fightLine } from "@/lib/page-view";
+import { runSeries } from "@/lib/run-clock";
 import { formatDuration, runTimeSec } from "@/lib/run-metrics";
 import type { Run } from "@/lib/types";
 import { distanceIn, formatHeight, formatPace, formatSpeed, SPEED_UNIT, speedIn, type Unit } from "@/lib/units";
@@ -59,14 +60,15 @@ export function RunDetails({ run, unit }: { run: Run; unit: Unit }) {
           <ul className="mt-1 space-y-0.5">
             {t.fights.map((f, i) => (
               <li key={i} className="font-fell text-xs text-sky-muted">
-                {fightLine(f)}
+                {fightLine(f, t.pauses)}
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      {detail && <SpeedChart series={detail.series} unit={unit} />}
+      {/* On the run clock, as the fight list: the pauses (stops with no fight) left out. */}
+      {detail && <SpeedChart series={runSeries(detail.series, t.pauses ?? [])} unit={unit} />}
       {loading && <p className="mt-3 font-fell text-xs text-sky-muted">Loading…</p>}
       {error && <p className="mt-3 font-fell text-xs italic text-sky-muted">Details not available</p>}
     </div>

@@ -3,6 +3,7 @@ import { foeText } from "./foes";
 import { PLACE_BY_ID } from "./places";
 import { ROAD_NETWORK, ROAD_NETWORK_GAME } from "./road-network";
 import { routeForStops } from "./routing";
+import { runClock } from "./run-clock";
 import type { Foe } from "./tracked-types";
 import type { Run } from "./types";
 
@@ -48,7 +49,8 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
         : i === 0
           ? "newest"
           : "normal";
-    out.push({ id: run.id, color: run.color, tracked: run.kind === "tracked" && Boolean(run.tracked), emphasis, lines, fights });
+    const tracked = run.kind === "tracked" && Boolean(run.tracked);
+    out.push({ id: run.id, color: run.color, tracked, ...(run.tracked?.pauses && { pauses: run.tracked.pauses }), emphasis, lines, fights });
   });
   return out;
 }
@@ -84,9 +86,12 @@ export function passTimesLabel(times: number[]): string {
   return `At ${c.length > 1 ? `${c.slice(0, -1).join(", ")} and ${c[c.length - 1]}` : (c[0] ?? "")}`;
 }
 
-/** "At 10:00 · 1:42 · 2 kills · 9 hits", plus " · off the map" when it has no map position. */
-export function fightLine(f: FightTimes & { game?: [number, number] | null }): string {
-  return `At ${clock(f.startSec)} · ${fightSummary(f)}${f.game ? "" : " · off the map"}`;
+/**
+ * "At 10:00 · 1:42 · 2 kills · 9 hits", plus " · off the map" when it has no map position. When
+ * on the run clock: from the start less the run's pauses before it.
+ */
+export function fightLine(f: FightTimes & { game?: [number, number] | null }, pauses: readonly [number, number][] = []): string {
+  return `At ${clock(runClock(f.startSec, pauses))} · ${fightSummary(f)}${f.game ? "" : " · off the map"}`;
 }
 
 export const stopNames = (stops: string[]) => stops.map((s) => PLACE_BY_ID[s]?.name ?? s).join(" → ");

@@ -7,6 +7,8 @@ export interface MapRun {
   color: string;
   /** A tracked run, with a recorded track (in its detail) to say when it passed each spot. */
   tracked: boolean;
+  /** A tracked run's pauses, which its run clock skips (lib/run-clock.ts). */
+  pauses?: [number, number][];
   emphasis: "newest" | "normal" | "dim" | "selected";
   /** Polyline pieces in game units: a tracked run's recorded path, or a logged run's route along the game's roads. */
   lines: Pt[][];

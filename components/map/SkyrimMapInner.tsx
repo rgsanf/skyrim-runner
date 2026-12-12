@@ -10,6 +10,7 @@ import { centerInside, containZoom, coverZoom } from "@/lib/coords";
 import { DEFAULT_MAP_LIGHT } from "@/lib/map-light";
 import { passTimesLabel } from "@/lib/page-view";
 import { passesNear } from "@/lib/passes";
+import { runClock } from "@/lib/run-clock";
 import { HIT_WEIGHT } from "@/lib/route-style";
 import { GAME_PATH_TOL, type TrackPoint } from "@/lib/tracked-types";
 import { FightMarkers } from "./FightMarkers";
@@ -110,7 +111,9 @@ export default function SkyrimMapInner({
       {drawn.map(({ run }) => (
         <FightMarkers key={run.id} fights={run.fights} emphasis={run.emphasis} hovered={run.id === hoveredId} />
       ))}
-      {hover && hoveredRun && detail && <HoverDot track={detail.track} at={hover.at} color={hoveredRun.color} />}
+      {hover && hoveredRun && detail && (
+        <HoverDot track={detail.track} pauses={hoveredRun.pauses ?? []} at={hover.at} color={hoveredRun.color} />
+      )}
       <FitToContainer />
       <FocusOn focus={focus ?? null} />
     </MapContainer>
@@ -152,10 +155,10 @@ function FitToContainer() {
 }
 
 /**
- * A dot in the run's color on its path where the pointer is, saying when the run passed there
- * (from its start, as the fight list does): each time, where the path went by more than once.
+ * A dot in the run's color on its path where the pointer is, saying when the run passed there on
+ * its run clock (as the fight list does): each time, where the path went by more than once.
  */
-function HoverDot({ track, at, color }: { track: TrackPoint[][]; at: L.LatLng; color: string }) {
+function HoverDot({ track, pauses, at, color }: { track: TrackPoint[][]; pauses: [number, number][]; at: L.LatLng; color: string }) {
   const map = useMap();
   const zoom = map.getZoom();
   const passes = useMemo(() => {
@@ -174,7 +177,7 @@ function HoverDot({ track, at, color }: { track: TrackPoint[][]; at: L.LatLng; c
       pathOptions={{ color: "#f3e6c4", weight: 2, opacity: 1, fillColor: color, fillOpacity: 1 }}
     >
       <Tooltip permanent direction="top" offset={[0, -8]}>
-        {passTimesLabel(passes.map((p) => p.t))}
+        {passTimesLabel(passes.map((p) => runClock(p.t, pauses)))}
       </Tooltip>
     </CircleMarker>
   );

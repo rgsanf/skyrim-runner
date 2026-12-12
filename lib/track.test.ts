@@ -63,13 +63,14 @@ describe("deriveTrackedInfo", () => {
     expect(townsPassed(info.pathGame!)).toEqual([]);
   });
 
-  // The belt standing still for the first 50 s: a fight counts only where it stopped.
-  const stoppedFirst50 = { stepSec: 5, speedMph: [...Array(10).fill(0), ...Array(110).fill(5)], inclinePct: Array(120).fill(0) };
+  // Treadmill readings every 5 s, from belt speeds in mph.
+  const belt = (speedMph: number[]) => ({ stepSec: 5, speedMph, inclinePct: speedMph.map(() => 0) });
 
   it("fight off the map has no marker", () => {
     const f = { startSec: 10, endSec: 25, x: 0, y: 0, z: 0, onMap: false, kills: 2, hits: 5 };
     const g = { ...f, startSec: 30, endSec: 40, onMap: true, kills: 1, hits: 1 };
-    const info = deriveTrackedInfo(upload({ fights: [f, g], series: stoppedFirst50 }));
+    // Belt stopped 10–25 and 30–40: two fights.
+    const info = deriveTrackedInfo(upload({ fights: [f, g], series: belt([3, 3, 0, 0, 0, 3, 0, 0, ...Array(112).fill(5)]) }));
     expect(info.fights[0].game).toBeNull();
     // The sample track has a point at 40 s, where the second fight ended.
     const end = (fixture as unknown as TrackedRunUpload).track.flat().find((p) => p[0] === 40)!;
@@ -87,19 +88,25 @@ describe("deriveTrackedInfo", () => {
       { ...base, startSec: 30, endSec: 42, kills: 2, hits: 5, foes: [{ name: "Wolf", n: 2 }] },
       { ...base, startSec: 50, endSec: 90, kills: 0, hits: 3 },
     ];
-    const info = deriveTrackedInfo(upload({ fights, series: stoppedFirst50 }));
+    // Belt stopped 10–20, 30–45 and 50–90.
+    const series = belt([3, 3, 0, 0, 3, 3, 0, 0, 0, 3, ...Array(8).fill(0), ...Array(102).fill(5)]);
+    const info = deriveTrackedInfo(upload({ fights, series }));
     expect(info.fights).toHaveLength(1);
-    expect(info.fights[0]).toMatchObject({ startSec: 30, endSec: 42, kills: 2, hits: 5, foes: [{ name: "Wolf", n: 2 }] });
-    expect(info.fightStopSec).toBe(12);
+    expect(info.fights[0]).toMatchObject({ startSec: 30, endSec: 45, stopSec: 15, kills: 2, hits: 5, foes: [{ name: "Wolf", n: 2 }] });
+    expect(info.fightStopSec).toBe(15);
     expect(info.kills).toBe(2);
     expect(info.hits).toBe(5);
   });
 
-  describe("a fight counts only if the belt stopped in it", () => {
+  describe("a fight is the belt stopped for combat with a kill, the whole stop", () => {
     const at = { x: 20329, y: -17991, z: -3615, onMap: true };
-    const series = (speedMph: number[]) => ({ stepSec: 5, speedMph, inclinePct: speedMph.map(() => 0) });
-    // Belt: moving 0–10, stopped 10–25, moving 25–40.
-    const belt = series([3, 3, 0, 0, 0, 3, 3, 3]);
+
+    it("runs from the belt stopping to it starting again, around the game's combat", () => {
+      const fights = [{ ...at, startSec: 15, endSec: 25, kills: 1, hits: 4 }];
+      const info = deriveTrackedInfo(upload({ series: belt([3, 3, 0, 0, 0, 0, 0, 0, 3, 3]), fights })); // stopped 10–40
+      expect(info.fights).toEqual([expect.objectContaining({ startSec: 10, endSec: 40, stopSec: 30, kills: 1, hits: 4 })]);
+      expect(info.fightStopSec).toBe(30);
+    });
 
     it("leaves out a kill made with the belt moving throughout: no fight, kills, hits or marker", () => {
       const fights = [
@@ -107,21 +114,65 @@ describe("deriveTrackedInfo", () => {
         { ...at, startSec: 8, endSec: 30, kills: 2, hits: 9, foes: [{ name: "Wolf", n: 2 }] }, // stopped 10–25
         { ...at, startSec: 30, endSec: 38, kills: 1, hits: 1 }, // belt moving
       ];
-      const info = deriveTrackedInfo(upload({ series: belt, fights }));
+      const info = deriveTrackedInfo(upload({ series: belt([3, 3, 0, 0, 0, 3, 3, 3]), fights }));
       expect(info.fights).toHaveLength(1);
-      expect(info.fights[0]).toMatchObject({ startSec: 8, endSec: 30, kills: 2, hits: 9 });
+      expect(info.fights[0]).toMatchObject({ startSec: 10, endSec: 25, kills: 2, hits: 9 });
       expect(info.kills).toBe(2);
       expect(info.hits).toBe(9);
       expect(info.fightStopSec).toBe(15);
     });
 
-    it("gives each fight the seconds the belt stood still in it", () => {
+    it("makes one fight of a stop holding two of the game's fights: their kills, hits and foes together, the marker where the last ended", () => {
       const fights = [
-        { ...at, startSec: 8, endSec: 14, kills: 1, hits: 1 }, // stopped 10–14
-        { ...at, startSec: 14, endSec: 30, kills: 1, hits: 1 }, // stopped 14–25
+        { ...at, startSec: 12, endSec: 18, kills: 1, hits: 3, foes: [{ name: "Wolf", n: 1 }] },
+        { ...at, startSec: 25, endSec: 35, x: 20500, kills: 2, hits: 7, foes: [{ name: "Bandit", n: 2 }] },
       ];
-      const info = deriveTrackedInfo(upload({ series: belt, fights }));
-      expect(info.fights.map((f) => f.stopSec)).toEqual([4, 11]);
+      const track: TrackPoint[][] = [[[0, 20000, -18000, 0], [35, 20400, -18000, 0]]];
+      const info = deriveTrackedInfo(upload({ series: belt([3, 3, 0, 0, 0, 0, 0, 0, 3]), fights, track })); // stopped 10–40
+      expect(info.fights).toHaveLength(1);
+      expect(info.fights[0]).toMatchObject({
+        startSec: 10,
+        endSec: 40,
+        stopSec: 30,
+        kills: 3,
+        hits: 10,
+        foes: [{ name: "Bandit", n: 2 }, { name: "Wolf", n: 1 }],
+        game: [20400, -18000], // the track at 35 s, where the second ended
+      });
+    });
+
+    it("makes one fight of a game fight across two stops, its time the two stops", () => {
+      const fights = [{ ...at, startSec: 12, endSec: 35, kills: 4, hits: 30 }];
+      const info = deriveTrackedInfo(upload({ series: belt([3, 3, 0, 0, 3, 3, 0, 0, 3]), fights })); // stopped 10–20, 30–40
+      expect(info.fights).toEqual([expect.objectContaining({ startSec: 10, endSec: 40, stopSec: 20, kills: 4 })]);
+      expect(info.fightStopSec).toBe(20);
+    });
+
+    it("counts a fight after the belt's last step as stopped", () => {
+      const fights = [{ ...at, startSec: 8, endSec: 20, kills: 1, hits: 0 }]; // the series ends at 10 s
+      const info = deriveTrackedInfo(upload({ series: belt([3, 3]), fights }));
+      expect(info.fightStopSec).toBe(10);
+    });
+
+    it("is zero with no fights", () => {
+      expect(deriveTrackedInfo(upload({ fights: [] })).fightStopSec).toBe(0);
+    });
+  });
+
+  describe("pauses: the belt's stops with no fight in them, which the run clock skips", () => {
+    const at = { x: 20329, y: -17991, z: -3615, onMap: true, hits: 0 };
+
+    it("are the stops holding no combat with a kill, before the belt starts too", () => {
+      const fights = [
+        { ...at, startSec: 22, endSec: 28, kills: 1 }, // in the stop 20–30
+        { ...at, startSec: 52, endSec: 58, kills: 0 }, // in the stop 50–60, but no kill
+      ];
+      const info = deriveTrackedInfo(upload({ series: belt([0, 0, 3, 3, 0, 0, 3, 3, 3, 3, 0, 0, 3]), fights }));
+      expect(info.pauses).toEqual([[0, 10], [50, 60]]);
+    });
+
+    it("are none when the belt never stopped", () => {
+      expect(deriveTrackedInfo(upload({ series: belt([3, 3, 3]), fights: [] })).pauses).toEqual([]);
     });
   });
 
@@ -133,39 +184,6 @@ describe("deriveTrackedInfo", () => {
 
     it("is zero with no readings", () => {
       expect(deriveTrackedInfo(upload({ series: { stepSec: 5, speedMph: [], inclinePct: [] } })).topSpeedMph).toBe(0);
-    });
-  });
-
-  describe("fightStopSec: the seconds the belt stood still in fights with a kill", () => {
-    const at = { x: 20329, y: -17991, z: -3615, onMap: true, hits: 0 };
-    const series = (speedMph: number[]) => ({ stepSec: 5, speedMph, inclinePct: speedMph.map(() => 0) });
-
-    it("counts stopped time inside a fight with a kill, and none from a stop without one", () => {
-      const fights = [
-        { ...at, startSec: 8, endSec: 22, kills: 1 }, // belt stopped 10–22 → 12 s
-        { ...at, startSec: 28, endSec: 40, kills: 0 }, // stopped throughout, but no kill
-      ];
-      const info = deriveTrackedInfo(upload({ series: series([3, 3, 0, 0, 0, 3, 0, 0, 3]), fights }));
-      expect(info.fightStopSec).toBe(12);
-    });
-
-    it("leaves out combat while the belt kept moving, and counts overlapping fights once", () => {
-      const fights = [
-        { ...at, startSec: 0, endSec: 12, kills: 1 },
-        { ...at, startSec: 8, endSec: 30, kills: 2 }, // overlaps the first; belt moving 20–30
-      ];
-      const info = deriveTrackedInfo(upload({ series: series([0, 0, 0, 0, 3, 3]), fights }));
-      expect(info.fightStopSec).toBe(20);
-    });
-
-    it("counts a fight after the belt's last step as stopped", () => {
-      const fights = [{ ...at, startSec: 8, endSec: 20, kills: 1 }]; // the series ends at 10 s
-      const info = deriveTrackedInfo(upload({ series: series([3, 3]), fights }));
-      expect(info.fightStopSec).toBe(10);
-    });
-
-    it("is zero with no fights", () => {
-      expect(deriveTrackedInfo(upload({ fights: [] })).fightStopSec).toBe(0);
     });
   });
 

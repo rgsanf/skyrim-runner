@@ -195,6 +195,10 @@ describe("fightLine", () => {
     );
   });
 
+  it("says when a fight began on the run clock, which skips the pauses before it", () => {
+    expect(fightLine({ startSec: 600, endSec: 702, stopSec: 80, game: [1, 2], kills: 2, hits: 9 }, [[0, 60]])).toBe("At 9:00 · 1:20 · 2 kills · 9 hits");
+  });
+
   it("gives a fight's time as the seconds the belt stood still in it", () => {
     expect(fightLine({ startSec: 600, endSec: 702, stopSec: 80, game: [1, 2], kills: 2, hits: 9 })).toBe("At 10:00 · 1:20 · 2 kills · 9 hits");
     expect(fightLabel({ startSec: 0, endSec: 125, stopSec: 80, kills: 4, hits: 15 })).toBe("Fight · 1:20 · 4 kills · 15 hits");

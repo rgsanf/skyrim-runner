@@ -120,12 +120,18 @@ A fight's marker sits where the fight ended: on the recorded path at the track p
 A fight that began off the map has none, and the run list says so.
 Runs uploaded before this get it when the owner clicks "Redraw tracked runs".
 
-A fight is the belt stopped for combat with a kill: getting off to swing a weight. A kill made
-while the belt kept moving throughout is no fight, and its kills and hits aren't counted. A
-run's Run time is the treadmill's (its clock stops whenever the belt stops), its Fight time the
-seconds the belt stood still in fights, and its Total time the two together. A stop with no
-kill isn't added. Pace and average speed use the run time alone, since a fight covers no
-distance. Runs uploaded before this change get it when the owner clicks "Redraw tracked runs".
+A fight is the belt stopped for combat with a kill: getting off to swing a weight. It runs
+from the belt stopping to it starting again, around the game's combat; a stop holding two of
+the game's fights is one fight, and one of the game's fights across two stops makes them one.
+A kill made while the belt kept moving throughout is no fight, and its kills and hits aren't
+counted. A run's Run time is the treadmill's (its clock stops whenever the belt stops), its
+Fight time the seconds the belt stood still in fights, and its Total time the two together.
+Pace and average speed use the run time alone, since a fight covers no distance.
+
+The belt's other stops, with no fight in them, are pauses. Times within a run (the fight list,
+the speed chart and the map's hover) are on the run clock, which skips them, so the end of a
+run comes at about its Total time. Runs uploaded before this change get it when the owner
+clicks "Redraw tracked runs".
 
 - `UPLOAD_TOKEN`: the key the helper sends, at least 32 characters. Generate one with
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Set it in

@@ -1,3 +1,4 @@
+import { runFoes } from "./foes";
 import { gameToMap } from "./game-map";
 import { PLACES } from "./places";
 import { milesPerPixel } from "./skyrim-miles";
@@ -192,27 +193,80 @@ function joinPieces(track: TrackPoint[][]): TrackPoint[][] {
   return out;
 }
 
+type Span = [number, number];
+
 /**
- * Seconds the belt stood still inside the given fights, from the speed series (one sample per
- * step, held for the step). Overlapping fights count once; past the series' end the belt has stopped.
+ * The stretches the belt stood still, in seconds from the start: runs of readings at 0, each
+ * held for its step, and, when combat with a kill goes on past the last reading, from there to
+ * its end.
  */
-function beltStoppedSec(series: TrackedRunUpload["series"], fights: { startSec: number; endSec: number }[]): number {
-  const spans: [number, number][] = [];
-  for (const f of [...fights].sort((a, b) => a.startSec - b.startSec)) {
-    const last = spans[spans.length - 1];
-    if (last && f.startSec <= last[1]) last[1] = Math.max(last[1], f.endSec);
-    else spans.push([f.startSec, f.endSec]);
-  }
+function beltStops(series: TrackedRunUpload["series"], killFights: UploadFight[]): Span[] {
   const step = series.stepSec;
-  const seriesEnd = series.speedMph.length * step;
-  let sec = 0;
-  for (const [a, b] of spans) {
-    for (let k = Math.max(0, Math.floor(a / step)); k * step < Math.min(b, seriesEnd); k++) {
-      if (series.speedMph[k] <= 0) sec += Math.min(b, (k + 1) * step) - Math.max(a, k * step);
-    }
-    sec += Math.max(0, b - Math.max(a, seriesEnd));
+  const stops: Span[] = [];
+  series.speedMph.forEach((mph, k) => {
+    if (mph > 0) return;
+    const last = stops[stops.length - 1];
+    if (last && last[1] === k * step) last[1] += step;
+    else stops.push([k * step, (k + 1) * step]);
+  });
+  const end = series.speedMph.length * step;
+  const lastFightEnd = killFights.reduce((e, f) => Math.max(e, f.endSec), 0);
+  if (lastFightEnd > end) {
+    const last = stops[stops.length - 1];
+    if (last && last[1] === end) last[1] = lastFightEnd;
+    else stops.push([end, lastFightEnd]);
   }
-  return Math.round(sec);
+  return stops;
+}
+
+const overlap = (s: Span, f: { startSec: number; endSec: number }) => Math.min(s[1], f.endSec) > Math.max(s[0], f.startSec);
+
+/**
+ * The run's fights as the runner has them: the belt stopped to get off and swing a weight, for
+ * combat with a kill. One fight is a belt stop with the game's combat in it, the whole stop, from
+ * the belt stopping to it starting again; a stop holding two of the game's fights is one fight,
+ * and one of the game's fights across two stops makes them one. Combat with a kill while the belt
+ * kept moving throughout is no fight. The stops with no fight in them are the run's pauses.
+ */
+function fightsByStop(u: TrackedRunUpload): { fights: TrackedInfo["fights"]; pauses: Span[] } {
+  const killFights = u.fights.filter((f) => f.kills >= 1);
+  const stops = beltStops(u.series, killFights);
+  // Stops and fights joined wherever they overlap: stops 0..n-1, fights n.. (union-find).
+  const parent = [...stops, ...killFights].map((_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  killFights.forEach((f, j) => {
+    stops.forEach((s, i) => {
+      if (overlap(s, f)) parent[root(stops.length + j)] = root(i);
+    });
+  });
+  const groups = new Map<number, { stops: Span[]; fights: UploadFight[] }>();
+  stops.forEach((s, i) => {
+    const g = groups.get(root(i)) ?? { stops: [], fights: [] };
+    g.stops.push(s);
+    groups.set(root(i), g);
+  });
+  killFights.forEach((f, j) => groups.get(root(stops.length + j))?.fights.push(f));
+  const fights: TrackedInfo["fights"] = [];
+  const pauses: Span[] = [];
+  for (const g of groups.values()) {
+    if (g.fights.length === 0) {
+      pauses.push(...g.stops);
+      continue;
+    }
+    const last = g.fights.reduce((a, f) => (f.endSec > a.endSec ? f : a));
+    fights.push({
+      startSec: g.stops[0][0],
+      endSec: g.stops[g.stops.length - 1][1],
+      game: fightAt(last, u.track), // where the game's last fight in it ended
+      stopSec: g.stops.reduce((sum, s) => sum + s[1] - s[0], 0),
+      kills: g.fights.reduce((sum, f) => sum + f.kills, 0),
+      hits: g.fights.reduce((sum, f) => sum + f.hits, 0),
+      ...(g.fights.some((f) => f.foes) && { foes: runFoes(g.fights).foes }),
+    });
+  }
+  fights.sort((a, b) => a.startSec - b.startSec);
+  pauses.sort((a, b) => a[0] - b[0]);
+  return { fights, pauses };
 }
 
 
@@ -221,13 +275,9 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   // so a chase is drawn across whatever ground it covered.
   const pieces = joinPieces(u.track).map((piece) => piece.map((p): Pt => [p[1], p[2]]));
   const pathGame = pieces.map((piece) => simplify(piece, GAME_PATH_TOL)).filter((p) => p.length >= 2);
-  // A fight is the belt stopped for combat with a kill: getting off to swing a weight. Combat with
-  // no kill (enemies that fled, or only seen) isn't shown, and nor is a kill made while the belt
-  // kept moving throughout, which leaves no fight time, kills or hits behind.
-  const fights = u.fights
-    .filter((f) => f.kills >= 1)
-    .map((f) => ({ ...f, stopSec: beltStoppedSec(u.series, [f]) }))
-    .filter((f) => f.stopSec > 0);
+  // Combat with no kill (enemies that fled, or only seen) isn't shown, nor a kill made while the
+  // belt kept moving throughout, which leaves no fight time, kills or hits behind.
+  const { fights, pauses } = fightsByStop(u);
   return {
     startedAt: u.startedAt,
     endedAt: u.endedAt,
@@ -235,16 +285,9 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
     skyrimClimbFt: skyrimClimbFt(u.track),
     storyMi: storyMiles(onMapUnits(pieces)),
     pathGame,
-    fights: fights.map((f) => ({
-      startSec: f.startSec,
-      endSec: f.endSec,
-      game: fightAt(f, u.track),
-      stopSec: f.stopSec,
-      kills: f.kills,
-      hits: f.hits,
-      ...(f.foes && { foes: f.foes }),
-    })),
-    fightStopSec: beltStoppedSec(u.series, fights),
+    fights,
+    fightStopSec: fights.reduce((s, f) => s + (f.stopSec ?? 0), 0),
+    pauses,
     topSpeedMph: u.series.speedMph.reduce((top, v) => Math.max(top, v), 0),
     kills: fights.reduce((s, f) => s + f.kills, 0),
     hits: fights.reduce((s, f) => s + f.hits, 0),
