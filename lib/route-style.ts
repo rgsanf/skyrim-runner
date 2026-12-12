@@ -20,7 +20,7 @@ export function routeStyle(emphasis: MapRun["emphasis"], hovered: boolean): { op
 export const HALO_COLOR = "#f3e6c4";
 
 /** How much darker a run's fight stretches are than the rest of its line, in OKLCH lightness (0 to 1). */
-export const STOPPED_DARKER = 0.2;
+export const STOPPED_DARKER = 0.12;
 
 /** Px a fight stretch's parchment edge is wider than the line: the halo's 4, and 1 more. */
 export const STOPPED_EDGE = 5;

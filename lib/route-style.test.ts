@@ -24,11 +24,11 @@ describe("routeStyle", () => {
     };
 
     it("are a darker shade of the run's own color", () => {
-      expect(stoppedColor("#1d6b3a")).toBe("#012f13"); // Falkreath pine
-      expect(stoppedColor("#9b1c1c")).toBe("#460003"); // blood red
-      expect(stoppedColor("#1f4e9c")).toBe("#001a4c"); // Solitude blue
-      expect(stoppedColor("#a07a00")).toBe("#5b4402"); // old gold
-      expect(stoppedColor("#9B1C1C")).toBe("#460003");
+      expect(stoppedColor("#1d6b3a")).toBe("#004720"); // Falkreath pine
+      expect(stoppedColor("#9b1c1c")).toBe("#690107"); // blood red
+      expect(stoppedColor("#1f4e9c")).toBe("#002c73"); // Solitude blue
+      expect(stoppedColor("#a07a00")).toBe("#765900"); // old gold
+      expect(stoppedColor("#9B1C1C")).toBe("#690107");
     });
 
     it("are darker than the run on every run color, each its own", () => {

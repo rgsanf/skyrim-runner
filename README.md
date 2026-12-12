@@ -134,7 +134,7 @@ run comes at about its Total time. Runs uploaded before this change get it when 
 clicks "Redraw tracked runs".
 
 Where the path moved while the belt stood still (off the treadmill, mostly fighting), the
-line is drawn in a darker shade of the run's color (OKLCH lightness 0.2 lower, the hue kept),
+line is drawn in a darker shade of the run's color (OKLCH lightness 0.12 lower, the hue kept),
 edged in solid parchment so it stands out even on a dark run. Runs uploaded before this get it
 when the owner clicks "Redraw tracked runs".
 
