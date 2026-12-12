@@ -1,22 +1,37 @@
 "use client";
 
+import type { LatLng } from "leaflet";
+import { memo } from "react";
 import { Polyline } from "react-leaflet";
-
-// dim: the runs not selected while one is, and every run while the run form is open.
-export const OPACITY = { newest: 1, selected: 1, normal: 0.6, dim: 0.45 } as const;
+import { HIT_WEIGHT, routeStyle } from "@/lib/route-style";
+import type { MapRun } from "./types";
 
 interface Props {
+  id?: string;
   /** Polyline pieces as Leaflet [lat, lng] on the base map shown. */
   positions: [number, number][][];
   color: string;
-  emphasis: keyof typeof OPACITY;
+  emphasis: MapRun["emphasis"];
   dashed?: boolean;
+  hovered?: boolean;
+  /** With these, the line takes clicks and hovers along an invisible strip HIT_WEIGHT px wide. */
+  onClick?: (id: string) => void;
+  onHover?: (id: string, at: LatLng) => void;
+  onLeave?: (id: string) => void;
 }
 
 /** A run drawn as a light parchment halo under a colored core line. */
-export function RunRoute({ positions: pieces, color, emphasis, dashed }: Props) {
-  const opacity = OPACITY[emphasis];
-  const weight = emphasis === "selected" ? 6 : 5;
+export const RunRoute = memo(function RunRoute({ id, positions: pieces, color, emphasis, dashed, hovered = false, onClick, onHover, onLeave }: Props) {
+  const { opacity, weight, haloOpacity } = routeStyle(emphasis, hovered);
+  const handlers =
+    id && onClick
+      ? {
+          click: () => onClick(id),
+          mouseover: (e: { latlng: LatLng }) => onHover?.(id, e.latlng),
+          mousemove: (e: { latlng: LatLng }) => onHover?.(id, e.latlng),
+          mouseout: () => onLeave?.(id),
+        }
+      : null;
   return (
     <>
       {pieces.map((positions, i) => (
@@ -24,7 +39,7 @@ export function RunRoute({ positions: pieces, color, emphasis, dashed }: Props) 
           key={`halo-${i}`}
           positions={positions}
           interactive={false}
-          pathOptions={{ color: "#f3e6c4", weight: weight + 4, opacity: 0.7 * opacity, lineCap: "round", lineJoin: "round" }}
+          pathOptions={{ color: "#f3e6c4", weight: weight + 4, opacity: haloOpacity, lineCap: "round", lineJoin: "round" }}
         />
       ))}
       {pieces.map((positions, i) => (
@@ -42,6 +57,15 @@ export function RunRoute({ positions: pieces, color, emphasis, dashed }: Props) 
           }}
         />
       ))}
+      {handlers &&
+        pieces.map((positions, i) => (
+          <Polyline
+            key={`hit-${i}`}
+            positions={positions}
+            pathOptions={{ color, weight: HIT_WEIGHT, opacity: 0, lineCap: "round", lineJoin: "round" }}
+            eventHandlers={handlers}
+          />
+        ))}
     </>
   );
-}
+});

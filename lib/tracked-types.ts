@@ -81,4 +81,11 @@ export interface TrackedInfo {
   hits: number;
 }
 
+/**
+ * Game units a simplified game path may stray from the recorded one: two pixels of the map at
+ * full resolution (lib/satellite-view.json), inside the drawn line's half-width, while
+ * keeping the run list (which carries every run's path) small.
+ */
+export const GAME_PATH_TOL = 16;
+
 export const UPLOAD_LIMITS = { trackPoints: 30000, seriesLength: 30000, fights: 500, bodyBytes: 2_000_000, foesPerFight: 50, foeName: 64 };

@@ -9,6 +9,7 @@ import {
   SATELLITE_VIEW,
   TILES_URLS,
   tilesFor,
+  toGame,
 } from "./base-map";
 import { containZoom, coverZoom } from "./coords";
 import { PLACE_MARKERS } from "./game-map";
@@ -123,5 +124,11 @@ describe("containZoom / coverZoom on the map", () => {
   it("covers the container with the art", () => {
     expect(coverZoom(width / 32, height / 32, MAP_SIZE)).toBe(-5);
     expect(coverZoom(1200, 900, MAP_SIZE)).toBeCloseTo(Math.log2(1200 / 54000), 12); // width-bound
+  });
+});
+
+describe("toGame", () => {
+  it("undoes fromGame", () => {
+    expect(toGame(...fromGame(174159, -91256))).toEqual([174159, -91256]);
   });
 });

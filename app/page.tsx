@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RunForm } from "@/components/forms/RunForm";
 import { MapLightSwitch } from "@/components/map/MapLightSwitch";
 import { SkyrimMap } from "@/components/map/SkyrimMap";
@@ -23,6 +23,18 @@ import { summarize, weeklyMiles } from "@/lib/stats";
 import type { RunInput } from "@/lib/types";
 
 type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; runId: string };
+
+/**
+ * Scrolls the sidebar to put a run's row at its top, where the sidebar scrolls on its own beside
+ * the map; on a narrow screen the whole page scrolls instead, and the map stays in view.
+ */
+function revealInSidebar(aside: HTMLElement | null, id: string) {
+  if (!aside || !["auto", "scroll"].includes(getComputedStyle(aside).overflowY)) return;
+  const row = aside.querySelector(`[data-run-id="${CSS.escape(id)}"]`);
+  if (!row) return;
+  const top = aside.scrollTop + row.getBoundingClientRect().top - aside.getBoundingClientRect().top - 8;
+  aside.scrollTo({ top, behavior: "smooth" });
+}
 
 export default function Home() {
   const { runs, loading, error, reload, createRun, updateRun, deleteRun } = useRuns();
@@ -98,6 +110,19 @@ export default function Home() {
       return next;
     });
   };
+  // A run selected by clicking its line on the map: as from the list, and the list shows its row.
+  const asideRef = useRef<HTMLElement>(null);
+  const revealId = useRef<string | null>(null);
+  const selectFromMap = (id: string) => {
+    revealId.current = selectedRunId === id ? null : id;
+    select(id);
+  };
+  useEffect(() => {
+    const id = revealId.current;
+    if (!id || id !== selectedRunId) return;
+    revealId.current = null;
+    revealInSidebar(asideRef.current, id);
+  }, [selectedRunId]);
   const remove = async (id: string) => {
     const run = runs.find((r) => r.id === id);
     if (!run || !window.confirm(`Delete the run ${run.kind === "tracked" ? trackedListLabel(run) : stopNames(run.stops)}?`)) return;
@@ -123,6 +148,7 @@ export default function Home() {
               previewLine={previewLine}
               highlightPlaceIds={highlightPlaceIds}
               onPlaceClick={formOpen && !editingTracked ? (id) => setFormStops((s) => appendStop(s, id)) : undefined}
+              onRunClick={formOpen ? undefined : selectFromMap}
               focus={focus}
               light={mapLight}
             />
@@ -131,7 +157,7 @@ export default function Home() {
             <MapLightSwitch light={mapLight} onChange={setMapLight} />
           </div>
         </main>
-        <aside className="flex flex-col border-t border-sky-border bg-sky-surface md:w-80 md:shrink-0 md:overflow-y-auto md:border-l md:border-t-0">
+        <aside ref={asideRef} className="flex flex-col border-t border-sky-border bg-sky-surface md:w-80 md:shrink-0 md:overflow-y-auto md:border-l md:border-t-0">
           {formOpen && isOwner ? (
             <RunForm
               key={form.mode === "edit" ? form.runId : "new"}

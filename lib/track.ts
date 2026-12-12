@@ -1,7 +1,7 @@
 import { gameToMap } from "./game-map";
 import { PLACES } from "./places";
 import { milesPerPixel } from "./skyrim-miles";
-import type { TrackedInfo, TrackedRunUpload, TrackPoint, UploadFight } from "./tracked-types";
+import { GAME_PATH_TOL, type TrackedInfo, type TrackedRunUpload, type TrackPoint, type UploadFight } from "./tracked-types";
 
 type Pt = [number, number];
 
@@ -215,12 +215,6 @@ function beltStoppedSec(series: TrackedRunUpload["series"], fights: { startSec: 
   return Math.round(sec);
 }
 
-/**
- * Game units a simplified game path may stray from the recorded one: two pixels of the map at
- * full resolution (lib/satellite-view.json), inside the drawn line's half-width, while
- * keeping the run list (which carries every run's path) small.
- */
-const GAME_PATH_TOL = 16;
 
 export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   // The map draws the path everywhere it really went: no road matching, and through fights too,

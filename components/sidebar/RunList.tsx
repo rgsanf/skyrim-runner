@@ -56,7 +56,7 @@ export function RunList(p: Props) {
           const tracked = run.kind === "tracked" && Boolean(run.tracked);
           const noRoute = !tracked && !p.routeById.get(run.id);
           return (
-            <li key={run.id} className="py-2">
+            <li key={run.id} data-run-id={run.id} className="py-2">
               <div className={cn("flex items-start gap-1", hidden && "opacity-50")}>
                 <button
                   type="button"

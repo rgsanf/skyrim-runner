@@ -111,15 +111,21 @@ fights and a speed chart under the selected run. The chart draws the treadmill s
 smoothed over 35 seconds (hovering shows the real reading at that moment), and the incline
 as steps beside it when it ever rose above 0. The owner can edit only its notes and color.
 
+Clicking a run's line on the map selects it, as clicking it in the run list does (again to
+deselect), and the sidebar scrolls to its row. Hovering a line draws it at full strength and
+wider; on a tracked run a dot in its color follows the pointer along the path, saying when the
+run passed there ("At 14:44 and 22:14" where it went by twice), from the recorded track.
+
 A fight's marker sits where the fight ended: on the recorded path at the track point nearest its end (within 5 s), or where the fight began if the run went indoors as it ended.
 A fight that began off the map has none, and the run list says so.
 Runs uploaded before this get it when the owner clicks "Redraw tracked runs".
 
-A tracked run's Time counts the fighting too. The treadmill's clock stops whenever the belt
-stops, so the site adds the seconds the belt stood still during fights with a kill. A stop
-with no kill isn't added, and combat while the belt kept moving isn't counted twice. Pace and
-average speed still use the running time alone, since a fight covers no distance. Runs
-uploaded before this change get it when the owner clicks "Redraw tracked runs".
+A fight is the belt stopped for combat with a kill: getting off to swing a weight. A kill made
+while the belt kept moving throughout is no fight, and its kills and hits aren't counted. A
+run's Run time is the treadmill's (its clock stops whenever the belt stops), its Fight time the
+seconds the belt stood still in fights, and its Total time the two together. A stop with no
+kill isn't added. Pace and average speed use the run time alone, since a fight covers no
+distance. Runs uploaded before this change get it when the owner clicks "Redraw tracked runs".
 
 - `UPLOAD_TOKEN`: the key the helper sends, at least 32 characters. Generate one with
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Set it in

@@ -48,7 +48,7 @@ export function mapRunsFor(runs: Run[], { hiddenIds, selectedRunId, formOpen, ed
         : i === 0
           ? "newest"
           : "normal";
-    out.push({ id: run.id, color: run.color, emphasis, lines, fights });
+    out.push({ id: run.id, color: run.color, tracked: run.kind === "tracked" && Boolean(run.tracked), emphasis, lines, fights });
   });
   return out;
 }
@@ -76,6 +76,12 @@ function fightSummary(f: FightTimes): string {
 /** "Fight · 1:42 · 2 kills · 9 hits" */
 export function fightLabel(f: FightTimes): string {
   return `Fight · ${fightSummary(f)}`;
+}
+
+/** "At 8:12", "At 8:12 and 24:40", "At 1:02, 8:12 and 24:40": when a run passed a spot, from its start. */
+export function passTimesLabel(times: number[]): string {
+  const c = times.map(clock);
+  return `At ${c.length > 1 ? `${c.slice(0, -1).join(", ")} and ${c[c.length - 1]}` : (c[0] ?? "")}`;
 }
 
 /** "At 10:00 · 1:42 · 2 kills · 9 hits", plus " · off the map" when it has no map position. */

@@ -2,11 +2,16 @@
 
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { useEffect, useMemo } from "react";
-import { AttributionControl, MapContainer, TileLayer, useMap } from "react-leaflet";
-import { fromGame, linesFromGame, MAP_BOUNDS, MAP_SIZE, MAP_TRANSFORMATION, maxZoomFor, tilesFor } from "@/lib/base-map";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AttributionControl, CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { useRunDetail } from "@/hooks/useRunDetail";
+import { fromGame, linesFromGame, MAP_BOUNDS, MAP_SIZE, MAP_TRANSFORMATION, maxZoomFor, tilesFor, toGame } from "@/lib/base-map";
 import { centerInside, containZoom, coverZoom } from "@/lib/coords";
 import { DEFAULT_MAP_LIGHT } from "@/lib/map-light";
+import { passTimesLabel } from "@/lib/page-view";
+import { passesNear } from "@/lib/passes";
+import { HIT_WEIGHT } from "@/lib/route-style";
+import { GAME_PATH_TOL, type TrackPoint } from "@/lib/tracked-types";
 import { FightMarkers } from "./FightMarkers";
 import { PlaceIcons } from "./PlaceIcons";
 import { RunRoute } from "./RunRoute";
@@ -22,6 +27,7 @@ export default function SkyrimMapInner({
   previewLine,
   highlightPlaceIds,
   onPlaceClick,
+  onRunClick,
   focus,
   light = DEFAULT_MAP_LIGHT,
 }: SkyrimMapProps) {
@@ -36,6 +42,21 @@ export default function SkyrimMapInner({
     [runs],
   );
   const preview = useMemo(() => (previewLine ? linesFromGame([previewLine]) : null), [previewLine]);
+
+  // The run whose line is under the pointer, and where. Stable handlers, so a move re-renders
+  // only the hover dot, not every run's lines.
+  const [hover, setHover] = useState<{ id: string; at: L.LatLng } | null>(null);
+  const clickRef = useRef(onRunClick);
+  useEffect(() => {
+    clickRef.current = onRunClick;
+  }, [onRunClick]);
+  const onClick = useCallback((id: string) => clickRef.current?.(id), []);
+  const onHover = useCallback((id: string, at: L.LatLng) => setHover({ id, at }), []);
+  const onLeave = useCallback((id: string) => setHover((h) => (h?.id === id ? null : h)), []);
+  const hoveredId = onRunClick ? (hover?.id ?? null) : null;
+  const hoveredRun = runs.find((r) => r.id === hoveredId) ?? null;
+  // A tracked run's recorded track says when it passed each spot; loaded on first hover, then kept.
+  const { detail } = useRunDetail(hoveredRun?.tracked ? hoveredRun.id : null);
 
   return (
     <MapContainer
@@ -72,13 +93,24 @@ export default function SkyrimMapInner({
       />
       <AttributionControl position="bottomright" prefix={false} />
       {drawn.map(({ run, positions }) => (
-        <RunRoute key={run.id} positions={positions} color={run.color} emphasis={run.emphasis} />
+        <RunRoute
+          key={run.id}
+          id={run.id}
+          positions={positions}
+          color={run.color}
+          emphasis={run.emphasis}
+          hovered={run.id === hoveredId}
+          onClick={onRunClick ? onClick : undefined}
+          onHover={onHover}
+          onLeave={onLeave}
+        />
       ))}
       {preview && <RunRoute positions={preview} color="#7a5410" emphasis="selected" dashed />}
       <PlaceIcons highlightPlaceIds={highlightPlaceIds} onPlaceClick={onPlaceClick} />
       {drawn.map(({ run }) => (
-        <FightMarkers key={run.id} fights={run.fights} emphasis={run.emphasis} />
+        <FightMarkers key={run.id} fights={run.fights} emphasis={run.emphasis} hovered={run.id === hoveredId} />
       ))}
+      {hover && hoveredRun && detail && <HoverDot track={detail.track} at={hover.at} color={hoveredRun.color} />}
       <FitToContainer />
       <FocusOn focus={focus ?? null} />
     </MapContainer>
@@ -117,6 +149,35 @@ function FitToContainer() {
     return () => ro.disconnect();
   }, [map]);
   return null;
+}
+
+/**
+ * A dot in the run's color on its path where the pointer is, saying when the run passed there
+ * (from its start, as the fight list does): each time, where the path went by more than once.
+ */
+function HoverDot({ track, at, color }: { track: TrackPoint[][]; at: L.LatLng; color: string }) {
+  const map = useMap();
+  const zoom = map.getZoom();
+  const passes = useMemo(() => {
+    // Game units per screen px at this zoom; the pointer is within half the hit strip of the drawn
+    // line, which strays up to GAME_PATH_TOL from the recorded track.
+    const perPx = 1000 / map.project(fromGame(0, 0), zoom).distanceTo(map.project(fromGame(1000, 0), zoom));
+    return passesNear(track, toGame(at.lat, at.lng), (HIT_WEIGHT / 2 + 2) * perPx + GAME_PATH_TOL);
+  }, [map, zoom, track, at]);
+  if (passes.length === 0) return null;
+  const nearest = passes.reduce((a, b) => (b.d < a.d ? b : a));
+  return (
+    <CircleMarker
+      center={fromGame(nearest.at[0], nearest.at[1])}
+      radius={5}
+      interactive={false}
+      pathOptions={{ color: "#f3e6c4", weight: 2, opacity: 1, fillColor: color, fillOpacity: 1 }}
+    >
+      <Tooltip permanent direction="top" offset={[0, -8]}>
+        {passTimesLabel(passes.map((p) => p.t))}
+      </Tooltip>
+    </CircleMarker>
+  );
 }
 
 const FOCUS_PADDING = 60; // px kept clear around a focused run

@@ -5,6 +5,8 @@ type Pt = [number, number];
 export interface MapRun {
   id: string;
   color: string;
+  /** A tracked run, with a recorded track (in its detail) to say when it passed each spot. */
+  tracked: boolean;
   emphasis: "newest" | "normal" | "dim" | "selected";
   /** Polyline pieces in game units: a tracked run's recorded path, or a logged run's route along the game's roads. */
   lines: Pt[][];
@@ -22,6 +24,8 @@ export interface SkyrimMapProps {
   /** Places whose icons glow. */
   highlightPlaceIds: string[];
   onPlaceClick?: (placeId: string) => void;
+  /** A run's line clicked: select it, as from the run list. Lines aren't clickable without it. */
+  onRunClick?: (runId: string) => void;
   /** Fit the map to these points whenever they change. */
   focus?: MapFocus | null;
   /** The map's light: UESP's render by day or by night (day by default). */

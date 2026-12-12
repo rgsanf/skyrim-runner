@@ -67,5 +67,8 @@ export function tilesFor(light: MapLight): MapTiles {
 /** Game units -> latLng. */
 export const fromGame = (x: number, y: number): Pt => [y, x];
 
+/** latLng -> game units. */
+export const toGame = (lat: number, lng: number): Pt => [lng, lat];
+
 /** Pieces of a path in game units -> latLngs. */
 export const linesFromGame = (lines: Pt[][]): Pt[][] => lines.map((line) => line.map(([x, y]) => fromGame(x, y)));

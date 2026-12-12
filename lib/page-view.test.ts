@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendStop, fightLabel, fightLine, focusFor, highlightFor, mapRunsFor, trackedListLabel } from "./page-view";
+import { appendStop, fightLabel, fightLine, focusFor, highlightFor, mapRunsFor, passTimesLabel, trackedListLabel } from "./page-view";
 import { ROAD_NETWORK, ROAD_NETWORK_GAME } from "./road-network";
 import { routeForStops } from "./routing";
 import type { Run } from "./types";
@@ -228,5 +228,13 @@ describe("focusFor", () => {
     expect(focusFor([tracked("t2", { pathGame: [[[1, 1]]] })], "t2")).toBeNull();
     expect(focusFor([tracked("t2", { pathGame: undefined })], "t2")).toBeNull();
     expect(focusFor([r3], "r3")).toBeNull();
+  });
+});
+
+describe("passTimesLabel", () => {
+  it("says when the run passed, each time it did", () => {
+    expect(passTimesLabel([492.4])).toBe("At 8:12");
+    expect(passTimesLabel([492, 1480])).toBe("At 8:12 and 24:40");
+    expect(passTimesLabel([62, 492, 3725])).toBe("At 1:02, 8:12 and 1:02:05");
   });
 });
