@@ -64,16 +64,12 @@ describe("formatting", () => {
   it("names things in the unit", () => {
     expect(UNIT_TEXT.km).toEqual({
       distance: "km",
-      runTotal: "Km run",
       perWeek: "Km per week",
-      climbed: "Meters climbed",
       formDistance: "Distance (km)",
     });
     expect(UNIT_TEXT.mi).toEqual({
       distance: "mi",
-      runTotal: "Miles run",
       perWeek: "Miles per week",
-      climbed: "Feet climbed",
       formDistance: "Distance (mi)",
     });
   });

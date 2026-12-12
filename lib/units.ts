@@ -60,24 +60,18 @@ export const UNIT_TEXT: Record<
   Unit,
   {
     distance: string;
-    runTotal: string;
     perWeek: string;
-    climbed: string;
     formDistance: string;
   }
 > = {
   km: {
     distance: "km",
-    runTotal: "Km run",
     perWeek: "Km per week",
-    climbed: "Meters climbed",
     formDistance: "Distance (km)",
   },
   mi: {
     distance: "mi",
-    runTotal: "Miles run",
     perWeek: "Miles per week",
-    climbed: "Feet climbed",
     formDistance: "Distance (mi)",
   },
 };

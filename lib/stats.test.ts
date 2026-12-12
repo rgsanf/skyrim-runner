@@ -46,7 +46,6 @@ describe("summarize", () => {
     storyMi: 0,
     pathGame: [],
     fights: [],
-    fightSec: 0,
     kills: 0,
     hits: 0,
     ...over,
@@ -60,15 +59,17 @@ describe("summarize", () => {
       distanceMi: 2,
       durationSec: 1200,
       stops: ["dragon-bridge", "solitude"],
-      tracked: tracked({ storyMi: 12, fights: [fight, fight], fightSec: 300, kills: 3 }),
+      tracked: tracked({ storyMi: 12, fights: [fight, fight], fightStopSec: 300, kills: 3, hits: 7 }),
     });
     const s = summarize([manual, t]);
     expect(s.distanceMi).toBe(5);
-    expect(s.durationSec).toBe(3000);
+    expect(s.runSec).toBe(3000); // belt time
+    expect(s.fightSec).toBe(300); // the belt stopped in fights
+    expect(s.durationSec).toBe(3300); // Total Time: the two together
     expect(s).not.toHaveProperty("inGameMi");
     expect(s.fights).toBe(2);
-    expect(s.fightSec).toBe(300);
     expect(s.kills).toBe(3);
+    expect(s.hits).toBe(7);
   });
 
   it("a tracked run's time includes the seconds the belt stood still in fights", () => {
@@ -78,7 +79,7 @@ describe("summarize", () => {
 
   it("an off-map tracked run counts distance only", () => {
     const s = summarize([run({ kind: "tracked", stops: [], distanceMi: 2.5, durationSec: 900, tracked: tracked({}) })]);
-    expect(s).toMatchObject({ distanceMi: 2.5, durationSec: 900, fights: 0, fightSec: 0, kills: 0 });
+    expect(s).toMatchObject({ distanceMi: 2.5, durationSec: 900, runSec: 900, fights: 0, fightSec: 0, kills: 0, hits: 0 });
   });
 });
 

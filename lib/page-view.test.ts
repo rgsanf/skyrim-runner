@@ -47,7 +47,6 @@ const tracked = (id: string, over: Partial<NonNullable<Run["tracked"]>> = {}): R
       { startSec: 200, endSec: 205, game: null, kills: 4, hits: 4 },
       { startSec: 300, endSec: 305, game: [3500, 3500], kills: 1, hits: 1 },
     ],
-    fightSec: 0,
     kills: 0,
     hits: 0,
     ...over,
@@ -194,6 +193,11 @@ describe("fightLine", () => {
     expect(fightLabel({ startSec: 0, endSec: 5, kills: 3, hits: 4, foes: [{ name: "Wolf", n: 2 }] })).toBe(
       "Fight · 0:05 · 2 Wolves · 1 unnamed · 4 hits",
     );
+  });
+
+  it("gives a fight's time as the seconds the belt stood still in it", () => {
+    expect(fightLine({ startSec: 600, endSec: 702, stopSec: 80, game: [1, 2], kills: 2, hits: 9 })).toBe("At 10:00 · 1:20 · 2 kills · 9 hits");
+    expect(fightLabel({ startSec: 0, endSec: 125, stopSec: 80, kills: 4, hits: 15 })).toBe("Fight · 1:20 · 4 kills · 15 hits");
   });
 
   it("shows when it started, how long, kills and hits", () => {

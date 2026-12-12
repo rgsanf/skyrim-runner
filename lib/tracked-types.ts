@@ -57,20 +57,26 @@ export interface TrackedInfo {
    */
   pathGame?: [number, number][][];
   /**
-   * Fights with at least one kill. game: where the fight ended, in game units, on the path; null
-   * when it began off the map (absent on runs stored before, until redrawn).
+   * Fights: combat with at least one kill in which the belt stopped. game: where the fight ended,
+   * in game units, on the path; null when it began off the map. stopSec: the seconds the belt
+   * stood still in it, its fight time. Both absent on runs stored before, until redrawn.
    */
   fights: {
     startSec: number;
     endSec: number;
     game?: [number, number] | null;
+    stopSec?: number;
     kills: number;
     hits: number;
     foes?: Foe[];
   }[];
-  fightSec: number;
-  /** Seconds the belt stood still during fights with a kill; a run's Time adds them. Absent on runs stored before, until redrawn. */
+  /**
+   * Fight Time: the seconds the belt stood still in fights (overlapping fights once); a run's
+   * Total Time adds them to its belt time. Absent on runs stored before, until redrawn.
+   */
   fightStopSec?: number;
+  /** The fastest treadmill reading. Absent on runs stored before, until redrawn. */
+  topSpeedMph?: number;
   kills: number;
   hits: number;
 }

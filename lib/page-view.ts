@@ -61,13 +61,16 @@ function clock(totalSec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
-type FightTimes = { startSec: number; endSec: number; kills: number; hits: number; foes?: Foe[] };
+type FightTimes = { startSec: number; endSec: number; stopSec?: number; kills: number; hits: number; foes?: Foe[] };
 
-/** "1:42 · 2 kills · 9 hits", or "1:42 · 2 Wolves · 9 hits" when the kills are named. */
+/**
+ * "1:42 · 2 kills · 9 hits", or "1:42 · 2 Wolves · 9 hits" when the kills are named. The time is
+ * the seconds the belt stood still in the fight (on a run stored before, until redrawn, how long it lasted).
+ */
 function fightSummary(f: FightTimes): string {
   const kills = foeText(f.foes, f.kills) ?? `${f.kills} ${f.kills === 1 ? "kill" : "kills"}`;
   const hits = `${f.hits} ${f.hits === 1 ? "hit" : "hits"}`;
-  return `${clock(f.endSec - f.startSec)} · ${kills} · ${hits}`;
+  return `${clock(f.stopSec ?? f.endSec - f.startSec)} · ${kills} · ${hits}`;
 }
 
 /** "Fight · 1:42 · 2 kills · 9 hits" */

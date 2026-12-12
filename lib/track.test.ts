@@ -63,16 +63,19 @@ describe("deriveTrackedInfo", () => {
     expect(townsPassed(info.pathGame!)).toEqual([]);
   });
 
+  // The belt standing still for the first 50 s: a fight counts only where it stopped.
+  const stoppedFirst50 = { stepSec: 5, speedMph: [...Array(10).fill(0), ...Array(110).fill(5)], inclinePct: Array(120).fill(0) };
+
   it("fight off the map has no marker", () => {
     const f = { startSec: 10, endSec: 25, x: 0, y: 0, z: 0, onMap: false, kills: 2, hits: 5 };
     const g = { ...f, startSec: 30, endSec: 40, onMap: true, kills: 1, hits: 1 };
-    const info = deriveTrackedInfo(upload({ fights: [f, g] }));
+    const info = deriveTrackedInfo(upload({ fights: [f, g], series: stoppedFirst50 }));
     expect(info.fights[0].game).toBeNull();
     // The sample track has a point at 40 s, where the second fight ended.
     const end = (fixture as unknown as TrackedRunUpload).track.flat().find((p) => p[0] === 40)!;
     expect(info.fights[1].game).toEqual([end[1], end[2]]);
     expect(info.fights[1]).not.toHaveProperty("px");
-    expect(info.fightSec).toBe(25);
+    expect(info.fightStopSec).toBe(25);
     expect(info.kills).toBe(3);
     expect(info.hits).toBe(6);
   });
@@ -84,12 +87,53 @@ describe("deriveTrackedInfo", () => {
       { ...base, startSec: 30, endSec: 42, kills: 2, hits: 5, foes: [{ name: "Wolf", n: 2 }] },
       { ...base, startSec: 50, endSec: 90, kills: 0, hits: 3 },
     ];
-    const info = deriveTrackedInfo(upload({ fights }));
+    const info = deriveTrackedInfo(upload({ fights, series: stoppedFirst50 }));
     expect(info.fights).toHaveLength(1);
     expect(info.fights[0]).toMatchObject({ startSec: 30, endSec: 42, kills: 2, hits: 5, foes: [{ name: "Wolf", n: 2 }] });
-    expect(info.fightSec).toBe(12);
+    expect(info.fightStopSec).toBe(12);
     expect(info.kills).toBe(2);
     expect(info.hits).toBe(5);
+  });
+
+  describe("a fight counts only if the belt stopped in it", () => {
+    const at = { x: 20329, y: -17991, z: -3615, onMap: true };
+    const series = (speedMph: number[]) => ({ stepSec: 5, speedMph, inclinePct: speedMph.map(() => 0) });
+    // Belt: moving 0–10, stopped 10–25, moving 25–40.
+    const belt = series([3, 3, 0, 0, 0, 3, 3, 3]);
+
+    it("leaves out a kill made with the belt moving throughout: no fight, kills, hits or marker", () => {
+      const fights = [
+        { ...at, startSec: 2, endSec: 8, kills: 1, hits: 2 }, // belt moving
+        { ...at, startSec: 8, endSec: 30, kills: 2, hits: 9, foes: [{ name: "Wolf", n: 2 }] }, // stopped 10–25
+        { ...at, startSec: 30, endSec: 38, kills: 1, hits: 1 }, // belt moving
+      ];
+      const info = deriveTrackedInfo(upload({ series: belt, fights }));
+      expect(info.fights).toHaveLength(1);
+      expect(info.fights[0]).toMatchObject({ startSec: 8, endSec: 30, kills: 2, hits: 9 });
+      expect(info.kills).toBe(2);
+      expect(info.hits).toBe(9);
+      expect(info.fightStopSec).toBe(15);
+    });
+
+    it("gives each fight the seconds the belt stood still in it", () => {
+      const fights = [
+        { ...at, startSec: 8, endSec: 14, kills: 1, hits: 1 }, // stopped 10–14
+        { ...at, startSec: 14, endSec: 30, kills: 1, hits: 1 }, // stopped 14–25
+      ];
+      const info = deriveTrackedInfo(upload({ series: belt, fights }));
+      expect(info.fights.map((f) => f.stopSec)).toEqual([4, 11]);
+    });
+  });
+
+  describe("topSpeedMph: the fastest treadmill reading", () => {
+    it("is the highest speed in the series", () => {
+      const series = { stepSec: 5, speedMph: [3, 6.6, 0, 5.2], inclinePct: [0, 0, 0, 0] };
+      expect(deriveTrackedInfo(upload({ series })).topSpeedMph).toBe(6.6);
+    });
+
+    it("is zero with no readings", () => {
+      expect(deriveTrackedInfo(upload({ series: { stepSec: 5, speedMph: [], inclinePct: [] } })).topSpeedMph).toBe(0);
+    });
   });
 
   describe("fightStopSec: the seconds the belt stood still in fights with a kill", () => {
@@ -201,20 +245,21 @@ describe("deriveTrackedInfo", () => {
     // A walk east in game units, a sample every 2 s.
     const walk: TrackPoint[] = Array.from({ length: 60 }, (_, k): TrackPoint => [k * 2, 20000 + k * 100, -18000, -3615]);
     const fight = { startSec: 20, endSec: 50, x: 21000, y: -18000, z: -3615, onMap: true, kills: 1, hits: 3 };
+    const still = { stepSec: 5, speedMph: Array(120).fill(0), inclinePct: Array(120).fill(0) }; // a fight stops the belt
 
     it("sits on the track point at the fight's end, not where it began", () => {
-      const info = deriveTrackedInfo(upload({ track: [walk], fights: [fight] }));
+      const info = deriveTrackedInfo(upload({ track: [walk], fights: [fight], series: still }));
       expect(info.fights[0].game).toEqual([22500, -18000]); // the sample at 50 s
     });
 
     it("takes the track point nearest the end, the earlier of two as near", () => {
-      const info = deriveTrackedInfo(upload({ track: [walk], fights: [{ ...fight, endSec: 51 }] }));
+      const info = deriveTrackedInfo(upload({ track: [walk], fights: [{ ...fight, endSec: 51 }], series: still }));
       expect(info.fights[0].game).toEqual([22500, -18000]);
     });
 
     it("falls back to where the fight began when no track point is within 5 s of its end", () => {
       const f = { startSec: 400, endSec: 410, x: 20329, y: -17991, z: 0, onMap: true, kills: 1, hits: 0 };
-      const info = deriveTrackedInfo(upload({ track: [[[0, 19855, -7422, 0], [2, 19874, -7516, 0]]], fights: [f] }));
+      const info = deriveTrackedInfo(upload({ track: [[[0, 19855, -7422, 0], [2, 19874, -7516, 0]]], fights: [f], series: still }));
       expect(info.fights[0].game).toEqual([20329, -17991]);
     });
 

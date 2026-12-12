@@ -4,36 +4,37 @@ import { runTimeSec } from "./run-metrics";
 export interface Summary {
   runs: number;
   distanceMi: number;
-  /** Total Time: running time plus the seconds the belt stood still in fights (runTimeSec). */
+  /** Total Time: run time plus fight time (runTimeSec). */
   durationSec: number;
+  /** Run time: the treadmill's running time. */
+  runSec: number;
   fights: number;
+  /** Fight time: the seconds the belt stood still in fights. */
   fightSec: number;
   kills: number;
+  hits: number;
 }
 
 export function summarize(runs: Run[]): Summary {
   let distanceMi = 0;
   let durationSec = 0;
+  let runSec = 0;
   let fights = 0;
   let fightSec = 0;
   let kills = 0;
+  let hits = 0;
   for (const run of runs) {
     distanceMi += run.distanceMi;
     durationSec += runTimeSec(run);
+    runSec += run.durationSec;
     if (run.kind === "tracked" && run.tracked) {
       fights += run.tracked.fights.length;
-      fightSec += run.tracked.fightSec;
+      fightSec += run.tracked.fightStopSec ?? 0;
       kills += run.tracked.kills;
+      hits += run.tracked.hits;
     }
   }
-  return {
-    runs: runs.length,
-    distanceMi,
-    durationSec,
-    fights,
-    fightSec,
-    kills,
-  };
+  return { runs: runs.length, distanceMi, durationSec, runSec, fights, fightSec, kills, hits };
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");

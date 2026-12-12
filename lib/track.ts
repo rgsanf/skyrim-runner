@@ -227,8 +227,13 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
   // so a chase is drawn across whatever ground it covered.
   const pieces = joinPieces(u.track).map((piece) => piece.map((p): Pt => [p[1], p[2]]));
   const pathGame = pieces.map((piece) => simplify(piece, GAME_PATH_TOL)).filter((p) => p.length >= 2);
-  // A fight is a stop with a kill: combat with none (enemies that fled, or only seen) isn't shown.
-  const fights = u.fights.filter((f) => f.kills >= 1);
+  // A fight is the belt stopped for combat with a kill: getting off to swing a weight. Combat with
+  // no kill (enemies that fled, or only seen) isn't shown, and nor is a kill made while the belt
+  // kept moving throughout, which leaves no fight time, kills or hits behind.
+  const fights = u.fights
+    .filter((f) => f.kills >= 1)
+    .map((f) => ({ ...f, stopSec: beltStoppedSec(u.series, [f]) }))
+    .filter((f) => f.stopSec > 0);
   return {
     startedAt: u.startedAt,
     endedAt: u.endedAt,
@@ -240,12 +245,13 @@ export function deriveTrackedInfo(u: TrackedRunUpload): TrackedInfo {
       startSec: f.startSec,
       endSec: f.endSec,
       game: fightAt(f, u.track),
+      stopSec: f.stopSec,
       kills: f.kills,
       hits: f.hits,
       ...(f.foes && { foes: f.foes }),
     })),
-    fightSec: fights.reduce((s, f) => s + (f.endSec - f.startSec), 0),
     fightStopSec: beltStoppedSec(u.series, fights),
+    topSpeedMph: u.series.speedMph.reduce((top, v) => Math.max(top, v), 0),
     kills: fights.reduce((s, f) => s + f.kills, 0),
     hits: fights.reduce((s, f) => s + f.hits, 0),
   };
