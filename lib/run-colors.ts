@@ -15,3 +15,17 @@ export const RUN_COLORS = [
 export function colorForIndex(i: number): string {
   return RUN_COLORS[((i % RUN_COLORS.length) + RUN_COLORS.length) % RUN_COLORS.length];
 }
+
+/**
+ * The color for a new run: the one after the newest run's in the palette, so the colors go round in
+ * turn. Counting the runs instead repeats a color still in use once a run has been deleted. A color
+ * picked by hand from outside the palette is passed over for the newest run that has a palette one.
+ */
+export function nextRunColor(runs: readonly { color: string; createdAt: string }[]): string {
+  const newestFirst = [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  for (const run of newestFirst) {
+    const i = RUN_COLORS.findIndex((c) => c.toLowerCase() === run.color.toLowerCase());
+    if (i >= 0) return colorForIndex(i + 1);
+  }
+  return RUN_COLORS[0];
+}

@@ -4,6 +4,7 @@ import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Run } from "@/lib/types";
+import { RUN_COLORS } from "@/lib/run-colors";
 import { POST as loginPOST } from "./login/route";
 import { POST as logoutPOST } from "./logout/route";
 import { DELETE, PUT } from "./runs/[id]/route";
@@ -95,6 +96,23 @@ describe("runs API", () => {
 
     expect((await DELETE(req("DELETE", undefined, cookie), ctx(run1.id))).status).toBe(204);
     expect((await (await GET()).json()) as Run[]).toHaveLength(1);
+  });
+
+  it("gives a new run the color after the newest run's, even after a deletion", async () => {
+    const cookie = await signIn();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let minute = 0;
+    const post = async () => {
+      vi.setSystemTime(new Date(Date.UTC(2026, 11, 11, 12, minute++)));
+      return (await (await POST(req("POST", good, cookie))).json()) as Run;
+    };
+    const first = await post();
+    const second = await post();
+    const third = await post();
+    expect([first.color, second.color, third.color]).toEqual(RUN_COLORS.slice(0, 3));
+
+    expect((await DELETE(req("DELETE", undefined, cookie), ctx(first.id))).status).toBe(204);
+    expect((await post()).color).toBe(RUN_COLORS[3]); // counting the 2 left would repeat third's
   });
 
   it("answers 400 with field errors for a bad run", async () => {

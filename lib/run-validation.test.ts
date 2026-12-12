@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RUN_COLORS, colorForIndex } from "./run-colors";
+import { RUN_COLORS, colorForIndex, nextRunColor } from "./run-colors";
 import { validateRunInput } from "./run-validation";
 
 const good = { date: "2026-12-04", stops: ["whiterun", "riverwood"], durationSec: 2890, distanceMi: 5.2 };
@@ -93,5 +93,32 @@ describe("run colors", () => {
     expect(colorForIndex(0)).toBe(RUN_COLORS[0]);
     expect(colorForIndex(10)).toBe(RUN_COLORS[0]);
     expect(colorForIndex(13)).toBe(RUN_COLORS[3]);
+  });
+
+  const at = (color: string, createdAt: string) => ({ color, createdAt });
+
+  it("starts at the first color", () => {
+    expect(nextRunColor([])).toBe(RUN_COLORS[0]);
+  });
+
+  it("takes the color after the newest run's, however many runs there are", () => {
+    // The first run (RUN_COLORS[0]) was deleted: counting runs would give RUN_COLORS[2] again.
+    const runs = [at(RUN_COLORS[2], "2026-12-10T04:30:51Z"), at(RUN_COLORS[1], "2026-12-08T23:42:49Z")];
+    expect(nextRunColor(runs)).toBe(RUN_COLORS[3]);
+    expect(nextRunColor([...runs].reverse())).toBe(RUN_COLORS[3]);
+  });
+
+  it("wraps from the last color to the first", () => {
+    expect(nextRunColor([at(RUN_COLORS[9], "2026-12-10T00:00:00Z")])).toBe(RUN_COLORS[0]);
+  });
+
+  it("goes past a color picked by hand to the newest palette color", () => {
+    const runs = [at("#abcdef", "2026-12-11T00:00:00Z"), at(RUN_COLORS[4], "2026-12-10T00:00:00Z")];
+    expect(nextRunColor(runs)).toBe(RUN_COLORS[5]);
+    expect(nextRunColor([at("#ABCDEF", "2026-12-11T00:00:00Z")])).toBe(RUN_COLORS[0]);
+  });
+
+  it("matches palette colors in any case", () => {
+    expect(nextRunColor([at(RUN_COLORS[1].toUpperCase(), "2026-12-10T00:00:00Z")])).toBe(RUN_COLORS[2]);
   });
 });

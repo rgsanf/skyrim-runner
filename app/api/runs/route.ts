@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { colorForIndex } from "@/lib/run-colors";
+import { nextRunColor } from "@/lib/run-colors";
 import { validateRunInput } from "@/lib/run-validation";
 import type { Run } from "@/lib/types";
 import { isOwner } from "@/lib/server/auth";
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     const run: Run = {
       ...v.value,
       id: crypto.randomUUID(),
-      color: v.value.color ?? colorForIndex(existing.length),
+      color: v.value.color ?? nextRunColor(existing),
       createdAt: new Date().toISOString(),
     };
     await store.put(run);

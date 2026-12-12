@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { colorForIndex } from "@/lib/run-colors";
+import { nextRunColor } from "@/lib/run-colors";
 import { validateTrackedUpload } from "@/lib/tracked-validation";
 import { UPLOAD_LIMITS } from "@/lib/tracked-types";
 import { checkUploadKey } from "@/lib/server/auth";
@@ -46,7 +46,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     }
     const { run, detail } = buildTrackedRun(u, {
       id,
-      color: existing?.color ?? colorForIndex(all.length),
+      color: existing?.color ?? nextRunColor(all),
       createdAt: existing?.createdAt ?? new Date().toISOString(),
       notes: existing?.notes,
     });
