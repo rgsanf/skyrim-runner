@@ -5,7 +5,7 @@ import L from "leaflet";
 import { useEffect, useMemo } from "react";
 import { AttributionControl, MapContainer, TileLayer, useMap } from "react-leaflet";
 import { fromGame, linesFromGame, MAP_BOUNDS, MAP_SIZE, MAP_TRANSFORMATION, maxZoomFor, tilesFor } from "@/lib/base-map";
-import { containZoom, coverZoom } from "@/lib/coords";
+import { centerInside, containZoom, coverZoom } from "@/lib/coords";
 import { DEFAULT_MAP_LIGHT } from "@/lib/map-light";
 import { FightMarkers } from "./FightMarkers";
 import { PlaceIcons } from "./PlaceIcons";
@@ -119,12 +119,27 @@ function FitToContainer() {
   return null;
 }
 
-/** Flies to each new focus. */
+const FOCUS_PADDING = 60; // px kept clear around a focused run
+
+/**
+ * Flies to each new focus: framed with FOCUS_PADDING on every side, centered on it as far as the
+ * map's edge allows. The view it ends on is worked out before the flight, as flyTo ignores maxBounds:
+ * flying to the run's own center, near an edge, went past the map's edge and then panned back.
+ */
 function FocusOn({ focus }: { focus: MapFocus | null }) {
   const map = useMap();
   useEffect(() => {
     if (!focus || focus.length < 2) return;
-    map.flyToBounds(L.latLngBounds(focus.map(([x, y]) => fromGame(x, y))), { padding: [60, 60], duration: 0.6 });
+    const run = L.latLngBounds(focus.map(([x, y]) => fromGame(x, y)));
+    const zoom = map.getBoundsZoom(run, false, L.point(2 * FOCUS_PADDING, 2 * FOCUS_PADDING));
+    const mid = map.project(run.getSouthWest(), zoom).add(map.project(run.getNorthEast(), zoom)).divideBy(2);
+    const edges = L.bounds(map.project(MAP_BOUNDS[0], zoom), map.project(MAP_BOUNDS[1], zoom));
+    const view = map.getSize();
+    const center = L.point(
+      centerInside(mid.x, view.x, edges.min!.x, edges.max!.x),
+      centerInside(mid.y, view.y, edges.min!.y, edges.max!.y),
+    );
+    map.flyTo(map.unproject(center, zoom), zoom, { duration: 0.6 });
   }, [map, focus]);
   return null;
 }

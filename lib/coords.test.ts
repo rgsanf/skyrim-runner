@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { containZoom, coverZoom } from "./coords";
+import { centerInside, containZoom, coverZoom } from "./coords";
 
 // A view this size at zoom 0; zoom z draws it 2^z times as large, and the map's zoom isn't snapped to steps.
 const VIEW: [number, number] = [2188, 1216];
@@ -64,5 +64,25 @@ describe("coverZoom", () => {
   it("is null before the container has a size", () => {
     expect(coverZoom(0, 900, VIEW)).toBeNull();
     expect(coverZoom(1300, 0, VIEW)).toBeNull();
+  });
+});
+
+describe("centerInside", () => {
+  // One axis of the map on screen, 0 to 1000 px, and a view 200 px across.
+  it("leaves a center whose view is inside the map", () => {
+    expect(centerInside(500, 200, 0, 1000)).toBe(500);
+    expect(centerInside(100, 200, 0, 1000)).toBe(100);
+  });
+
+  it("goes as near the center as the map's edge allows", () => {
+    expect(centerInside(50, 200, 0, 1000)).toBe(100);
+    expect(centerInside(-300, 200, 0, 1000)).toBe(100);
+    expect(centerInside(980, 200, 0, 1000)).toBe(900);
+    expect(centerInside(-990, 200, -1000, 0)).toBe(-900);
+  });
+
+  it("centers on the map when the view is wider than it", () => {
+    expect(centerInside(10, 1200, 0, 1000)).toBe(500);
+    expect(centerInside(900, 1000, 0, 1000)).toBe(500);
   });
 });
